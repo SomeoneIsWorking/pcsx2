@@ -3,27 +3,9 @@
 #include "AVPE/MissionHudShop.h"
 
 #include <algorithm>
-#include <array>
-#include <utility>
 
 namespace AVPE
 {
-	namespace
-	{
-		constexpr std::array<std::pair<u32, u32>, 10> Classes{{
-			{MissionHudModel::NameCrc("GMarineInfantry"), Symbol::__vt__15GMarineInfantry},
-			{MissionHudModel::NameCrc("GMarineCommTech"), Symbol::__vt__15GMarineCommTech},
-			{MissionHudModel::NameCrc("GMarineMedic"), Symbol::__vt__12GMarineMedic},
-			{MissionHudModel::NameCrc("GSynthetic"), Symbol::__vt__10GSynthetic},
-			{MissionHudModel::NameCrc("GMarinePyro"), Symbol::__vt__11GMarinePyro},
-			{MissionHudModel::NameCrc("GMarineSmartGunner"), Symbol::__vt__18GMarineSmartGunner},
-			{MissionHudModel::NameCrc("GMarineSniper"), Symbol::__vt__13GMarineSniper},
-			{MissionHudModel::NameCrc("GMarineSadarTrooper"), Symbol::__vt__19GMarineSadarTrooper},
-			{MissionHudModel::NameCrc("GExoSuit"), Symbol::__vt__8GExoSuit},
-			{MissionHudModel::NameCrc("GSentryGun"), Symbol::__vt__10GSentryGun},
-		}};
-	} // namespace
-
 	u32 MissionHudShop::Cost() const
 	{
 		u32 cost = 0;
@@ -75,14 +57,21 @@ namespace AVPE
 	{
 		for (Item& item : items)
 		{
-			const auto offer = std::ranges::find(model.offers, item.name, &MissionHudOffer::name);
-			item.upgradable = offer != model.offers.end() && offer->upgradable;
+			const auto tech = std::ranges::find(model.techs, item.good.id, &MissionHudTech::id);
+			item.upgradable = tech != model.techs.end() && tech->upgradable;
 		}
+	}
+
+	bool MissionHudShop::IsEnabled(const MissionHudModel& model, const u32 id)
+	{
+		// As GxTechTree::IsEnabled: what the tree does not know is always sold.
+		const auto tech = std::ranges::find(model.techs, id, &MissionHudTech::id);
+		return tech == model.techs.end() || tech->enabled;
 	}
 
 	bool MissionHudShop::Offered(const MissionHudModel& model)
 	{
-		return model.base != 0 && !model.offers.empty();
+		return model.base != 0;
 	}
 
 	const char* MissionHudShop::Explain(const Refusal refusal)
@@ -96,20 +85,14 @@ namespace AVPE
 			case Refusal::Supply:
 				return "No room for more units.";
 			case Refusal::Full:
-				return "The dropship is full.";
+				return "Six is the most at a time.";
 			case Refusal::Underway:
-				return "A dropship is on its way.";
+				return "Reinforcements are on their way.";
 			case Refusal::Empty:
 				return "Choose units first.";
 			case Refusal::NoBase:
-				return "No Comm Tech is left to call it.";
+				return "Nobody is left to call them.";
 		}
 		return "";
-	}
-
-	u32 MissionHudShop::ClassVtable(const u32 name)
-	{
-		const auto known = std::ranges::find(Classes, name, &std::pair<u32, u32>::first);
-		return known == Classes.end() ? 0 : known->second;
 	}
 } // namespace AVPE

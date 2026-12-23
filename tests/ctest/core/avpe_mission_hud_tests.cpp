@@ -128,7 +128,8 @@ namespace
 		model.credits = 100.0f;
 		model.unit_count = 10;
 		model.unit_cap = 16;
-		model.offers = {{.name = MissionHudModel::NameCrc("GMarineMedic")}, {.name = MissionHudModel::NameCrc("GMarineInfantry"), .upgradable = true}};
+		model.techs = {{.id = MissionHudModel::NameCrc("GMarineMedic"), .enabled = true}, {.id = MissionHudModel::NameCrc("GMarineInfantry"), .enabled = true, .upgradable = true},
+			{.id = MissionHudModel::NameCrc("GMarinePyro")}};
 		return model;
 	}
 
@@ -136,7 +137,7 @@ namespace
 	{
 		MissionHudShop shop{.open = true};
 		for (u32 item = 0; item < count; item++)
-			shop.items.push_back({.name = model.offers[item % 2].name, .cost = 30, .supply = 2, .upgrade_cost = 50, .upgradable = item % 2 == 1});
+			shop.items.push_back({.good = {.id = model.techs[item % 2].id, .name = item == 3 ? "" : "Unit"}, .cost = 30, .supply = 2, .upgrade_cost = 50, .upgradable = item % 2 == 1});
 		return shop;
 	}
 
@@ -154,6 +155,9 @@ namespace
 		MissionHudModel model = WithBase();
 		MissionHudShop shop = Opened(model);
 		EXPECT_EQ(shop.CanSend(model), Refusal::Empty);
+		EXPECT_TRUE(MissionHudShop::IsEnabled(model, model.techs[0].id));
+		EXPECT_FALSE(MissionHudShop::IsEnabled(model, model.techs[2].id));
+		EXPECT_TRUE(MissionHudShop::IsEnabled(model, 1));
 		shop.chosen = {0, 1};
 		EXPECT_EQ(shop.Cost(), 60u);
 		EXPECT_EQ(shop.Supply(), 4u);
@@ -182,7 +186,11 @@ namespace
 				return layout.At((place.left + place.right) * 0.5f, (place.top + place.bottom) * 0.5f, model);
 			};
 			for (u32 item = 0; item < count; item++)
-				EXPECT_EQ(at(layout.offers[item]), (HudTarget{HudTarget::Kind::Offer, item}));
+			{
+				const auto kind = item == 3 ? HudTarget::Kind::Upgrade : HudTarget::Kind::Offer;
+				EXPECT_EQ(layout.At(layout.cells[item].left + 2.0f, layout.cells[item].top + 2.0f, model), (HudTarget{kind, item}));
+				EXPECT_EQ(layout.ForShopKey(MissionHudLayout::CellKey(item), false), (HudTarget{kind, item}));
+			}
 			for (u32 place = 0; place < layout.chosen.size(); place++)
 			{
 				EXPECT_TRUE(Inside(layout.chosen[place], layout.selection));
@@ -191,19 +199,20 @@ namespace
 			EXPECT_EQ(at(layout.send).kind, HudTarget::Kind::Send);
 			EXPECT_EQ(at(layout.close).kind, HudTarget::Kind::Close);
 			EXPECT_TRUE(Inside(layout.close, layout.selection));
-			EXPECT_EQ(layout.ForShopKey('Q'), (HudTarget{HudTarget::Kind::Offer, 0}));
+			EXPECT_EQ(layout.ForShopKey('Q', true), HudTarget{});
 			if (count >= 2)
+			{
 				EXPECT_EQ(at(layout.upgrades[1]), (HudTarget{HudTarget::Kind::Upgrade, 1}));
-			if (count == 2)
-				EXPECT_EQ(layout.ForShopKey('Z'), (HudTarget{HudTarget::Kind::Upgrade, 1}));
+				EXPECT_EQ(layout.ForShopKey('W', true), (HudTarget{HudTarget::Kind::Upgrade, 1}));
+			}
 		}
 	}
 
-	TEST(MissionHudTest, TheUplinksWordsAreFoundUnderTheUnitsMenu)
+	TEST(MissionHudTest, TheGoodsAreFoundUnderTheUnitsMenu)
 	{
 		constexpr u32 Unit = 0x01000000, Menu = 0x01001000, Button = 0x01002000, Inner = 0x01003000, Words = 0x01004000;
 		const auto crc = MissionHudModel::NameCrc;
-		std::map<u32, u32> memory{{Unit + AVPE::MissionHudTexts::UnitMenuOffset, Menu}};
+		std::map<u32, u32> memory{{Unit + AVPE::MissionHudGoods::UnitMenuOffset, Menu}};
 		const auto object = [&memory](const u32 at, const u32 type, const std::vector<std::pair<u32, u32>>& fields) {
 			memory[at] = Symbol::__vt__17CEmbeddedFillData;
 			memory[at + 4] = type;
@@ -220,7 +229,7 @@ namespace
 		};
 		object(Menu, crc("GOrderingMenu"), {{0x1234, 7}, {crc(""), Button}});
 		object(Button, crc("GOrderingButton"), {{crc(""), Inner}, {crc("pTipHeading"), Words}, {crc("CreateId"), crc("GMarineMedic")}});
-		object(Inner, crc("GUpgradeButton"), {{crc("pTipHeading"), Words + 8}});
+		object(Inner, crc("GUpgradeButton"), {{crc("pTipHeading"), Words + 8}, {crc("Cost"), 60}});
 		memory[Words] = 0x6964654D; // "Medi"
 		memory[Words + 4] = 0x00000063; // "c"
 		memory[Words + 8] = 0x0074694B; // "Kit"
@@ -232,21 +241,25 @@ namespace
 			},
 			.is_address = [](const u32 address) { return address >= 0x00100000 && address < 0x02000000; },
 		};
-		const auto texts = AVPE::MissionHudTexts::Read(read, Unit);
-		ASSERT_TRUE(texts.contains(crc("GMarineMedic")));
-		EXPECT_EQ(texts.at(crc("GMarineMedic")).name, "Medic");
-		EXPECT_EQ(texts.at(crc("GMarineMedic")).upgrade_name, "Kit");
+		const auto goods = AVPE::MissionHudGoods::Read(read, Unit);
+		ASSERT_EQ(goods.size(), 1u);
+		EXPECT_EQ(goods[0].id, crc("GMarineMedic"));
+		EXPECT_EQ(goods[0].name, "Medic");
+		EXPECT_EQ(goods[0].upgrade_name, "Kit");
+		EXPECT_EQ(goods[0].upgrade_cost, 60u);
 	}
 
 	TEST(MissionHudTest, AnUpgradeIsPaidAfterEveryUnitHasIt)
 	{
-		const auto calls = MissionHud::UpgradeCalls({{.function = 0x0020E060}}, 7, 50, 0x01400000);
+		const auto calls = MissionHud::UpgradeCalls({{.function = 0x0020E060}}, false, 7, 50, 0x01400000);
 		ASSERT_EQ(calls.size(), 3u);
 		EXPECT_EQ(calls[1].function, Symbol::Upgrade__10GxTechTreeFUib);
 		EXPECT_EQ(calls[1].arguments[1], 1u);
 		// A class id with its top bit set, as the guest holds it in a register.
-		EXPECT_EQ(MissionHud::UpgradeCalls({}, 0xF2A8BDE2, 50, 0x01400000)[0].arguments[0], 0xFFFFFFFFF2A8BDE2u);
+		EXPECT_EQ(MissionHud::UpgradeCalls({}, false, 0xF2A8BDE2, 50, 0x01400000)[0].arguments[0], 0xFFFFFFFFF2A8BDE2u);
 		EXPECT_EQ(calls[2].function, Symbol::DecResources__14GPlayerManagerFf);
 		EXPECT_EQ(calls[2].float_argument, 50.0f);
+		// Vision is worked out from the mark.
+		EXPECT_EQ(MissionHud::UpgradeCalls({{.function = 0x001D3F20}}, true, 7, 50, 0x01400000)[0].function, Symbol::Upgrade__10GxTechTreeFUib);
 	}
 } // namespace

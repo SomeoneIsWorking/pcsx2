@@ -153,7 +153,7 @@ set(pcsx2Sources
 	AVPE/MissionHudLayout.cpp
 	AVPE/MissionHudModel.cpp
 	AVPE/MissionHudShop.cpp
-	AVPE/MissionHudTexts.cpp
+	AVPE/MissionHudGoods.cpp
 	AVPE/MissionHudView.cpp
 	AVPE/NativeUnitCommands.cpp
 	AVPE/HudAnchors.cpp

@@ -114,7 +114,7 @@ namespace AVPE
 			}
 		}
 
-		// The Comm Tech or Predator shrine to order with and the units it may order.
+		// The Comm Tech or Predator shrine to order with and what the player may have.
 		void ReadOffers(const Access& read, const u32 player, MissionHudModel* const model)
 		{
 			u32 bases = 0;
@@ -152,8 +152,8 @@ namespace AVPE
 				if (!read.word(entry, &name) || name == 0 || !read.word(entry + 4, &state))
 					return;
 				// Bytes: enabled, upgradable, upgraded, side.
-				if ((state >> 24) == HumanSide && (state & 0xFF) != 0)
-					model->offers.push_back({.name = name, .upgradable = (state & 0xFF00) != 0});
+				if ((state >> 24) == HumanSide)
+					model->techs.push_back({.id = name, .enabled = (state & 0xFF) != 0, .upgradable = (state & 0xFF00) != 0});
 			}
 		}
 

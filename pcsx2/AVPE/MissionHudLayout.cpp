@@ -26,7 +26,7 @@ namespace AVPE
 			{HudCommand::Reinforce, 'R', 4, 2, false, "Reinforcements", "Order units and upgrades for credits."},
 		}};
 
-		constexpr std::array<HudSpecialInfo, 16> SpecialTable{{
+		constexpr std::array<HudSpecialInfo, 15> SpecialTable{{
 			{MissionHudModel::NameCrc("MarineSynthetic_SpecialButton"), "Drop", "Put down what the unit carries."},
 			{MissionHudModel::NameCrc("MarineAtmos_SpecialButton"), "Set Up", "Set the machine up here."},
 			{MissionHudModel::NameCrc("MarineDemoKit_SpecialButton"), "Trigger", "Set off the charge."},
@@ -39,18 +39,19 @@ namespace AVPE
 			{MissionHudModel::NameCrc("AlienPraetorianEgg_SpecialButton"), "Hatch", "Let the facehugger out."},
 			{MissionHudModel::NameCrc("AlienCarrier_SpecialButton"), "Recall Huggers", "Call the facehuggers back."},
 			{MissionHudModel::NameCrc("AlienHiding_SpecialButton"), "Come Out", "Leave the hiding place."},
-			{MissionHudModel::NameCrc("PredatorSkullKeeper_SpecialButton"), "Honor", "Spend honor on units and gear."},
 			{MissionHudModel::NameCrc("PredatorSentryGun_SpecialButton"), "Set Up", "Set the gun up here."},
 			{MissionHudModel::NameCrc("PredatorBasic_SpecialButton"), "Cloak", "Turn the cloak on or off."},
 			{MissionHudModel::NameCrc("PredatorHydra_SpecialButton"), "Frenzy", "Fire everything at once."},
 		}};
-		constexpr u32 CommTechOrder = MissionHudModel::NameCrc("MarineCommTech_SpecialButton");
+		// These open the guest's ordering menu, which the shop replaces.
+		constexpr std::array<u32, 2> OrderingOrders{
+			MissionHudModel::NameCrc("MarineCommTech_SpecialButton"), MissionHudModel::NameCrc("PredatorSkullKeeper_SpecialButton")};
 		constexpr HudSpecialInfo OtherSpecial{0, "Special", "The unit's own order."};
 
 		constexpr std::array<std::pair<u32, const char*>, 66> UnitNames{{
 			{Symbol::__vt__15GMarineInfantry, "Infantry"},
-			{Symbol::__vt__11GMarinePyro, "Flamer"},
-			{Symbol::__vt__18GMarineSmartGunner, "Smartgun"},
+			{Symbol::__vt__11GMarinePyro, "Flamethrower"},
+			{Symbol::__vt__18GMarineSmartGunner, "Smartgunner"},
 			{Symbol::__vt__19GMarineSadarTrooper, "SADAR"},
 			{Symbol::__vt__13GMarineSniper, "Sniper"},
 			{Symbol::__vt__12GMarineMedic, "Medic"},
@@ -98,11 +99,11 @@ namespace AVPE
 			{Symbol::__vt__26GPraetorianEggFertileLarge, "Egg"},
 			{Symbol::__vt__9GHiveNode, "Hive Node"},
 			{Symbol::__vt__7GCocoon, "Cocoon"},
-			{Symbol::__vt__18GPredatorUnBlooded, "Unblooded"},
-			{Symbol::__vt__16GPredatorBlooded, "Blooded"},
-			{Symbol::__vt__16GPredatorWarrior, "Warrior"},
-			{Symbol::__vt__21GPredatorSilentHunter, "Hunter"},
-			{Symbol::__vt__21GPredatorMasterHunter, "Master"},
+			{Symbol::__vt__18GPredatorUnBlooded, "Brawler"},
+			{Symbol::__vt__16GPredatorBlooded, "Spear Master"},
+			{Symbol::__vt__16GPredatorWarrior, "Hunter"},
+			{Symbol::__vt__21GPredatorSilentHunter, "Stalker"},
+			{Symbol::__vt__21GPredatorMasterHunter, "Disc Master"},
 			{Symbol::__vt__17GPredatorVanguard, "Vanguard"},
 			{Symbol::__vt__14GPredatorHydra, "Hydra"},
 			{Symbol::__vt__15GPredatorBlazer, "Blazer"},
@@ -111,7 +112,7 @@ namespace AVPE
 			{Symbol::__vt__16GPredatorInjured, "Predator"},
 			{Symbol::__vt__9GPredator, "Predator"},
 			{Symbol::__vt__12GSkullKeeper, "Shrine"},
-			{Symbol::__vt__14GPredSentryGun, "Gun"},
+			{Symbol::__vt__14GPredSentryGun, "PredGun"},
 			{Symbol::__vt__12GPredCloaker, "Cloaker"},
 			{Symbol::__vt__10GStructure, "Structure"},
 		}};
@@ -206,26 +207,28 @@ namespace AVPE
 	{
 		constexpr float HeaderHeight = 26.0f;
 		constexpr float ButtonHeight = 36.0f;
-		constexpr float SendWidth = 190.0f;
+		constexpr float SendWidth = 130.0f;
 		constexpr float CloseWidth = 96.0f;
 		constexpr float LargestSlot = 74.0f;
 		constexpr float Gap = 6.0f;
-		// Units from the top; upgrades in the last row, then wherever there is room.
-		constexpr u32 UpgradeCell = (Rows - 1) * Columns;
+		// Of a tile, in its lower right corner.
+		constexpr float UpgradeShare = 0.46f;
 
 		offers.assign(shop.items.size(), {});
 		upgrades.assign(shop.items.size(), {});
-		const u32 units_end = static_cast<u32>(std::min(shop.items.size(), cells.size()));
-		std::copy_n(cells.begin(), units_end, offers.begin());
-		std::vector<u32> free;
-		for (u32 cell = std::max(units_end, UpgradeCell); cell < cells.size(); cell++)
-			free.push_back(cell);
-		for (u32 cell = units_end; cell < UpgradeCell; cell++)
-			free.push_back(cell);
-		for (u32 item = 0, used = 0; item < shop.items.size() && used < free.size(); item++)
+		for (u32 item = 0; item < shop.items.size() && item < cells.size(); item++)
 		{
-			if (shop.items[item].OffersUpgrade())
-				upgrades[item] = cells[free[used++]];
+			const DisplayRect& cell = cells[item];
+			if (shop.items[item].good.IsUnit())
+				offers[item] = cell;
+			if (!shop.items[item].OffersUpgrade())
+				continue;
+			upgrades[item] = cell;
+			if (shop.items[item].good.IsUnit())
+			{
+				upgrades[item].left = std::lerp(cell.right, cell.left, UpgradeShare);
+				upgrades[item].top = std::lerp(cell.bottom, cell.top, UpgradeShare);
+			}
 		}
 
 		const float s = scale;
@@ -256,10 +259,10 @@ namespace AVPE
 		{
 			for (u32 item = 0; item < offers.size(); item++)
 			{
-				if (Contains(offers[item], x, y))
-					return {HudTarget::Kind::Offer, item};
 				if (Contains(upgrades[item], x, y))
 					return {HudTarget::Kind::Upgrade, item};
+				if (Contains(offers[item], x, y))
+					return {HudTarget::Kind::Offer, item};
 			}
 			for (u32 place = 0; place < chosen.size(); place++)
 			{
@@ -304,28 +307,24 @@ namespace AVPE
 		return CellKeys[cell];
 	}
 
-	HudTarget MissionHudLayout::ForShopKey(const char key) const
+	HudTarget MissionHudLayout::ForShopKey(const char key, const bool shift) const
 	{
 		const size_t cell = CellKeys.find(key);
-		if (offers.empty() || cell == std::string_view::npos)
+		if (cell >= offers.size())
 			return {};
-		for (u32 item = 0; item < offers.size(); item++)
-		{
-			if (offers[item] == cells[cell])
-				return {HudTarget::Kind::Offer, item};
-			if (upgrades[item] == cells[cell])
-				return {HudTarget::Kind::Upgrade, item};
-		}
-		return {};
+		const DisplayRect none;
+		const u32 item = static_cast<u32>(cell);
+		if (shift || offers[item] == none)
+			return upgrades[item] == none ? HudTarget{} : HudTarget{HudTarget::Kind::Upgrade, item};
+		return {HudTarget::Kind::Offer, item};
 	}
 
 	bool MissionHudLayout::Offers(const MissionHudModel& model, const HudCommand command)
 	{
 		if (command == HudCommand::Reinforce)
 			return MissionHudShop::Offered(model);
-		// The Comm Tech's own order is the same shop, on the controller's screen.
 		if (command == HudCommand::Special)
-			return model.special_item != 0 && !model.units.empty() && model.special_name != CommTechOrder;
+			return model.special_item != 0 && !model.units.empty() && std::ranges::find(OrderingOrders, model.special_name) == OrderingOrders.end();
 		return !model.units.empty();
 	}
 

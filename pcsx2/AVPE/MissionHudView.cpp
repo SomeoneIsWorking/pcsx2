@@ -124,6 +124,14 @@ namespace AVPE::MissionHudView
 				p.draw->AddConvexPolyFilled(hull.data(), static_cast<int>(hull.size()), colour);
 				Stroke(x - r * 0.5f, y - r * 0.6f, x + r * 0.6f, y - r * 0.6f, colour, 2.5f);
 			}
+			void Eye(const float r, const ImU32 colour) const
+			{
+				for (const float side : {-1.0f, 1.0f})
+				{
+					p.draw->AddBezierQuadratic(At(-r, 0.0f), At(0.0f, side * r * 1.3f), At(r, 0.0f), colour, 2.0f * p.s);
+				}
+				p.draw->AddCircleFilled(middle, r * 0.32f * p.s, colour);
+			}
 			void Star(const float r, const ImU32 colour) const
 			{
 				for (int ray = 0; ray < 4; ray++)
@@ -263,11 +271,6 @@ namespace AVPE::MissionHudView
 			}
 		}
 
-		std::string ItemName(const MissionHudShop::Item& item)
-		{
-			return item.text.name.empty() ? MissionHudLayout::UnitName(MissionHudShop::ClassVtable(item.name)) : item.text.name;
-		}
-
 		// The units and upgrades on offer, in place of the orders.
 		void DrawOffers(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const MissionHudShop& shop,
 			const HudTarget& hot)
@@ -275,36 +278,45 @@ namespace AVPE::MissionHudView
 			const float s = p.s;
 			for (u32 cell = 0; cell < layout.cells.size(); cell++)
 				p.Box(layout.cells[cell], EmptyFill, EmptyLine, 5.0f, 1.0f);
-			const auto tile = [&](const DisplayRect& place, const u32 index, const bool upgrade) {
-				if (place.right <= place.left)
-					return;
-				const MissionHudShop::Item& item = shop.items[index];
-				const bool can = (upgrade ? shop.CanUpgrade(model, index) : shop.CanChoose(model, index)) == MissionHudShop::Refusal::None;
-				const bool lit = can && hot == HudTarget{upgrade ? HudTarget::Kind::Upgrade : HudTarget::Kind::Offer, index};
-				p.Box(place, lit ? HotFill : can ? CellFill : EmptyFill, lit ? Lit : can ? Line : EmptyLine, 5.0f, 1.5f);
-				const Icon icon{p, {(place.left + place.right) * 0.5f, (place.top + place.bottom) * 0.5f + 1.0f * s}};
-				icon.Person(upgrade ? -5.0f : 0.0f, 0.0f, 9.0f, can ? TextColour : Dim);
-				if (upgrade)
-					icon.Arrow(10.0f, 0.0f, -Pi * 0.5f, 8.0f, can ? Green : Dim, 3.0f);
-				const size_t cell = static_cast<size_t>(std::ranges::find(layout.cells, place) - layout.cells.begin());
-				p.Text(place.left + 6.0f * s, place.top + 1.0f * s, std::string(1, MissionHudLayout::CellKey(static_cast<u32>(cell))), 12.0f, can ? TextColour : Dim);
-				p.Text(place.right - 4.0f * s, place.top + 1.0f * s, std::to_string(upgrade ? item.upgrade_cost : item.cost), 12.0f, can ? Yellow : Dim, 1.0f);
-				p.FitText(icon.middle.x, place.bottom - 14.0f * s, ItemName(item), 11.5f, place.right - place.left - 6.0f * s, can ? TextColour : Dim);
-			};
-			for (u32 index = 0; index < shop.items.size(); index++)
+			for (u32 index = 0; index < shop.items.size() && index < layout.cells.size(); index++)
 			{
-				tile(layout.offers[index], index, false);
-				tile(layout.upgrades[index], index, true);
+				const MissionHudShop::Item& item = shop.items[index];
+				const DisplayRect& place = layout.cells[index];
+				const DisplayRect& badge = layout.upgrades[index];
+				const bool is_unit = item.good.IsUnit();
+				const bool upgrades = badge.right > badge.left;
+				if (!is_unit && !upgrades)
+					continue;
+				const bool can_upgrade = upgrades && shop.CanUpgrade(model, index) == MissionHudShop::Refusal::None;
+				const bool upgrade_lit = can_upgrade && hot == HudTarget{HudTarget::Kind::Upgrade, index};
+				const bool can = is_unit ? shop.CanChoose(model, index) == MissionHudShop::Refusal::None : can_upgrade;
+				const bool lit = is_unit ? can && hot == HudTarget{HudTarget::Kind::Offer, index} : upgrade_lit;
+				const ImU32 ink = can ? TextColour : Dim;
+				p.Box(place, lit ? HotFill : can ? CellFill : EmptyFill, lit ? Lit : can ? Line : EmptyLine, 5.0f, 1.5f);
+				const Icon icon{p, {(place.left + place.right) * 0.5f, (place.top + place.bottom) * 0.5f}};
+				if (is_unit)
+					icon.Person(upgrades ? -7.0f : 0.0f, 0.0f, 8.0f, ink);
+				else
+					icon.Eye(10.0f, can ? Lit : Dim);
+				p.Text(place.left + 6.0f * s, place.top + 1.0f * s, std::string(1, MissionHudLayout::CellKey(index)), 12.0f, ink);
+				p.Text(place.right - 4.0f * s, place.top + 1.0f * s, std::to_string(is_unit ? item.cost : item.upgrade_cost), 12.0f, can ? Yellow : Dim, 1.0f);
+				p.FitText(icon.middle.x, place.bottom - 14.0f * s, is_unit ? item.good.name : item.good.upgrade_name, 11.5f, place.right - place.left - 6.0f * s, ink);
+				if (is_unit && upgrades)
+				{
+					const DisplayRect box{badge.left, badge.top, badge.right - 3.0f * s, badge.bottom - 14.0f * s};
+					const Icon arrow{p, {(box.left + box.right) * 0.5f, (box.top + box.bottom) * 0.5f}};
+					arrow.Arrow(0.0f, 0.5f, -Pi * 0.5f, 6.0f, upgrade_lit ? Lit : can_upgrade ? Green : Dim, 3.0f);
+				}
 			}
 		}
 
-		// The dropship being filled, in place of the selection.
+		// What will be sent, in place of the selection.
 		void DrawChosen(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const MissionHudShop& shop,
 			const HudTarget& hot)
 		{
 			const float s = p.s;
 			const DisplayRect& area = layout.selection;
-			p.Text(area.left, area.top, "Dropship", 18.0f, Lit);
+			p.Text(area.left, area.top, "Reinforcements", 18.0f, Lit);
 			const MissionHudShop::Refusal refusal = shop.CanSend(model);
 			const bool can = refusal == MissionHudShop::Refusal::None;
 			const std::string total = shop.chosen.empty() ? "" : std::to_string(shop.chosen.size()) + " of " + std::to_string(MissionHudShop::MostUnits) + "   " + std::to_string(shop.Cost()) + " credits";
@@ -320,7 +332,7 @@ namespace AVPE::MissionHudView
 				const float width = slot.right - slot.left;
 				const Icon icon{p, {(slot.left + slot.right) * 0.5f, slot.top + width * 0.42f}};
 				icon.Person(0.0f, 0.0f, width * 0.24f / s, lit ? Lit : TextColour);
-				p.FitText(icon.middle.x, slot.bottom - 18.0f * s, ItemName(shop.items[shop.chosen[place]]), 14.0f, width * 0.92f, TextColour);
+				p.FitText(icon.middle.x, slot.bottom - 18.0f * s, shop.items[shop.chosen[place]].good.name, 14.0f, width * 0.92f, TextColour);
 			}
 			const auto button = [&](const DisplayRect& place, const HudTarget::Kind kind, const bool enabled, const char* const text, const char* const key) {
 				const bool lit = enabled && hot.kind == kind;
@@ -329,7 +341,7 @@ namespace AVPE::MissionHudView
 				p.Text(place.left + 12.0f * s, y - 10.0f * s, text, 17.0f, enabled ? TextColour : Dim);
 				p.Text(place.right - 9.0f * s, y - 8.0f * s, key, 13.0f, enabled ? Amber : Dim, 1.0f);
 			};
-			button(layout.send, HudTarget::Kind::Send, can, "Send dropship", "Enter");
+			button(layout.send, HudTarget::Kind::Send, can, "Send", "Enter");
 			button(layout.close, HudTarget::Kind::Close, true, "Close", "Esc");
 			if (refusal == MissionHudShop::Refusal::Underway)
 				p.Text(layout.close.right + 12.0f * s, layout.close.top + 9.0f * s, MissionHudShop::Explain(refusal), 14.0f, Amber);
@@ -417,9 +429,15 @@ namespace AVPE::MissionHudView
 			const bool upgrade = hot.kind == HudTarget::Kind::Upgrade;
 			const MissionHudShop::Item& item = shop.items[hot.index];
 			const MissionHudShop::Refusal refusal = upgrade ? shop.CanUpgrade(model, hot.index) : shop.CanChoose(model, hot.index);
-			return Hint{upgrade ? ItemName(item) + ": " + (item.text.upgrade_name.empty() ? "upgrade" : item.text.upgrade_name) : ItemName(item),
-				Counted(upgrade ? item.upgrade_cost : item.cost, "credit") + (upgrade || item.supply < 2 ? "" : ", " + Counted(item.supply, "place")), upgrade ? item.text.upgrade_description : item.text.description,
-				MissionHudShop::Explain(refusal)};
+			const MissionHudGood& good = item.good;
+			if (!upgrade)
+			{
+				return Hint{good.name, Counted(item.cost, "credit") + (item.supply < 2 ? "" : ", " + Counted(item.supply, "place")),
+					good.description, MissionHudShop::Explain(refusal)};
+			}
+			return Hint{good.IsUnit() ? good.name + " upgrade: " + good.upgrade_name : good.upgrade_name,
+				(good.IsUnit() ? std::string("Shift+") + MissionHudLayout::CellKey(hot.index) + "   " : "") + Counted(item.upgrade_cost, "credit"),
+				good.upgrade_description, MissionHudShop::Explain(refusal)};
 		}
 
 		void DrawHint(const Painter& p, const MissionHudLayout& layout, const Hint& hint)

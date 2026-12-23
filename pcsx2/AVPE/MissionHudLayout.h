@@ -94,7 +94,7 @@ namespace AVPE
 		// Empty for a group nobody is in.
 		std::array<DisplayRect, 4> groups{};
 
-		// While the shop is open: the units and upgrades in the order grid, by the shop's items, and the
+		// While the shop is open: its items in the order grid, a unit's upgrade in its tile's corner, and the
 		// chosen units with the two buttons in place of the selection. Empty for what is not offered.
 		std::vector<DisplayRect> offers;
 		std::vector<DisplayRect> upgrades;
@@ -110,7 +110,8 @@ namespace AVPE
 		static const HudCommandInfo* ForKey(char key);
 		// The shop's keys lie on the keyboard as the grid does on the screen.
 		static char CellKey(u32 cell);
-		HudTarget ForShopKey(char key) const;
+		// Shift asks for the unit's upgrade.
+		HudTarget ForShopKey(char key, bool shift) const;
 		// Whether this order can be given now.
 		static bool Offers(const MissionHudModel& model, HudCommand command);
 		static const HudSpecialInfo& Special(u32 name);

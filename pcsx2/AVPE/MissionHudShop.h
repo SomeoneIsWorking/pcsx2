@@ -3,7 +3,7 @@
 #pragma once
 
 #include "AVPE/MissionHudModel.h"
-#include "AVPE/MissionHudTexts.h"
+#include "AVPE/MissionHudGoods.h"
 
 #include <vector>
 
@@ -17,16 +17,13 @@ namespace AVPE
 
 		struct Item
 		{
-			// Of the unit's class name.
-			u32 name = 0;
+			MissionHudGood good;
 			u32 cost = 0;
 			u32 supply = 0;
 			u32 upgrade_cost = 0;
 			bool upgradable = false;
 			// The order is given; the guest's own mark follows a frame later.
 			bool upgraded = false;
-			// The game's own words; empty when it has none.
-			MissionHudText text;
 
 			bool OffersUpgrade() const { return upgradable && !upgraded; }
 		};
@@ -52,13 +49,12 @@ namespace AVPE
 		Refusal CanChoose(const MissionHudModel& model, u32 item) const;
 		Refusal CanUpgrade(const MissionHudModel& model, u32 item) const;
 		Refusal CanSend(const MissionHudModel& model) const;
+		static bool IsEnabled(const MissionHudModel& model, u32 id);
 		// Takes over what the guest changed since.
 		void Follow(const MissionHudModel& model);
 
-		// Whether there is anything to order and somebody to call the dropship.
+		// Whether there is somebody to order with.
 		static bool Offered(const MissionHudModel& model);
 		static const char* Explain(Refusal refusal);
-		// The class's vtable, by the CRC of its name; 0 for an unknown one.
-		static u32 ClassVtable(u32 name);
 	};
 } // namespace AVPE

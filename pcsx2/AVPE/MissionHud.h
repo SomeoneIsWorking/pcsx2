@@ -48,6 +48,8 @@ namespace AVPE
 		static inline constexpr u32 IsDerivedVirtual = 0x24;
 		static inline constexpr u32 UpgradeVirtual = 0x118;
 		static inline constexpr u32 UpgradeMarksOffset = 0x268;
+		// Set on a unit that sees by vision modes.
+		static inline constexpr u32 VisionOffset = 0xA08;
 		static inline constexpr u32 PlayerUnitsOffset = 0x4E4;
 
 		struct Guest
@@ -68,7 +70,7 @@ namespace AVPE
 		// Host thread, with points normalized to the picture. True when the HUD took the input.
 		void Point(std::optional<NormalizedPoint> point);
 		bool Press(bool primary, NativeInput::SelectionMode mode);
-		bool Key(char letter);
+		bool Key(char letter, bool shift = false);
 		// Esc: drops an order that waits for its place, or closes the shop.
 		bool Cancel();
 		// Enter: sends the dropship that is being filled.
@@ -88,9 +90,10 @@ namespace AVPE
 
 		// The guest call that buys the units already written to SelectedCRC.
 		static EECallShuttle::Request PurchaseCall(u32 cost, u32 supply, u32 base);
-		// The guest calls that upgrade a class and these units of it.
+		// The guest calls that mark an upgrade, pay for it and give it to units by these calls. A unit's
+		// vision follows the mark; a class's gear comes before it.
 		static std::vector<EECallShuttle::Request> UpgradeCalls(
-			const std::vector<EECallShuttle::Request>& units, u32 name, u32 cost, u32 player);
+			const std::vector<EECallShuttle::Request>& units, bool vision, u32 id, u32 cost, u32 player);
 
 		static MissionHud& Process();
 

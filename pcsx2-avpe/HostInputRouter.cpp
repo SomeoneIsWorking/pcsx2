@@ -100,7 +100,7 @@ namespace AVPE
 			return m_consumed_keys.contains(key);
 		// Qt::Key_A..Key_Z are the ASCII capitals.
 		if (NativeMenuInput::Inspect().status == NativeMenuInput::Status::MenuUnavailable &&
-			MissionHud::Process().Key(static_cast<char>(key)))
+			MissionHud::Process().Key(static_cast<char>(key), event.modifiers().testFlag(Qt::ShiftModifier)))
 		{
 			m_consumed_keys.insert(key);
 			return true;

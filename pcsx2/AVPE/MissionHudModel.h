@@ -25,14 +25,15 @@ namespace AVPE
 		u32 stance = 0;
 	};
 
-	// A kind of unit the player may order, from the guest's tech tree.
-	struct MissionHudOffer
+	// One of the human player's entries in the guest's tech tree: a kind of unit or a vision mode.
+	struct MissionHudTech
 	{
-		// The CRC of the class's name.
-		u32 name = 0;
+		// The CRC of its name.
+		u32 id = 0;
+		bool enabled = false;
 		bool upgradable = false;
 
-		bool operator==(const MissionHudOffer&) const = default;
+		bool operator==(const MissionHudTech&) const = default;
 	};
 
 	struct MissionHudModel
@@ -96,7 +97,7 @@ namespace AVPE
 		u32 supply_underway = 0;
 		// The unit that would call the dropship, a selected one first; 0 when there is none.
 		u32 base = 0;
-		std::vector<MissionHudOffer> offers;
+		std::vector<MissionHudTech> techs;
 		std::array<u32, 4> groups{};
 		// Where the guest draws the minimap, normalized to the picture; empty when unknown.
 		DisplayRect map;

@@ -16,7 +16,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <map>
 #include <utility>
 
 namespace AVPE
@@ -270,7 +269,7 @@ namespace AVPE
 		return true;
 	}
 
-	bool MissionHud::Key(const char letter)
+	bool MissionHud::Key(const char letter, const bool shift)
 	{
 		const View view = Capture();
 		if (!view.model.shown)
@@ -279,7 +278,7 @@ namespace AVPE
 		{
 			// Only which cell holds what matters, so any window does.
 			constexpr DisplayRect AnyWindow{0.0f, 0.0f, 1280.0f, 720.0f};
-			ActInShop(MissionHudLayout::Make(AnyWindow, view.model, view.shop).ForShopKey(letter), true, view);
+			ActInShop(MissionHudLayout::Make(AnyWindow, view.model, view.shop).ForShopKey(letter, shift), true, view);
 			return true;
 		}
 		const HudCommandInfo* const info = MissionHudLayout::ForKey(letter);
@@ -443,10 +442,10 @@ namespace AVPE
 	}
 
 	std::vector<EECallShuttle::Request> MissionHud::UpgradeCalls(
-		const std::vector<EECallShuttle::Request>& units, const u32 name, const u32 cost, const u32 player)
+		const std::vector<EECallShuttle::Request>& units, const bool vision, const u32 id, const u32 cost, const u32 player)
 	{
 		std::vector<EECallShuttle::Request> calls = units;
-		calls.push_back(Call(Symbol::Upgrade__10GxTechTreeFUib, name, HumanPlayer));
+		calls.insert(vision ? calls.begin() : calls.end(), Call(Symbol::Upgrade__10GxTechTreeFUib, id, HumanPlayer));
 		calls.push_back({.function = Symbol::DecResources__14GPlayerManagerFf, .arguments = {player}, .float_argument = static_cast<float>(cost)});
 		return calls;
 	}
@@ -462,17 +461,20 @@ namespace AVPE
 					lucent::warn("avpe-mission-hud", "no price for class {:08x}: {}", name, result.error);
 				return result.Succeeded();
 			};
-			std::map<u32, MissionHudText> texts = MissionHudTexts::Read({}, model.base);
-			for (const MissionHudOffer& offer : model.offers)
+			for (MissionHudGood& good : MissionHudGoods::Read({}, model.base))
 			{
-				MissionHudShop::Item item{.name = offer.name, .upgradable = offer.upgradable, .text = std::move(texts[offer.name])};
-				if (price(Symbol::GetCost__24GMarineOrderingInterfaceFUi, offer.name, &item.cost) &&
-					price(Symbol::GetSupply__24GMarineOrderingInterfaceFUi, offer.name, &item.supply) &&
-					price(Symbol::GetUpgradeCost__24GMarineOrderingInterfaceFUi, offer.name, &item.upgrade_cost))
+				if (!MissionHudShop::IsEnabled(model, good.id))
+					continue;
+				MissionHudShop::Item item{.upgrade_cost = good.upgrade_cost};
+				if ((!good.IsUnit() || (price(Symbol::GetCost__24GMarineOrderingInterfaceFUi, good.id, &item.cost) &&
+										   price(Symbol::GetSupply__24GMarineOrderingInterfaceFUi, good.id, &item.supply))) &&
+					(item.upgrade_cost != 0 || price(Symbol::GetUpgradeCost__24GMarineOrderingInterfaceFUi, good.id, &item.upgrade_cost)))
 				{
-					shop.items.push_back(item);
+					item.good = std::move(good);
+					shop.items.push_back(std::move(item));
 				}
 			}
+			shop.Follow(model);
 		});
 		if (shop.items.empty())
 			return;
@@ -539,7 +541,7 @@ namespace AVPE
 			const Guest guest = Guest::Live();
 			for (u32 place = 0; place < Places; place++)
 			{
-				const u32 name = place < view.shop.chosen.size() ? view.shop.items[view.shop.chosen[place]].name : 0;
+				const u32 name = place < view.shop.chosen.size() ? view.shop.items[view.shop.chosen[place]].good.id : 0;
 				if (!guest.write(Symbol::SelectedCRC__24GMarineOrderingInterface + place * sizeof(u32), name))
 				{
 					lucent::warn("avpe-mission-hud", "the units to order were not written");
@@ -570,24 +572,32 @@ namespace AVPE
 				u32 vtable = 0;
 				u32 is_derived = 0;
 				u32 upgrade = 0;
+				u32 vision = 0;
 				u32 marks = 0;
 				u32 other_marks = 0;
 				if (!GuestObjects::ReadWord(node + 4, &unit) || !GuestObjects::ReadWord(node + 0xC, &next) ||
 					!GuestObjects::IsPlausibleObject(unit) || !GuestObjects::ReadWord(unit, &vtable) ||
 					!GuestObjects::ReadWord(vtable + IsDerivedVirtual, &is_derived) ||
 					!GuestObjects::ReadWord(vtable + UpgradeVirtual, &upgrade) ||
+					!GuestObjects::ReadWord(unit + VisionOffset, &vision) ||
 					!GuestObjects::ReadWord(unit + UpgradeMarksOffset, &marks) ||
 					!GuestObjects::ReadWord(unit + UpgradeMarksOffset + 4, &other_marks))
 				{
 					break;
 				}
 				node = next;
+				if (!item.good.IsUnit())
+				{
+					if (vision != 0)
+						units.push_back(Call(Symbol::CalcVisionModeRadii__5GUnitFv, unit));
+					continue;
+				}
 				// Bytes +0x26A and +0x26D.
 				const bool excluded = (marks & 0x00FF'0000) != 0 || (other_marks & 0x0000'FF00) != 0;
-				if (!excluded && (transaction.Call(Call(is_derived, unit, item.name)).v0 & 0xFF) != 0)
+				if (!excluded && (transaction.Call(Call(is_derived, unit, item.good.id)).v0 & 0xFF) != 0)
 					units.push_back(Call(upgrade, unit));
 			}
-			Queue(transaction, UpgradeCalls(units, item.name, item.upgrade_cost, player));
+			Queue(transaction, UpgradeCalls(units, !item.good.IsUnit(), item.good.id, item.upgrade_cost, player));
 		});
 	}
 
