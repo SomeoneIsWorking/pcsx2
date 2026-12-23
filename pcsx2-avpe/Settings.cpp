@@ -1,6 +1,8 @@
 // AVPE-owned persistence setup for the PCSX2 core.
 #include "pcsx2-avpe/Settings.h"
 
+#include "pcsx2-avpe/RenderScale.h"
+
 #include "pcsx2/Config.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/ImGui/ImGuiManager.h"
@@ -102,6 +104,29 @@ namespace AVPE::Settings
 		Error error;
 		if (!s_base->Save(&error))
 			lucent::error("avpe-settings", "could not save settings: {}", error.GetDescription());
+	}
+
+	bool StartsFullscreen()
+	{
+		return Host::GetBaseBoolSettingValue("UI", "StartFullscreen", true);
+	}
+
+	void SetStartsFullscreen(const bool fullscreen)
+	{
+		Host::SetBaseBoolSettingValue("UI", "StartFullscreen", fullscreen);
+		Save();
+	}
+
+	void FitResolution(const u32 surface_height)
+	{
+		const float scale = static_cast<float>(RenderScale::ForSurfaceHeight(surface_height));
+		if (Host::GetBaseFloatSettingValue("EmuCore/GS", "upscale_multiplier", 1.0f) == scale)
+			return;
+		Host::SetBaseFloatSettingValue("EmuCore/GS", "upscale_multiplier", scale);
+		Save();
+		lucent::info("avpe-settings", "drawing at {} times the original resolution", scale);
+		if (VMManager::HasValidVM())
+			VMManager::ApplySettings();
 	}
 
 	void Shutdown()

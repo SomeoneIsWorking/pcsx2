@@ -44,6 +44,7 @@ namespace AVPE
 		bool eventFilter(QObject* watched, QEvent* event) override;
 
 	private:
+		void ToggleFullscreen();
 		void createRenderSurface(bool fullscreen);
 		void destroyRenderSurface();
 

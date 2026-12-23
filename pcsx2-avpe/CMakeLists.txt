@@ -33,6 +33,7 @@ add_executable(avpe
 	Main.cpp
 	NativeWindow.cpp
 	NativeWindow.h
+	RenderScale.h
 	RenderSurface.cpp
 	RenderSurface.h
 	Runtime.cpp

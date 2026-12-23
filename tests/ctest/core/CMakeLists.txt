@@ -42,7 +42,7 @@ target_link_libraries(core_test PUBLIC
 )
 
 if(TARGET avpe-host-pointer)
-	target_sources(core_test PRIVATE avpe_host_pointer_input_tests.cpp)
+	target_sources(core_test PRIVATE avpe_host_pointer_input_tests.cpp avpe_render_scale_tests.cpp)
 	target_link_libraries(core_test PRIVATE avpe-host-pointer)
 endif()
 

@@ -61,7 +61,7 @@ bool Host::RequestResetSettings(bool folders, bool core, bool controllers, bool 
 void Host::SetDefaultUISettings(SettingsInterface& si)
 {
 	si.SetBoolValue("UI", "InhibitScreensaver", true);
-	si.SetBoolValue("UI", "StartFullscreen", false);
+	si.SetBoolValue("UI", "StartFullscreen", true);
 	si.SetBoolValue("UI", "PauseOnFocusLoss", false);
 }
 

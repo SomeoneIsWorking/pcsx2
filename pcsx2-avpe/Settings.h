@@ -1,6 +1,8 @@
 // AVPE-owned persistence setup for the PCSX2 core.
 #pragma once
 
+#include "common/Pcsx2Defs.h"
+
 #include <string>
 
 namespace AVPE::Settings
@@ -8,4 +10,11 @@ namespace AVPE::Settings
 	bool Initialize(const std::string& data_path);
 	void Shutdown();
 	void Save();
+
+	// The window mode of the last run; fullscreen before the first.
+	bool StartsFullscreen();
+	void SetStartsFullscreen(bool fullscreen);
+
+	// Emulation thread. Draws the guest at a resolution that fills a surface this high.
+	void FitResolution(u32 surface_height);
 } // namespace AVPE::Settings

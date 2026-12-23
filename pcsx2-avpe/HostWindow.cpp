@@ -5,6 +5,7 @@
 
 #include "pcsx2-avpe/HostBackend.h"
 #include "pcsx2-avpe/RenderSurface.h"
+#include "pcsx2-avpe/Settings.h"
 
 #include "common/Assertions.h"
 
@@ -22,6 +23,12 @@
 namespace AVPE
 {
 	HostWindow* g_host_window = nullptr;
+
+	static bool IsFullscreenKey(const QKeyEvent& event)
+	{
+		return event.key() == Qt::Key_F11 ||
+		       (event.key() == Qt::Key_Return && event.modifiers().testFlag(Qt::AltModifier));
+	}
 
 	HostWindow::HostWindow(HostBackend& backend, QWidget* parent)
 		: QMainWindow(parent)
@@ -122,6 +129,13 @@ namespace AVPE
 		lucent::info("avpe-host", "mouse lock request: {}", locked);
 	}
 
+	void HostWindow::ToggleFullscreen()
+	{
+		const bool fullscreen = !isFullScreen();
+		fullscreen ? showFullScreen() : showNormal();
+		Settings::SetStartsFullscreen(fullscreen);
+	}
+
 	void HostWindow::closeEvent(QCloseEvent* event)
 	{
 		if (!m_closing)
@@ -136,6 +150,13 @@ namespace AVPE
 	{
 		if (watched == m_surface || watched == m_surface_container)
 		{
+			if (event->type() == QEvent::KeyPress &&
+				IsFullscreenKey(*static_cast<QKeyEvent*>(event)))
+			{
+				if (!static_cast<QKeyEvent*>(event)->isAutoRepeat())
+					ToggleFullscreen();
+				return true;
+			}
 			if (event->type() == QEvent::KeyPress &&
 				m_input_router.HandleKeyPress(*static_cast<QKeyEvent*>(event)))
 			{
