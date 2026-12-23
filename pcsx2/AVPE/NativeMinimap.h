@@ -44,4 +44,6 @@ namespace AVPE::NativeMinimap
 	bool ReadView(const std::function<bool(u32, u32*)>& read, View* view);
 	// The world point under a guest-pixel screen point, if it is on the map.
 	std::optional<WorldPoint> WorldAt(const View& view, float screen_x, float screen_y);
+	// The world point under the guest's own pointer, if that is on the live map.
+	std::optional<WorldPoint> WorldUnderPointer(u32 pointer);
 } // namespace AVPE::NativeMinimap

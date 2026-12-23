@@ -155,6 +155,8 @@ namespace AVPE
 
 	bool HostInputRouter::HandleKeyRelease(const QKeyEvent& event)
 	{
+		if (event.key() == Qt::Key_Shift && !event.isAutoRepeat())
+			MissionHud::Process().EndRoute();
 		if (event.isAutoRepeat())
 			return m_consumed_keys.contains(event.key()) || m_camera_keys.contains(event.key());
 		if (m_camera_keys.erase(event.key()) != 0)

@@ -42,6 +42,17 @@ namespace AVPE
 			return {.function = function, .arguments = {Argument(a0), Argument(a1), 0, 0}};
 		}
 
+		// The callee's second argument points at these bytes.
+		template <typename T>
+		EECallShuttle::Request CallWith(const u32 function, const u32 a0, const T& data)
+		{
+			EECallShuttle::Request request = Call(function, a0);
+			request.buffer.resize(sizeof(data));
+			std::memcpy(request.buffer.data(), &data, sizeof(data));
+			request.buffer_argument = 1;
+			return request;
+		}
+
 		bool ControllerMoved(const u32 input_device, const NativeInputCallbacks::Access& read)
 		{
 			constexpr int StickTravel = 0x40;
@@ -233,9 +244,17 @@ namespace AVPE
 		if (!view.model.shown)
 			return false;
 		const HudTarget target = TargetAt(view);
+		const bool on_map = target.kind == HudTarget::Kind::Minimap;
 		if (!primary)
 		{
-			if (view.armed == HudCommand::Waypoints && view.places > 0 && target.kind == HudTarget::Kind::None)
+			const bool on_place = on_map || target.kind == HudTarget::Kind::None;
+			if (mode == NativeInput::SelectionMode::Toggle && on_place && !view.shop.open && !view.model.units.empty() &&
+				(!view.armed.has_value() || view.shift_route))
+			{
+				AddToShiftRoute(view, on_map);
+				return true;
+			}
+			if (view.armed == HudCommand::Waypoints && view.places > 0 && on_place)
 			{
 				SendRoute();
 				return true;
@@ -246,7 +265,11 @@ namespace AVPE
 				ActInShop(target, false, view);
 				return target.kind != HudTarget::Kind::None;
 			}
-			return Cancel() || target.kind != HudTarget::Kind::None;
+			if (Cancel())
+				return true;
+			if (on_map && !view.model.units.empty())
+				Place(HudCommand::Move, true, true);
+			return target.kind != HudTarget::Kind::None;
 		}
 		switch (target.kind)
 		{
@@ -258,8 +281,11 @@ namespace AVPE
 			case HudTarget::Kind::Bar:
 				return true;
 			case HudTarget::Kind::Minimap:
-				// The pointer's own minimap jump and drag.
-				return false;
+				// The pointer's own minimap jump and drag, unless an order waits for its place.
+				if (!view.armed.has_value() || view.armed == HudCommand::Follow)
+					return false;
+				Place(*view.armed, view.places == 0, true);
+				return true;
 			case HudTarget::Kind::Order:
 				Choose(MissionHudLayout::Commands()[target.index].command, view);
 				return true;
@@ -318,6 +344,7 @@ namespace AVPE
 	{
 		std::lock_guard lock(m_mutex);
 		m_view.places = 0;
+		m_view.shift_route = false;
 		const bool was_open = std::exchange(m_view.shop, {}).open;
 		return std::exchange(m_view.armed, std::nullopt).has_value() || was_open;
 	}
@@ -371,21 +398,26 @@ namespace AVPE
 	}
 
 	std::vector<EECallShuttle::Request> MissionHud::OrderCalls(
-		const HudCommand command, const u32 hud, const u32 pointer, const bool on_enemy, const bool first_place)
+		const HudCommand command, const u32 hud, const u32 pointer, const bool on_enemy, const bool first_place,
+		const std::optional<Place3>& elsewhere)
 	{
+		// The move orders look up the pointer's place themselves when they are given nowhere.
+		const auto at_place = [&](const u32 function, const u32 object, const u32 here) {
+			return elsewhere.has_value() ? CallWith(function, object, *elsewhere) : Call(function, object, here);
+		};
 		const u32 place = pointer + PointerPlaceOffset;
 		switch (command)
 		{
 			case HudCommand::Move:
-				return {Call(Symbol::CommandMove__11GAvPPointerF7CVector, pointer, Symbol::NowhereVector)};
+				return {at_place(Symbol::CommandMove__11GAvPPointerF7CVector, pointer, Symbol::NowhereVector)};
 			case HudCommand::Attack:
-				return {on_enemy ? Call(Symbol::CommandAttack__11GAvPPointerFb, pointer, 0) :
-								   Call(Symbol::CommandAttackMove__11GAvPPointerF7CVector, pointer, Symbol::NowhereVector)};
+				return {on_enemy && !elsewhere.has_value() ? Call(Symbol::CommandAttack__11GAvPPointerFb, pointer, 0) :
+								   at_place(Symbol::CommandAttackMove__11GAvPPointerF7CVector, pointer, Symbol::NowhereVector)};
 			case HudCommand::Patrol:
 				// As GCommandListMenu does with one place, when it closes.
 				return {Call(Symbol::RemoveAll__19ZArray_7CVector_32_Fb, hud + PatrolOffset),
-					Call(Symbol::Add__19ZArray_7CVector_32_F7CVector, hud + PatrolOffset, place),
-					Call(Symbol::AddPatrolMarker__11GAvPPointerFR7CVector, pointer, place),
+					at_place(Symbol::Add__19ZArray_7CVector_32_F7CVector, hud + PatrolOffset, place),
+					at_place(Symbol::AddPatrolMarker__11GAvPPointerFR7CVector, pointer, place),
 					Call(Symbol::AddPatrol__11GAvPPointerFP17CZArray_7CVector_, pointer, hud + PatrolOffset),
 					Call(Symbol::WaypointSetDone__11GAvPPointerFv, pointer)};
 			case HudCommand::Follow:
@@ -395,8 +427,8 @@ namespace AVPE
 				std::vector<EECallShuttle::Request> calls;
 				if (first_place)
 					calls.push_back(Call(Symbol::RemoveAll__19ZArray_7CVector_32_Fb, hud + WaypointsOffset));
-				calls.push_back(Call(Symbol::Add__19ZArray_7CVector_32_F7CVector, hud + WaypointsOffset, place));
-				calls.push_back(Call(Symbol::AddWaypointMarker__11GAvPPointerF7CVector, pointer, place));
+				calls.push_back(at_place(Symbol::Add__19ZArray_7CVector_32_F7CVector, hud + WaypointsOffset, place));
+				calls.push_back(at_place(Symbol::AddWaypointMarker__11GAvPPointerF7CVector, pointer, place));
 				return calls;
 			}
 			case HudCommand::Aggressive:
@@ -405,7 +437,10 @@ namespace AVPE
 			case HudCommand::NoAttack:
 				return {Call(Symbol::CommandChangeAttitude__11GAvPPointerFQ25GUnit19AttitudeSettingEnum, pointer,
 					static_cast<u32>(command) - static_cast<u32>(HudCommand::Aggressive))};
+			case HudCommand::Stop:
+				return {CallWith(Symbol::OnReceiveMessage__11GAvPPointerFP8CMessage, pointer, StopMessage)};
 			case HudCommand::Special:
+			case HudCommand::ShiftedSpecial:
 			case HudCommand::Reinforce:
 				break;
 		}
@@ -423,15 +458,53 @@ namespace AVPE
 		return calls;
 	}
 
-	void MissionHud::Place(const HudCommand command, const bool first_place)
+	void MissionHud::AddToShiftRoute(const View& view, const bool on_map)
 	{
-		EECallShuttle::RunTransaction([command, first_place](EECallShuttle::Transaction& transaction) {
+		{
+			std::lock_guard lock(m_mutex);
+			m_view.armed = HudCommand::Waypoints;
+			m_view.shift_route = true;
+		}
+		Place(HudCommand::Waypoints, view.places == 0, on_map);
+	}
+
+	void MissionHud::EndRoute()
+	{
+		const View view = Capture();
+		if (view.shift_route && view.places > 0)
+			SendRoute();
+	}
+
+	void MissionHud::Place(const HudCommand command, const bool first_place, const bool on_map)
+	{
+		EECallShuttle::RunTransaction([command, first_place, on_map](EECallShuttle::Transaction& transaction) {
 			u32 hud = 0;
 			u32 pointer = 0;
 			if (!ReadOwners(&hud, &pointer))
 				return;
 			const bool on_enemy = NativeUnitCommands::IsOnEnemy({});
-			Queue(transaction, OrderCalls(command, hud, pointer, on_enemy, first_place));
+			std::optional<Place3> elsewhere;
+			if (on_map)
+			{
+				const std::optional<NativeMinimap::WorldPoint> point = NativeMinimap::WorldUnderPointer(pointer);
+				if (!point.has_value())
+					return;
+				elsewhere = {point->x, point->y, 0.0f};
+				u32 world = 0;
+				u32 camera = 0;
+				u32 viewport = 0;
+				GuestObjects::ReadWord(MissionHudModel::WorldInstance, &world);
+				if (GuestObjects::ReadWord(Symbol::pThe__10GAvPCamera, &camera) && GuestObjects::IsPlausibleObject(camera))
+					GuestObjects::ReadWord(camera + ViewportOffset, &viewport);
+				EECallShuttle::Request height = Call(Symbol::GetHeight__8GfsWorldFsR7CVector, world, viewport & 0xFFFF);
+				height.buffer.resize(sizeof(*elsewhere));
+				std::memcpy(height.buffer.data(), elsewhere->data(), sizeof(*elsewhere));
+				height.buffer_argument = 2;
+				const EECallShuttle::Result ground = transaction.Call(height);
+				if (ground.Succeeded())
+					(*elsewhere)[2] = ground.f0;
+			}
+			Queue(transaction, OrderCalls(command, hud, pointer, on_enemy, first_place, elsewhere));
 		});
 		std::lock_guard lock(m_mutex);
 		if (command == HudCommand::Waypoints)

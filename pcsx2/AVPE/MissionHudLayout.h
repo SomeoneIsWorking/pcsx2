@@ -24,6 +24,7 @@ namespace AVPE
 		Defensive,
 		StandGround,
 		NoAttack,
+		Stop,
 		Special,
 		// What the special order is while a controller's L1 is held.
 		ShiftedSpecial,

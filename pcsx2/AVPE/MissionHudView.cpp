@@ -221,6 +221,9 @@ namespace AVPE::MissionHudView
 						Aim(0.0f, 0.0f, 8.5f, p.t.dim);
 						Stroke(-11.0f, 11.0f, 11.0f, -11.0f, p.t.bad, 3.0f);
 						return;
+					case HudCommand::Stop:
+						p.draw->AddRectFilled(At(-8.5f, -8.5f), At(8.5f, 8.5f), p.t.bad, 2.0f * p.s);
+						return;
 					case HudCommand::Special:
 						Star(11.0f, p.t.accent);
 						return;

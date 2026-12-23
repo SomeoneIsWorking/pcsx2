@@ -26,6 +26,7 @@ namespace AVPE::EECallShuttle
 	static constexpr u32 TARGET_TEXT_BEGIN = 0x00100000; // The load address.
 	static constexpr u32 TARGET_TEXT_END = Symbol::MapTopEdge; // The first uninitialised object.
 	static constexpr u64 MAX_CYCLE_BUDGET = 30'000'000;
+	static constexpr u64 LONGEST_WAIT_FOR_FRAME_END = 15'000'000; // Three frames.
 	static constexpr u32 GUEST_CALL_FRAME_SIZE = 0x100;
 	static constexpr u32 GUEST_ARGUMENT_HOME_SIZE = 0x10;
 	static constexpr u32 GUEST_STACK_BUFFER_SIZE = GUEST_CALL_FRAME_SIZE - GUEST_ARGUMENT_HOME_SIZE;
@@ -44,6 +45,8 @@ namespace AVPE::EECallShuttle
 		DeferredState state = DeferredState::Idle;
 		u64 id = 0;
 		u64 next_id = 1;
+		// When the current call began to wait.
+		u64 queued_cycle = 0;
 		cpuRegisters saved_cpu{};
 		fpuRegisters saved_fpu{};
 		VURegs saved_vu0{};
@@ -252,6 +255,7 @@ namespace AVPE::EECallShuttle
 		const cpuRegisters completed_cpu = cpuRegs;
 		const u64 v0 = completed_cpu.GPR.n.v0.UD[0];
 		const u64 v1 = completed_cpu.GPR.n.v1.UD[0];
+		const float f0 = fpuRegs.fpr[0].f;
 		const u32 stopped_pc = completed_cpu.pc;
 		const u64 elapsed_cycles = completed_cpu.cycle - saved_cpu.cycle;
 
@@ -264,6 +268,7 @@ namespace AVPE::EECallShuttle
 		Result result = {
 			.v0 = v0,
 			.v1 = v1,
+			.f0 = f0,
 			.return_pc = return_pc,
 			.stopped_pc = stopped_pc,
 			.last_avpe_text_pc = s_last_avpe_text_pc,
@@ -318,6 +323,7 @@ namespace AVPE::EECallShuttle
 		s_deferred.rest = std::move(requests);
 		s_deferred.result = {};
 		s_deferred.id = id;
+		s_deferred.queued_cycle = cpuRegs.cycle;
 		s_deferred.state = DeferredState::Queued;
 	}
 
@@ -431,8 +437,21 @@ namespace AVPE::EECallShuttle
 		       (request.caller_begin == 0 || (pc >= request.caller_begin && pc < request.caller_end));
 	}
 
+	bool IsBetweenFrames(const u32 pc)
+	{
+		return pc >= Symbol::VSync && pc < Symbol::VSync2 + Symbol::VSync2_size;
+	}
+
+	bool MayInterrupt(const u32 pc, const u64 waited_cycles)
+	{
+		// Inside a frame the guest may be working out its units' paths, and would then write over a new order.
+		return IsBetweenFrames(pc) || waited_cycles >= LONGEST_WAIT_FOR_FRAME_END;
+	}
+
 	static bool DeferredContextReady()
 	{
+		if (s_deferred.request.caller_begin == 0 && !MayInterrupt(cpuRegs.pc, cpuRegs.cycle - s_deferred.queued_cycle))
+			return false;
 		return CanInstallDeferredContext(cpuRegs.pc, cpuRegs.GPR.n.sp.UL[0],
 			cpuRegs.CP0.n.Status.b.EXL || cpuRegs.CP0.n.Status.b.ERL, s_deferred.request);
 	}
@@ -493,6 +512,7 @@ namespace AVPE::EECallShuttle
 				s_deferred.saved_stack.size()) == 0;
 		const u64 v0 = completed_cpu.GPR.n.v0.UD[0];
 		const u64 v1 = completed_cpu.GPR.n.v1.UD[0];
+		const float f0 = fpuRegs.fpr[0].f;
 		const u64 elapsed_cycles = completed_cpu.cycle - s_deferred.saved_cpu.cycle;
 
 		cpuRegs = s_deferred.saved_cpu;
@@ -504,6 +524,7 @@ namespace AVPE::EECallShuttle
 			.status = stack_restored ? Status::Success : Status::GuestMemoryError,
 			.v0 = v0,
 			.v1 = v1,
+			.f0 = f0,
 			.stopped_pc = pc,
 			.staging_address = s_deferred.stack_address,
 			.elapsed_cycles = elapsed_cycles,
@@ -520,6 +541,7 @@ namespace AVPE::EECallShuttle
 			// The ticket's next call installs at the next safe boundary, as the first did.
 			s_deferred.request = s_deferred.rest.front();
 			s_deferred.rest.erase(s_deferred.rest.begin());
+			s_deferred.queued_cycle = cpuRegs.cycle;
 			s_deferred.state = DeferredState::Queued;
 		}
 		return true;

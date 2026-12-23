@@ -2,6 +2,10 @@
 
 #include "AVPE/NativeMinimap.h"
 
+#include "AVPE/GuestObjects.h"
+#include "AVPE/NativePointerMotion.h"
+#include "AVPE/NativeWideView.h"
+
 #include <bit>
 #include <cmath>
 
@@ -41,5 +45,16 @@ namespace AVPE::NativeMinimap
 		}
 		// GMiniMap::GetCamPointerPos.
 		return WorldPoint{x * view.world_per_pixel - view.negated_origin_x, y * view.world_per_pixel - view.negated_origin_y};
+	}
+
+	std::optional<WorldPoint> WorldUnderPointer(const u32 pointer)
+	{
+		float x = 0.0f;
+		float y = 0.0f;
+		View view;
+		if (!NativePointerMotion::ReadPhysicalPosition(pointer, &x, &y) || !ReadView(GuestObjects::ReadWord, &view))
+			return std::nullopt;
+		const NativeWideView& wide = NativeWideView::Process();
+		return WorldAt(view, NativeWideView::ToFlat(x, wide.Narrowing()) - wide.MapSpread(view.left), y);
 	}
 } // namespace AVPE::NativeMinimap

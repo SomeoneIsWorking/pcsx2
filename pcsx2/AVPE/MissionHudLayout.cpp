@@ -12,7 +12,7 @@ namespace AVPE
 	namespace
 	{
 		// The left of the grid's rows lies under the left hand, as in a grid-hotkey RTS.
-		constexpr std::array<HudCommandInfo, 12> CommandTable{{
+		constexpr std::array<HudCommandInfo, 13> CommandTable{{
 			{HudCommand::Move, 'M', 0, 0, true, "Move", "Click a place. A right click does the same."},
 			{HudCommand::Attack, 'A', 1, 0, true, "Attack", "Click an enemy, or a place to fight on the way to."},
 			{HudCommand::Patrol, 'P', 2, 0, true, "Patrol", "Click a place. The units walk between it and here."},
@@ -22,6 +22,7 @@ namespace AVPE
 			{HudCommand::Defensive, 'X', 1, 1, false, "Defensive", "Attack enemies that come near, then return."},
 			{HudCommand::StandGround, 'C', 2, 1, false, "Stand Ground", "Attack without leaving this place."},
 			{HudCommand::NoAttack, 'V', 3, 1, false, "No Attack", "Hold fire."},
+			{HudCommand::Stop, 'S', 4, 1, false, "Stop", "Drop every order and stay here."},
 			{HudCommand::Special, 'Q', 0, 2, false, "", ""},
 			{HudCommand::ShiftedSpecial, 'E', 1, 2, false, "", ""},
 			{HudCommand::Reinforce, 'R', 4, 2, false, "", ""},

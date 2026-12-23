@@ -41,6 +41,7 @@ namespace AVPE::EECallShuttle
 		// $f12, the first floating-point argument.
 		float float_argument = 0.0f;
 		u64 cycle_budget = 3'000'000;
+		// Any other call waits for the guest to be between two frames, but not for long.
 		// Optional caller-function interval for calls whose lifetime must remain
 		// on a particular guest owner (for example, a movie's reader thread).
 		u32 caller_begin = 0;
@@ -58,6 +59,7 @@ namespace AVPE::EECallShuttle
 		Status status = Status::Interrupted;
 		u64 v0 = 0;
 		u64 v1 = 0;
+		float f0 = 0.0f;
 		u32 return_pc = 0;
 		u32 stopped_pc = 0;
 		u32 last_avpe_text_pc = 0;
@@ -114,6 +116,10 @@ namespace AVPE::EECallShuttle
 	void BeginVmExecution();
 	void EndVmExecution();
 	bool CanInstallDeferredContext(u32 pc, u32 stack_pointer, bool exception_active, const Request& request = {});
+	// Whether the guest waits for the screen, with nothing half done.
+	bool IsBetweenFrames(u32 pc);
+	// Films and loading never wait for the screen, so a call that has waited this many cycles goes anywhere.
+	bool MayInterrupt(u32 pc, u64 waited_cycles);
 	bool CancelQueuedCall(u64 id);
 	// Called before CPU event processing starts, never from inside an event.
 	bool YieldForQueuedCall();

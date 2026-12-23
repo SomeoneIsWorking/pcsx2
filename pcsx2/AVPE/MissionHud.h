@@ -40,6 +40,10 @@ namespace AVPE
 		static inline constexpr u32 WaypointsOffset = 0x300;
 		static inline constexpr u32 PatrolOffset = 0x330;
 		static inline constexpr u32 PointerPlaceOffset = 0x1A0;
+		// The part of the world GAvPCamera is in, a halfword.
+		static inline constexpr u32 ViewportOffset = 0x220;
+		// CCommandCancelMessage: it, whom it is from, and its kind of receiver.
+		static inline constexpr std::array<u32, 3> StopMessage{0x7D, 0, 5};
 		// GfsPointer's virtuals to select nothing and to add one unit.
 		static inline constexpr u32 DeselectVirtual = 0xB8;
 		static inline constexpr u32 AddSelectVirtual = 0xFC;
@@ -73,6 +77,8 @@ namespace AVPE
 		bool Key(char letter, bool shift = false);
 		// Esc: drops an order that waits for its place, or closes the shop.
 		bool Cancel();
+		// Shift is up: the units go the way that was clicked with it held.
+		void EndRoute();
 		// Enter: sends the dropship that is being filled.
 		bool Confirm();
 		bool IsShown() const;
@@ -82,8 +88,10 @@ namespace AVPE
 		void Render(const DisplayRect& display) const;
 		void Reset();
 
-		// The guest calls that give one order at the pointer.
-		static std::vector<EECallShuttle::Request> OrderCalls(HudCommand command, u32 hud, u32 pointer, bool on_enemy, bool first_place);
+		using Place3 = std::array<float, 3>;
+		// The guest calls that give one order at the pointer, or at this place of the world.
+		static std::vector<EECallShuttle::Request> OrderCalls(HudCommand command, u32 hud, u32 pointer, bool on_enemy, bool first_place,
+			const std::optional<Place3>& elsewhere = std::nullopt);
 		// The guest calls that select exactly these units.
 		static std::vector<EECallShuttle::Request> SelectCalls(
 			const std::vector<u32>& handles, u32 hud, u32 pointer, u32 deselect, u32 add_select);
@@ -105,6 +113,8 @@ namespace AVPE
 			std::optional<HudCommand> armed;
 			// Waypoints given so far for the armed route.
 			u32 places = 0;
+			// It goes when Shift is let go.
+			bool shift_route = false;
 			MissionHudShop shop;
 		};
 
@@ -113,7 +123,8 @@ namespace AVPE
 		void StepPortraits() const;
 		HudTarget TargetAt(const View& view) const;
 		void Choose(HudCommand command, const View& view);
-		void Place(HudCommand command, bool first_place);
+		void Place(HudCommand command, bool first_place, bool on_map = false);
+		void AddToShiftRoute(const View& view, bool on_map);
 		void SendRoute();
 		void Select(std::vector<u32> handles);
 		void OpenShop(const MissionHudModel& model);

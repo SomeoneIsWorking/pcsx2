@@ -65,6 +65,15 @@ namespace
 		EXPECT_FALSE(CanInstallDeferredContext(AVPE::Symbol::readMpeg_flush, 0x01197510, false, movie));
 	}
 
+	TEST_F(NativeMovieInputTest, CallWaitsForTheEndOfTheFrameButNotForLong)
+	{
+		using AVPE::EECallShuttle::MayInterrupt;
+		namespace Symbol = AVPE::Symbol;
+		EXPECT_TRUE(MayInterrupt(Symbol::VSync + 0x40, 0));
+		EXPECT_FALSE(MayInterrupt(Symbol::__pack_d, 0));
+		EXPECT_TRUE(MayInterrupt(Symbol::__pack_d, 20'000'000));
+	}
+
 	TEST_F(NativeMovieInputTest, AdmissionResponsePreservesFullWidthTicketsAndPendingState)
 	{
 		AVPE::NativeMenuInput::Result result;

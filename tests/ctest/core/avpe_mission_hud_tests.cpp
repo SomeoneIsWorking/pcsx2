@@ -103,6 +103,14 @@ namespace
 		EXPECT_EQ(functions(HudCommand::Attack, false), (std::vector<u32>{Symbol::CommandAttackMove__11GAvPPointerF7CVector}));
 		EXPECT_EQ(functions(HudCommand::Waypoints).size(), 3u);
 		EXPECT_EQ(functions(HudCommand::Waypoints, false, false).size(), 2u);
+		const auto away = MissionHud::OrderCalls(HudCommand::Attack, Hud, Pointer, true, true, MissionHud::Place3{1.0f, 2.0f, 3.0f});
+		ASSERT_EQ(away.size(), 1u);
+		EXPECT_EQ(away[0].function, Symbol::CommandAttackMove__11GAvPPointerF7CVector);
+		EXPECT_EQ(away[0].buffer.size(), sizeof(MissionHud::Place3));
+		EXPECT_EQ(away[0].buffer_argument, 1u);
+		const auto stop = MissionHud::OrderCalls(HudCommand::Stop, Hud, Pointer, false, true);
+		ASSERT_EQ(stop.size(), 1u);
+		EXPECT_EQ(stop[0].buffer[0], 0x7D);
 		const auto stand = MissionHud::OrderCalls(HudCommand::StandGround, Hud, Pointer, false, true);
 		ASSERT_EQ(stand.size(), 1u);
 		EXPECT_EQ(stand[0].arguments[1], 2u);
