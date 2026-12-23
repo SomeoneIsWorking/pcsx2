@@ -8,7 +8,6 @@
 #include "AVPE/LoadTimingPoint.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "AVPE/NativeProfileContract.h"
-#include "AVPE/NativeSaveBackend.h"
 #include "R5900.h"
 #include "VMManager.h"
 
@@ -167,15 +166,6 @@ namespace AVPE::NativeGameSaveBoundary
 
 	void ObserveEeExecution(const u32 pc)
 	{
-		if (pc == SaveGameEntryPc)
-		{
-			if (const auto profile = NativeProfileContract::CaptureCurrent())
-				NativeSaveBackend::ObserveProfileEntry(*profile);
-		}
-		else if (pc == SaveGameReturnPc)
-		{
-			NativeSaveBackend::ObserveProfileReturn(cpuRegs.GPR.n.v0.SL[0]);
-		}
 		if (!s_armed.load(std::memory_order_acquire) || !IsSupportedTarget())
 			return;
 		std::lock_guard lock(s_mutex);

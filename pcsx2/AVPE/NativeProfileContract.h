@@ -22,6 +22,5 @@ namespace AVPE::NativeProfileContract
 
 	std::optional<Snapshot> CaptureCurrent();
 	std::optional<Snapshot> CaptureObject(u32 object);
-	bool RestorePayload(const Snapshot& snapshot);
 
 } // namespace AVPE::NativeProfileContract

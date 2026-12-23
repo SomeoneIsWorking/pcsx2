@@ -3,7 +3,8 @@
 
 #include "pcsx2-avpe/RenderScale.h"
 
-#include "pcsx2/AVPE/NativeSaveCard.h"
+#include "pcsx2/AVPE/NativeSaveCalls.h"
+#include "pcsx2/AVPE/NativeSaveImport.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/ImGui/ImGuiManager.h"
@@ -134,13 +135,30 @@ namespace AVPE::Settings
 			VMManager::ApplySettings();
 	}
 
-	void PrepareSaveCard()
+	namespace
 	{
-		if (Host::GetBaseBoolSettingValue("MemoryCards", "Slot1_Enable", true))
+		// The saves folder, with what an earlier version kept on its memory card.
+		std::string SavesFolder()
 		{
-			NativeSaveCard::Prepare(Path::Combine(
-				EmuFolders::MemoryCards, Host::GetBaseStringSettingValue("MemoryCards", "Slot1_Filename", "Mcd001.ps2")));
+			const std::string folder = Path::Combine(EmuFolders::DataRoot, "saves");
+			NativeSaveImport::ImportOnce(Path::Combine(EmuFolders::MemoryCards,
+											 Host::GetBaseStringSettingValue("MemoryCards", "Slot1_Filename", "Mcd001.ps2")),
+				folder);
+			return folder;
 		}
+	} // namespace
+
+	bool ImportCard(const std::string& card)
+	{
+		return NativeSaveImport::ImportCard(card, SavesFolder());
+	}
+
+	void PrepareSaves()
+	{
+		NativeSaveCalls::Process().Use(SavesFolder());
+		// Nothing plugs a card in any more.
+		Host::SetBaseBoolSettingValue("MemoryCards", "Slot1_Enable", false);
+		Host::SetBaseBoolSettingValue("MemoryCards", "Slot2_Enable", false);
 	}
 
 	void Shutdown()

@@ -483,7 +483,7 @@ TEST(NativeBiosTraceTest, NamesTheAlarmGroupThatR5900BiosLeavesUninitialised)
 	for (const auto& [number, name] : alarms)
 	{
 		ASSERT_EQ(R5900::bios[number], nullptr)
-			<< "R5900::bios[] unexpectedly already names 0x" << std::hex << (int)number;
+		    << "R5900::bios[] unexpectedly already names 0x" << std::hex << (int)number;
 		AVPE::NativeBiosTrace::Reset();
 		AVPE::NativeBiosTrace::SetEnabled(true);
 		AVPE::NativeBiosTrace::RecordEeBiosSyscallEntry(
@@ -494,7 +494,7 @@ TEST(NativeBiosTraceTest, NamesTheAlarmGroupThatR5900BiosLeavesUninitialised)
 			std::string::npos);
 		EXPECT_NE(snapshot.find(std::string("\"name\":\"") + name + "\""),
 			std::string::npos)
-			<< "number 0x" << std::hex << (int)number;
+		    << "number 0x" << std::hex << (int)number;
 	}
 	AVPE::NativeBiosTrace::SetEnabled(false);
 }
@@ -649,6 +649,16 @@ TEST(NativeMenuInputTest, IdentifiesCallbackAndSynchronousMissionGoalsSources)
 	EXPECT_STREQ(AVPE::NativeMenuInput::SourceName(Source::CallbackRegistry), "callback-registry");
 	EXPECT_STREQ(AVPE::NativeMenuInput::SourceName(Source::MissionGoalsLoad), "mission-goals-load");
 	EXPECT_STREQ(AVPE::NativeMenuInput::SourceName(Source::None), "none");
+}
+
+TEST(NativeMenuInputTest, CancelLeavesTheBriefingAsActivateDoes)
+{
+	using AVPE::NativeMenuInput::Action;
+	using AVPE::NativeMenuInput::EffectiveAction;
+	using AVPE::NativeMenuInput::Source;
+	EXPECT_EQ(EffectiveAction(Source::MissionGoalsLoad, Action::Cancel), Action::Activate);
+	EXPECT_EQ(EffectiveAction(Source::MissionGoalsLoad, Action::Up), Action::Up);
+	EXPECT_EQ(EffectiveAction(Source::CallbackRegistry, Action::Cancel), Action::Cancel);
 }
 
 TEST(NativeBiosTraceTest, MissionBoundaryReportsBoundedTbdChunkProgress)

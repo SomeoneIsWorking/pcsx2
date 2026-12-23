@@ -94,7 +94,11 @@ set(pcsx2Sources
 	AVPE/EECallShuttle.cpp
 	AVPE/GuestObjects.cpp
 	AVPE/NativeProfileContract.cpp
-	AVPE/NativeSaveBackend.cpp
+	AVPE/NativeSaveCalls.cpp
+	AVPE/NativeSaveFolder.cpp
+	AVPE/NativeSaveImport.cpp
+	AVPE/NativeSaveSearch.cpp
+	AVPE/NativeClock.cpp
 	AVPE/LoadTimingPoint.cpp
 	AVPE/NativeAssetByteTrace.cpp
 	AVPE/NativeBiosEventStore.cpp
@@ -110,7 +114,6 @@ set(pcsx2Sources
 	AVPE/NativePromptGlyphs.cpp
 	AVPE/NativeKeyLabels.cpp
 	AVPE/NativePromptGap.cpp
-	AVPE/NativeSaveCard.cpp
 	AVPE/NativeTbdText.cpp
 	AVPE/NativePromptKeys.cpp
 	AVPE/NativePromptOverlay.cpp

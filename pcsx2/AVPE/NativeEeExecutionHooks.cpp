@@ -21,11 +21,12 @@
 #include "AVPE/NativeMissionLoadTiming.h"
 #include "AVPE/NativeShellShutdownBoundary.h"
 #include "AVPE/NativeStatPanel.h"
+#include "AVPE/NativeClock.h"
 #include "AVPE/NativeDragSelect.h"
 #include "AVPE/NativeDrawnItems.h"
-#include "AVPE/NativeProfileContract.h"
 #include "AVPE/NativePromptTrace.h"
-#include "AVPE/NativeSaveBackend.h"
+#include "AVPE/NativeSaveCalls.h"
+#include "AVPE/NativeSaveSearch.h"
 #include "AVPE/NativeTbdText.h"
 #include "AVPE/NativeTitleTransition.h"
 #include "AVPE/NativeWideView.h"
@@ -59,6 +60,22 @@ namespace AVPE::NativeEeExecutionHooks
 			NativeBiosTrace::ObserveMissionBoundary(pc);
 		}
 
+		void AnswerSaveCall(const u32 pc)
+		{
+			if (pc == NativeSaveCalls::StartPc)
+			{
+				NativeSaveCalls::Install(NativeSaveCalls::Guest::Live());
+				NativeSaveSearch::Install();
+				NativeClock::Install();
+				return;
+			}
+			const auto& registers = cpuRegs.GPR.n;
+			const s32 answer = NativeSaveCalls::Process().Answer(pc,
+				{registers.a0.UL[0], registers.a1.UL[0], registers.a2.UL[0], registers.a3.UL[0], registers.t0.UL[0], registers.t1.UL[0]},
+				NativeSaveCalls::Guest::Live());
+			cpuRegs.GPR.n.v0.SD[0] = answer;
+		}
+
 		void ObservePicture(const u32 workspace, const u32 sp)
 		{
 			u32 node = 0;
@@ -87,7 +104,8 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeInputDispatch::ShouldInstrumentEePc(pc) || NativeMenuInput::ShouldObserveEePc(pc) ||
 		       NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
-		       NativeWideView::ShouldInstrumentEePc(pc) ||
+		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
+		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
@@ -95,10 +113,20 @@ namespace AVPE::NativeEeExecutionHooks
 
 	void ObserveEeExecution(const u32 pc)
 	{
-		if (pc == Symbol::LoadGame__8CProfileFi)
+		if (NativeSaveCalls::Process().ShouldInstrumentEePc(pc))
 		{
-			if (const auto profile = NativeProfileContract::CaptureCurrent())
-				NativeSaveBackend::ObserveProfileLoadEntry(*profile);
+			AnswerSaveCall(pc);
+			return;
+		}
+		if (NativeSaveSearch::ShouldInstrumentEePc(pc))
+		{
+			NativeSaveSearch::Answer(pc);
+			return;
+		}
+		if (pc == NativeClock::LocalTimePc)
+		{
+			NativeClock::Answer();
+			return;
 		}
 		if (NativeBiosTrace::ShouldInstrumentEeSyscallReturn(pc))
 			NativeBiosTrace::ObserveEeSyscallReturn(pc);

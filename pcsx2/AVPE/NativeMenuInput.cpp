@@ -691,16 +691,24 @@ namespace AVPE::NativeMenuInput
 		return result;
 	}
 
-	Result Apply(const Action action)
+	Action EffectiveAction(const Source source, const Action action)
 	{
-		Result result{.action = action};
-		EECallShuttle::RunTransaction([&result, action](EECallShuttle::Transaction& transaction) {
+		// The game waits in the briefing for its exit item alone; cancelling would only hide the menu, for good.
+		return source == Source::MissionGoalsLoad && action == Action::Cancel ? Action::Activate : action;
+	}
+
+	Result Apply(const Action requested)
+	{
+		Result result{.action = requested};
+		EECallShuttle::RunTransaction([&result, requested](EECallShuttle::Transaction& transaction) {
+			Action action = requested;
 			// Films, the attract demo and the intro end on either key.
 			const bool leaves = action == Action::Activate || action == Action::Cancel;
 			if (leaves && TryMovieCancellation(&result))
 				return;
 			ActiveMenu active;
 			InspectOnCPUThread(&result, &active);
+			action = EffectiveAction(result.source, requested);
 			if (leaves && result.source != Source::MissionGoalsLoad &&
 				(TryAttractCancellation(&result) || TryLoadErrorConfirmation(&result, transaction)))
 				return;

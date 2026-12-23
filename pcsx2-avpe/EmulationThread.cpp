@@ -120,7 +120,7 @@ namespace AVPE
 			return;
 		}
 
-		Settings::PrepareSaveCard();
+		Settings::PrepareSaves();
 		Error error;
 		const VMBootResult boot_result = VMManager::Initialize(*m_boot_parameters, &error);
 		m_boot_parameters.reset();

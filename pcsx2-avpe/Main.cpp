@@ -24,6 +24,7 @@ namespace
 		VMBootParameters boot;
 		std::string data_path;
 		std::string log_path;
+		std::string import_card;
 		bool test_config = false;
 	};
 
@@ -31,8 +32,9 @@ namespace
 	{
 		std::fprintf(stderr,
 			"Usage: %s [-datapath PATH] [-logfile PATH] [-fastboot|-slowboot] "
-			"[-fullscreen|-nofullscreen] [--test-config] [--] GAME\n",
-			program);
+			"[-fullscreen|-nofullscreen] [--test-config] [--] GAME\n"
+			"       %s [-datapath PATH] -import-card CARD.ps2\n",
+			program, program);
 	}
 
 	std::optional<CommandLine> ParseCommandLine(const int argc, char** argv)
@@ -51,6 +53,8 @@ namespace
 				command.data_path = argv[++index];
 			else if (options && argument == "-logfile" && index + 1 < argc)
 				command.log_path = argv[++index];
+			else if (options && argument == "-import-card" && index + 1 < argc)
+				command.import_card = argv[++index];
 			else if (options && argument == "-fastboot")
 				command.boot.fast_boot = true;
 			else if (options && argument == "-slowboot")
@@ -105,6 +109,12 @@ int main(int argc, char* argv[])
 	{
 		AVPE::Settings::Shutdown();
 		return EXIT_SUCCESS;
+	}
+	if (!command->import_card.empty())
+	{
+		const bool imported = AVPE::Settings::ImportCard(command->import_card);
+		AVPE::Settings::Shutdown();
+		return imported ? EXIT_SUCCESS : EXIT_FAILURE;
 	}
 	if (command->boot.filename.empty())
 	{

@@ -97,6 +97,8 @@ namespace AVPE::NativeMenuInput
 		bool Succeeded() const { return status == Status::Success; }
 	};
 
+	// What the action means in a menu of this kind.
+	Action EffectiveAction(Source source, Action action);
 	Source IdentifyMenuSource(u32 callback_menu, u32 mission_goals_menu, u32 mission_goals_vtable);
 	const char* SourceName(Source source);
 

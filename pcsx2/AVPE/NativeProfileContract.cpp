@@ -56,14 +56,4 @@ namespace AVPE::NativeProfileContract
 			return std::nullopt;
 		return CaptureObject(profile);
 	}
-
-	bool RestorePayload(const Snapshot& snapshot)
-	{
-		if (snapshot.data == 0 || snapshot.size != kProfilePayloadBytes ||
-			snapshot.revision != kProfileRevision || snapshot.slot_count != kProfileSlotCount ||
-			snapshot.payload.size() != snapshot.size ||
-			!GuestObjects::IsPlausibleAddress(snapshot.data))
-			return false;
-		return vtlb_memSafeWriteBytes(snapshot.data, snapshot.payload.data(), snapshot.size);
-	}
 } // namespace AVPE::NativeProfileContract
