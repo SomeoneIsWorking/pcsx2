@@ -10,6 +10,7 @@
 #include <array>
 #include <atomic>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <vector>
@@ -28,6 +29,14 @@ namespace AVPE
 		static inline constexpr float FrameHeight = 448.0f;
 		// What comes this near to both sides covers the whole picture.
 		static inline constexpr float BackdropMargin = 8.0f;
+
+		// A briefing's picture covers the frame up to here; its text stands beside it.
+		static inline constexpr float BriefingPicture = 320.0f;
+
+		// GMissionGoalsScreen's constructor has the picture drawn between these, once; it has the whole frame's width,
+		// and is black where the text will stand.
+		static inline constexpr u32 BriefingPicturePc = Symbol::__ct__19GMissionGoalsScreenFv + 0x48;
+		static inline constexpr u32 BriefingPictureEndPc = Symbol::__ct__19GMissionGoalsScreenFv + 0x50;
 
 		// EndFrame, before it sends the window slots to VU1.
 		static inline constexpr u32 FramePc = Symbol::CRendAPI_EndFrame_vif1_kick;
@@ -67,7 +76,8 @@ namespace AVPE
 		void EndFrame(const Guest& guest);
 		// The node drawn next.
 		void BeginNode(u32 node, const Guest& guest);
-		void NarrowSprites(u32 packet, u32 end, const Guest& guest) const;
+		void SetBriefingPicture(const bool drawing) { m_briefing_picture = drawing; }
+		void NarrowSprites(u32 packet, u32 end, const Guest& guest);
 		void NarrowShape(u32 stack, const Guest& guest) const;
 		void NarrowMesh(u32 submesh, u32 stack, const Guest& guest);
 
@@ -80,7 +90,7 @@ namespace AVPE
 		static float ToFrame(const float flat_x, const float narrowing) { return Middle + (flat_x - Middle) * narrowing; }
 		static float ToFlat(const float frame_x, const float narrowing) { return Middle + (frame_x - Middle) / narrowing; }
 
-		static bool ShouldInstrumentEePc(const u32 pc) { return pc == FramePc || pc == SpritePacketPc || pc == ShapePc || pc == MeshPc; }
+		static bool ShouldInstrumentEePc(const u32 pc) { return pc == FramePc || pc == SpritePacketPc || pc == ShapePc || pc == MeshPc || pc == BriefingPicturePc || pc == BriefingPictureEndPc; }
 		static NativeWideView& Process();
 
 	private:
@@ -109,6 +119,25 @@ namespace AVPE
 			bool settled = false;
 		};
 
+		// From one side to the other, in flat pixels.
+		struct Extent
+		{
+			float least = std::numeric_limits<float>::infinity();
+			float most = -std::numeric_limits<float>::infinity();
+
+			bool Empty() const { return most < least; }
+			float Centre() const { return (least + most) * 0.5f; }
+			void Add(float left, float right);
+		};
+
+		// The briefing before a mission is on the screen.
+		static bool InBriefing(const Guest& guest);
+		// In frame pixels: to the middle of what its picture leaves.
+		static float BriefingSpread(const Extent& piece, float narrowing);
+		// How far to move sprites at this place.
+		float PlaceBriefingPiece(u32 packet, u32 end, float place, bool full_width, const Guest& guest);
+		std::optional<Extent> MeshExtent(const Guest& guest, u32 submesh, float scale, float offset) const;
+
 		// In frame pixels.
 		static float Spread(HudAnchors::Side side, float narrowing);
 		float SpreadOf(std::optional<HudAnchors::Side> side, float flat_x) const;
@@ -124,6 +153,11 @@ namespace AVPE
 		bool m_cursor = false;
 		u32 m_node = 0;
 		HudAnchors m_anchors;
+		bool m_briefing_picture = false;
+		// The briefing's letters drawn in this frame, and those of the line below, one by one, in this and the last.
+		Extent m_briefing_text;
+		Extent m_briefing_line;
+		Extent m_last_briefing_line;
 		// By the address of the block.
 		mutable std::map<u32, SplitMesh> m_split;
 		// Changes between two frames only.

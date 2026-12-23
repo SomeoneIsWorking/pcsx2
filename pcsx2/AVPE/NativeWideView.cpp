@@ -37,6 +37,9 @@ namespace AVPE
 		constexpr u32 PacketGlyphs = 0x60;
 		constexpr u32 GlyphSize = 0x10;
 		constexpr u32 MaxGlyphs = 64;
+		// A box is in sixteenths of a pixel.
+		constexpr float GlyphUnit = 16.0f;
+		constexpr float WidestLetter = 32.0f;
 
 		constexpr u32 ShapeVertices = Symbol::WorkSpace + 0x2E6C;
 		constexpr u32 ShapeVertexSize = 0x38;
@@ -150,7 +153,8 @@ namespace AVPE
 	float NativeWideView::Spread(const HudAnchors::Side side, const float narrowing)
 	{
 		const float edge = ToFrame(0.0f, narrowing);
-		return side == HudAnchors::Side::Left ? -edge : side == HudAnchors::Side::Right ? edge : 0.0f;
+		return side == HudAnchors::Side::Left ? -edge : side == HudAnchors::Side::Right ? edge :
+		                                                                                  0.0f;
 	}
 
 	float NativeWideView::SpreadOf(const std::optional<HudAnchors::Side> side, const float flat_x) const
@@ -166,6 +170,26 @@ namespace AVPE
 	float NativeWideView::MapSpread(const float flat_x) const
 	{
 		return SpreadOf(std::nullopt, flat_x) / Narrowing();
+	}
+
+	void NativeWideView::Extent::Add(const float left, const float right)
+	{
+		least = std::min(least, left);
+		most = std::max(most, right);
+	}
+
+	bool NativeWideView::InBriefing(const Guest& guest)
+	{
+		u32 menu = 0;
+		return Read(guest, Symbol::pThe__17GMissionGoalsMenu, &menu) && menu != 0;
+	}
+
+	float NativeWideView::BriefingSpread(const Extent& piece, const float narrowing)
+	{
+		if (piece.Empty())
+			return 0.0f;
+		const float beside = (BriefingPicture * narrowing + FrameWidth) * 0.5f;
+		return beside - ToFrame(piece.Centre(), narrowing);
 	}
 
 	void NativeWideView::EndFrame(const Guest& guest)
@@ -196,6 +220,8 @@ namespace AVPE
 			if (drawn != 1.0f)
 				PlaceWindow(guest, window, viewport, panel);
 		}
+		m_briefing_text = {};
+		m_last_briefing_line = std::exchange(m_briefing_line, {});
 		m_narrowing.store(next, std::memory_order_relaxed);
 		m_anchors = next == 1.0f ? HudAnchors{} : HudAnchors::Capture(guest.read, InputLayout::Process().IsController());
 	}
@@ -204,7 +230,9 @@ namespace AVPE
 	void NativeWideView::PlaceWindow(const Guest& guest, const u32 window, const Viewport& viewport, const bool panel) const
 	{
 		const float narrowing = Narrowing();
-		const float spread = panel ? SpreadOf(std::nullopt, viewport.centre_x) : 0.0f;
+		const bool text = !IsWorldWindow(window) && !viewport.FullWidth() && InBriefing(guest);
+		const float spread = panel ? SpreadOf(std::nullopt, viewport.centre_x) : text ? BriefingSpread(m_briefing_text, narrowing) :
+		                                                                                0.0f;
 		if (panel || (!IsWorldWindow(window) && !ReadAcross(guest, window, viewport).has_value()))
 		{
 			const u32 slot = Placement::ViewportDataBase + window * Placement::ViewportDataStride;
@@ -233,6 +261,11 @@ namespace AVPE
 				scissor[3] = FrameBottom;
 			}
 		}
+		else if (text)
+		{
+			scissor[0] = static_cast<u16>(BriefingPicture * narrowing);
+			scissor[1] = FrameRight;
+		}
 		else
 		{
 			const auto place = [&](const float x) { return std::clamp(ToFrame(x, narrowing) + spread, 0.0f, static_cast<float>(FrameRight)); };
@@ -249,7 +282,29 @@ namespace AVPE
 		m_cursor = Read(guest, MissionHudModel::PointerInstance, &pointer) && node == pointer + MissionHudModel::PointerSpriteNode;
 	}
 
-	void NativeWideView::NarrowSprites(const u32 packet, const u32 end, const Guest& guest) const
+	float NativeWideView::PlaceBriefingPiece(const u32 packet, const u32 end, const float place, const bool full_width, const Guest& guest)
+	{
+		Extent piece;
+		for (u32 glyph = packet + PacketGlyphs; glyph < end; glyph += GlyphSize)
+		{
+			std::array<s16, 4> box{};
+			if (Read(guest, glyph, &box))
+				piece.Add(place + box[0] / GlyphUnit, place + box[2] / GlyphUnit);
+		}
+		if (!full_width)
+		{
+			// The page is moved by its window, as one.
+			m_briefing_text.Add(piece.least, piece.most);
+			return 0.0f;
+		}
+		// The loading sign. It is never wiped but by the line's ground, so it is right from the first.
+		if (piece.most - piece.least > WidestLetter)
+			return BriefingSpread(piece, Narrowing());
+		m_briefing_line.Add(piece.least, piece.most);
+		return BriefingSpread(m_last_briefing_line, Narrowing());
+	}
+
+	void NativeWideView::NarrowSprites(const u32 packet, const u32 end, const Guest& guest)
 	{
 		const float narrowing = Narrowing();
 		u32 window = 0;
@@ -270,7 +325,11 @@ namespace AVPE
 		{
 			// VU1 adds the window's left edge.
 			const float left = viewport.centre_x - viewport.half_width;
-			const float spread = SpreadOf(m_anchors.SideOf(m_node), left + origin_x + letter_x);
+			float spread = SpreadOf(m_anchors.SideOf(m_node), left + origin_x + letter_x);
+			if (m_briefing_picture)
+				spread = Spread(HudAnchors::Side::Left, narrowing);
+			else if (InBriefing(guest))
+				spread = PlaceBriefingPiece(packet, end, left + origin_x + letter_x, viewport.FullWidth(), guest);
 			letter_x = letter_x * narrowing + spread;
 			if (ReadAcross(guest, window, viewport).has_value())
 				letter_x += ToFrame(left, narrowing) - left;
@@ -284,7 +343,7 @@ namespace AVPE
 		Write(guest, packet + PacketLetterX, letter_x);
 		for (u32 glyph = packet + PacketGlyphs; glyph < end; glyph += GlyphSize)
 		{
-			// Left, top, width, height, in sixteenths of a pixel.
+			// Left, top, right, bottom.
 			std::array<s16, 4> box{};
 			if (!Read(guest, glyph, &box))
 				return;
@@ -334,6 +393,19 @@ namespace AVPE
 		const bool layer = Inside(caller, Symbol::BeginLayer__8CRendAPIFi, Symbol::BeginLayer__8CRendAPIFi_size);
 		if (whole || (in_picture && !layer))
 			return;
+		if (layer && !viewport.FullWidth() && InBriefing(guest))
+		{
+			// The ground its text is drawn on: all that the picture leaves.
+			const float edge = BriefingPicture * narrowing;
+			for (u32 index = 0; index < count; index++)
+			{
+				const u32 vertex = ShapeVertices + index * ShapeVertexSize;
+				float x = 0.0f;
+				if (Read(guest, vertex, &x))
+					Write(guest, vertex, edge + (x - least) / (most - least) * (FrameWidth - edge));
+			}
+			return;
+		}
 		const float spread = SpreadOf(layer ? std::nullopt : m_anchors.SideOf(m_node), (least + most) * 0.5f);
 		for (u32 index = 0; index < count; index++)
 		{
@@ -367,6 +439,21 @@ namespace AVPE
 		const float narrowing = Narrowing();
 		const std::optional<HudAnchors::Side> side = m_anchors.SideOf(m_node);
 		float spread = SpreadOf(side, offset + scale * matrix[12]);
+		if (submesh.has_value() && InBriefing(guest))
+		{
+			const std::optional<Extent> ground = MeshExtent(guest, *submesh, scale * matrix[0], offset + scale * matrix[12]);
+			if (ground.has_value() && ground->least >= BriefingPicture && ground->most > ground->least)
+			{
+				// It wipes the loading sign, wherever that and the line in its stead are now.
+				const float edge = BriefingPicture * narrowing;
+				const float stretch = (FrameWidth - edge) / (ground->most - ground->least);
+				for (u32 row = 0; row < 4; row++)
+					matrix[row * 4] *= stretch;
+				matrix[12] += (edge + (offset - ground->least) * stretch - offset) / scale;
+				Write(guest, address, matrix);
+				return;
+			}
+		}
 		if (submesh.has_value() && !side.has_value() && (m_anchors.Any() || !m_split.empty()))
 			spread = SpreadStrips(guest, *submesh, scale * matrix[0], offset + scale * matrix[12]);
 		for (u32 row = 0; row < 4; row++)
@@ -404,6 +491,25 @@ namespace AVPE
 		for (const auto& vertex : block.vertices)
 			block.places.push_back(vertex[0] / LargestPlace * unit);
 		return block;
+	}
+
+	std::optional<NativeWideView::Extent> NativeWideView::MeshExtent(const Guest& guest, const u32 submesh, const float scale, const float offset) const
+	{
+		u32 frames = 0;
+		u32 address = 0;
+		if (!Read(guest, submesh + SubMeshFrames, &frames) || !Read(guest, frames, &address))
+			return std::nullopt;
+		Extent extent;
+		for (size_t count = 0; address != 0; count++)
+		{
+			const std::optional<MeshBlock> block = count < MaxMeshBlocks ? ReadBlock(guest, address) : std::nullopt;
+			if (!block.has_value())
+				return std::nullopt;
+			for (const float place : block->places)
+				extent.Add(offset + scale * place, offset + scale * place);
+			address = block->next;
+		}
+		return extent;
 	}
 
 	// A picture that belongs to no single place. A small one moves as a whole, and its spread is the answer; one of

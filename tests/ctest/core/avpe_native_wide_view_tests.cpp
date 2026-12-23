@@ -281,6 +281,82 @@ namespace
 		EXPECT_NEAR(place(6), 640.0f, 0.05f);
 	}
 
+	TEST(NativeWideViewTest, CentresABriefingBesideItsPicture)
+	{
+		Memory memory;
+		NativeWideView view;
+		Widen(view, memory);
+		memory.Put<u32>(Symbol::pThe__17GMissionGoalsMenu, Menu);
+		constexpr float beside = (320.0f * 2.0f / 3.0f + 640.0f) / 2.0f;
+
+		// "Press Enter", 90 pixels long: its first and last letters.
+		constexpr u32 packet = 0x00500000;
+		const auto draw_line = [&] {
+			for (const u32 letter : {packet, packet + 0x100})
+			{
+				memory.Put<u32>(letter + 0x10, 7);
+				memory.Put(letter + 0x2C, 384.0f);
+				memory.Put(letter + 0x3C, letter == packet ? 0.0f : 80.0f);
+				memory.Put<s16>(letter + 0x64, 10 * 16);
+				view.NarrowSprites(letter, letter + 0x70, memory.Guest());
+			}
+		};
+		draw_line();
+		view.EndFrame(memory.Guest());
+		draw_line();
+		EXPECT_NEAR(memory.Get<float>(packet + 0x2C) + memory.Get<float>(packet + 0x3C) + 30.0f, beside, 1e-2f);
+		EXPECT_NEAR(memory.Get<float>(packet + 0x13C) - memory.Get<float>(packet + 0x3C), 80.0f * 2.0f / 3.0f, 1e-2f);
+
+		// The page, whose longest line is 248 pixels in a window of 265.
+		constexpr u32 window = 5;
+		const u32 slot = NativePromptPlacement::ViewportDataBase + window * NativePromptPlacement::ViewportDataStride;
+		const u32 scissor = NativePromptPlacement::ViewportDataBase +
+		                    NativePromptPlacement::ScissorWindow * NativePromptPlacement::ViewportDataStride + window * 8;
+		memory.Put(NativePromptPlacement::WindowDataBase + window * NativePromptPlacement::WindowDataStride + 0x1D0,
+			std::array<float, 4>{467.5f, 132.5f, 240.0f, 200.0f});
+		memory.Put(slot + 0x40, 132.5f);
+		memory.Put(slot + NativePromptPlacement::SlotDrawOriginOffset, NativePromptPlacement::GsPrimitiveCentre + 147.5f);
+		memory.Put<u16>(scissor, 335);
+		memory.Put<u16>(scissor + 2, 599);
+		constexpr u32 page = 0x00501000;
+		memory.Put<u32>(page + 0x10, window);
+		memory.Put<s16>(page + 0x64, 248 * 16);
+		view.NarrowSprites(page, page + 0x70, memory.Guest());
+		view.EndFrame(memory.Guest());
+		const float left = 320.0f + memory.Get<float>(slot + NativePromptPlacement::SlotDrawOriginOffset) -
+		                   NativePromptPlacement::GsPrimitiveCentre - memory.Get<float>(slot + 0x40);
+		EXPECT_NEAR(left + 124.0f * 2.0f / 3.0f, beside, 1e-2f);
+		EXPECT_EQ(memory.Get<u16>(scissor), 213);
+		EXPECT_EQ(memory.Get<u16>(scissor + 2), 639);
+
+		// The black ground of the line, 480 to 600: over all that the picture leaves.
+		constexpr u32 stack = 0x00600000;
+		constexpr u32 submesh = 0x00700000;
+		constexpr u32 frame = 0x00700200;
+		memory.Put<u32>(submesh + 0x10, submesh + 0x100);
+		memory.Put<u32>(submesh + 0x100, frame);
+		memory.Put(frame, std::array<u16, 4>{3, 3, 0x1C, 0});
+		memory.Put(frame + 8, 120.0f);
+		memory.Put<s16>(frame + 0x30, 32767);
+		memory.Put<u32>(NativePromptPlacement::CurrentWindowAddress, 7);
+		memory.Put(stack + 0x160, 1.0f);
+		memory.Put(stack + 0x190, 480.0f);
+		view.BeginNode(Menu + 0x70, memory.Guest());
+		view.NarrowMesh(submesh, stack, memory.Guest());
+		EXPECT_NEAR(memory.Get<float>(stack + 0x190), 640.0f / 3.0f, 1e-2f);
+		EXPECT_NEAR(memory.Get<float>(stack + 0x190) + 120.0f * memory.Get<float>(stack + 0x160), 640.0f, 1e-2f);
+
+		// A tile of the picture, drawn before there is a menu.
+		memory.Put<u32>(Symbol::pThe__17GMissionGoalsMenu, 0);
+		memory.Put(packet + 0x2C, 0.0f);
+		memory.Put(packet + 0x3C, 0.0f);
+		memory.Put(packet + 0x60, std::array<s16, 4>{254 * 16, 0, 508 * 16, 254 * 16});
+		view.SetBriefingPicture(true);
+		view.NarrowSprites(packet, packet + 0x70, memory.Guest());
+		EXPECT_NEAR(memory.Get<float>(packet + 0x3C), 0.0f, 1e-2f);
+		EXPECT_EQ(memory.Get<s16>(packet + 0x60), 2709);
+	}
+
 	TEST(NativeWideViewTest, NarrowsAModelsPanel)
 	{
 		Memory memory;

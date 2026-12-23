@@ -250,5 +250,9 @@ namespace AVPE::NativeEeExecutionHooks
 		{
 			NativeWideView::Process().NarrowMesh(cpuRegs.GPR.n.s4.UL[0], cpuRegs.GPR.n.sp.UL[0], NativeWideView::Guest::Live());
 		}
+		else if (pc == NativeWideView::BriefingPicturePc || pc == NativeWideView::BriefingPictureEndPc)
+		{
+			NativeWideView::Process().SetBriefingPicture(pc == NativeWideView::BriefingPicturePc);
+		}
 	}
 } // namespace AVPE::NativeEeExecutionHooks
