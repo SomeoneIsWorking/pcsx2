@@ -42,11 +42,11 @@ else()
 	find_package(PCAP REQUIRED)
 	find_package(Vtune)
 
-	# Use bundled ffmpeg v4.x.x headers if we can't locate it in the system.
-	# We'll try to load it dynamically at runtime.
-	find_package(FFMPEG COMPONENTS avcodec avformat avutil swresample swscale)
-	if(NOT FFMPEG_FOUND)
-		message(WARNING "FFmpeg not found, using bundled headers.")
+	# Only video capture uses FFmpeg, and it loads the libraries at run time. The bundled headers
+	# keep the build working when the system's FFmpeg has dropped fields the capture reads.
+	if(USE_LINKED_FFMPEG)
+		find_package(FFMPEG COMPONENTS avcodec avformat avutil swresample swscale REQUIRED)
+	else()
 		set(FFMPEG_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/3rdparty/ffmpeg/include")
 	endif()
 
