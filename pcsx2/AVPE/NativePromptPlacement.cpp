@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestObjects.h"
 #include "AVPE/NativeMenuItems.h"
+#include "AVPE/NativeWideView.h"
 #include "MTGS.h"
 
 #include <algorithm>
@@ -170,9 +171,10 @@ namespace AVPE
 				{
 					continue;
 				}
+				const float across = offset->x + NativeWideView::Process().FlatSpread(pending.item + NativeDrawnItems::PictureNodeOffset);
 				frame.prompts.push_back({keys.Next(pending.hotkey, pending.action, pending.button, pending.label), pending.item,
-					static_cast<float>(pending.xmin) + offset->x,
-					static_cast<float>(pending.ymin) + offset->y, static_cast<float>(pending.xmax) + offset->x,
+					static_cast<float>(pending.xmin) + across,
+					static_cast<float>(pending.ymin) + offset->y, static_cast<float>(pending.xmax) + across,
 					static_cast<float>(pending.ymax) + offset->y});
 				frame.prompts.back().button = pending.button;
 				const auto label = std::ranges::find(

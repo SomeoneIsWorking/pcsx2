@@ -68,8 +68,33 @@ namespace
 	void Widen(NativeWideView& view, Memory& memory)
 	{
 		EXPECT_FLOAT_EQ(view.Present(2.0f), 2.0f);
+		for (const u32 window : {1u, 7u})
+		{
+			const u32 data = NativePromptPlacement::WindowDataBase + window * NativePromptPlacement::WindowDataStride;
+			memory.Put(data + 0xC0, 1.0f / 320.0f);
+			memory.Put(data + 0xC0 + 12 * 4, -1.0f);
+			memory.Put(data + 0xC0 + 15 * 4, 1.0f);
+			memory.Put(data + 0x1D0, std::array<float, 4>{320.0f, 320.0f, 240.0f, 240.0f});
+		}
 		view.EndFrame(memory.Guest());
 		ASSERT_NEAR(view.Narrowing(), 2.0f / 3.0f, 1e-6f);
+	}
+
+	// The controller's HUD: one item at each side, and the menu itself with a picture of both.
+	constexpr u32 Menu = 0x01000000;
+	constexpr u32 LeftItem = 0x01001000;
+	constexpr u32 RightItem = 0x01002000;
+
+	void PutUplink(Memory& memory)
+	{
+		constexpr u32 hud = 0x00F00000;
+		memory.Put<u32>(Symbol::pThe__11GInGameMenu, hud);
+		memory.Put<u32>(hud + 0x27C, Menu);
+		memory.Put<u32>(Menu, Symbol::__vt__13GOrderingMenu);
+		memory.Put<u32>(Menu + 0x08, LeftItem);
+		memory.Put<u32>(LeftItem + 0x10, RightItem);
+		memory.Put(LeftItem + 0x1C0, 50.0f);
+		memory.Put(RightItem + 0x1C0, 460.0f);
 	}
 
 	TEST(NativeWideViewTest, KeepsTheGuestsShapeInANarrowWindowAndForFilms)
@@ -94,9 +119,12 @@ namespace
 		memory.Put(Slot1 + 0x50, 2048.0f);
 		Widen(view, memory);
 		EXPECT_FLOAT_EQ(memory.Get<float>(camera), 1.0f);
-		// This frame's flat pictures were still drawn for the old shape.
+		// A window that only maps pixels keeps its slot: its pictures are narrowed one by one.
+		view.EndFrame(memory.Guest());
 		EXPECT_FLOAT_EQ(memory.Get<float>(Slot1 + 0x40), 320.0f);
 
+		// One with depth is narrowed as a whole.
+		memory.Put(NativePromptPlacement::WindowDataBase + NativePromptPlacement::WindowDataStride + 0xC0 + 11 * 4, 1.0f);
 		view.EndFrame(memory.Guest());
 		EXPECT_NEAR(memory.Get<float>(Slot1 + 0x40), 640.0f / 3.0f, 1e-3f);
 		EXPECT_FLOAT_EQ(memory.Get<float>(Slot1 + 0x50), 2048.0f);
@@ -121,7 +149,7 @@ namespace
 		memory.Put<s16>(packet + 0x66, 160);
 		view.NarrowSprites(packet, packet + 0x70, memory.Guest());
 		EXPECT_NEAR(memory.Get<float>(packet + 0x2C), 400.0f / 3.0f, 1e-3f);
-		EXPECT_NEAR(memory.Get<float>(packet + 0x3C), 20.0f, 1e-3f);
+		EXPECT_NEAR(memory.Get<float>(packet + 0x3C), 20.0f + 320.0f / 3.0f, 1e-3f);
 		EXPECT_EQ(memory.Get<s16>(packet + 0x60), 2);
 		EXPECT_EQ(memory.Get<s16>(packet + 0x64), 64);
 		EXPECT_EQ(memory.Get<s16>(packet + 0x66), 160);
@@ -143,55 +171,114 @@ namespace
 		EXPECT_EQ(memory.Get<s16>(packet + 0x64), 64);
 	}
 
-	// Where a shape's corner at this pixel lands, across and down.
-	std::pair<float, float> Placed(Memory& memory, const float x, const float y)
-	{
-		const u32 matrix = Symbol::gSFXState + 0x40;
-		const u32 ahead = NativePromptPlacement::WindowDataBase + 6 * NativePromptPlacement::WindowDataStride;
-		const float depth = memory.Get<float>(matrix + 14 * 4);
-		const float view_x = x * memory.Get<float>(matrix) + memory.Get<float>(matrix + 12 * 4);
-		const float view_y = y * memory.Get<float>(matrix + 5 * 4) + memory.Get<float>(matrix + 13 * 4);
-		return {320.0f + view_x * memory.Get<float>(ahead + 0xC0) / depth * 320.0f,
-			224.0f + view_y * memory.Get<float>(ahead + 0xC0 + 5 * 4) / depth * 224.0f};
-	}
-
-	TEST(NativeWideViewTest, PlacesShapesInAMission)
+	TEST(NativeWideViewTest, NarrowsShapes)
 	{
 		Memory memory;
 		NativeWideView view;
 		Widen(view, memory);
-		const u32 ahead = NativePromptPlacement::WindowDataBase + 6 * NativePromptPlacement::WindowDataStride;
-		memory.Put(ahead + 0xC0, 2.6f);
-		memory.Put(ahead + 0xC0 + 5 * 4, 5.2f);
-		memory.Put(ahead + 0xC0 + 11 * 4, 1.0f);
-		memory.Put(ahead + 0x1D0, std::array<float, 4>{320.0f, 320.0f, 224.0f, 224.0f});
 		constexpr u32 stack = 0x00600000;
-
-		PutShape(memory, -160.0f, 20.0f, 7);
-		view.NarrowShape(stack, memory.Guest());
-		EXPECT_EQ(memory.Get<u32>(Symbol::gSFXState + 0x10), 6u);
-		EXPECT_NEAR(Placed(memory, -160.0f, 400.0f).first, 0.0f, 1e-2f);
-		EXPECT_NEAR(Placed(memory, -160.0f, 400.0f).second, 400.0f, 1e-2f);
-
-		// The quad that clears the picture's depth stays behind the world, in window 7.
-		memory.Put<u32>(Symbol::gSFXState + 0x10, 7);
-		PutShape(memory, 0.0f, 639.0f, 7);
-		view.NarrowShape(stack, memory.Guest());
-		EXPECT_EQ(memory.Get<u32>(Symbol::gSFXState + 0x10), 7u);
-		EXPECT_NEAR(memory.Get<float>(Vertices), -160.0f, 1e-3f);
-
-		// What window 7 can show stays there too.
 		PutShape(memory, 200.0f, 440.0f, 7);
 		view.NarrowShape(stack, memory.Guest());
-		EXPECT_EQ(memory.Get<u32>(Symbol::gSFXState + 0x10), 7u);
-		EXPECT_FLOAT_EQ(memory.Get<float>(Vertices), 200.0f);
+		EXPECT_NEAR(memory.Get<float>(Vertices), 240.0f, 1e-3f);
 
-		// The selection disk, at the picture's left.
+		// A fade covers the whole picture.
+		PutShape(memory, 0.0f, 640.0f, 7);
+		view.NarrowShape(stack, memory.Guest());
+		EXPECT_FLOAT_EQ(memory.Get<float>(Vertices), 0.0f);
+
+		// The selection disk is at its place in the world.
 		PutShape(memory, 20.0f, 60.0f, 7);
 		memory.Put<u32>(stack + 0x20, Symbol::Render__12CRendEllipseFP7CRender + 0x208);
 		view.NarrowShape(stack, memory.Guest());
-		EXPECT_EQ(memory.Get<u32>(Symbol::gSFXState + 0x10), 6u);
-		EXPECT_NEAR(Placed(memory, 20.0f, 0.0f).first, 20.0f, 1e-2f);
+		EXPECT_FLOAT_EQ(memory.Get<float>(Vertices), 20.0f);
+	}
+
+	TEST(NativeWideViewTest, SpreadsTheUplinkToTheEdges)
+	{
+		Memory memory;
+		NativeWideView view;
+		Widen(view, memory);
+		PutUplink(memory);
+		view.EndFrame(memory.Guest());
+		constexpr u32 stack = 0x00600000;
+		memory.Put<u32>(NativePromptPlacement::CurrentWindowAddress, 7);
+		memory.Put(stack + 0x160, 1.0f);
+
+		// 50 pixels from the left edge in 4:3 is as far from the wide one, only narrower.
+		view.BeginNode(LeftItem + 0x70, memory.Guest());
+		memory.Put(stack + 0x190, 50.0f);
+		view.NarrowMesh(0, stack, memory.Guest());
+		EXPECT_NEAR(memory.Get<float>(stack + 0x160), 2.0f / 3.0f, 1e-4f);
+		EXPECT_NEAR(memory.Get<float>(stack + 0x190), 50.0f * 2.0f / 3.0f, 1e-2f);
+		EXPECT_NEAR(view.FlatSpread(LeftItem + 0x70), -160.0f, 1e-2f);
+
+		view.BeginNode(RightItem + 0x70, memory.Guest());
+		memory.Put(stack + 0x190, 460.0f);
+		view.NarrowMesh(0, stack, memory.Guest());
+		EXPECT_NEAR(memory.Get<float>(stack + 0x190), 640.0f - 180.0f * 2.0f / 3.0f, 1e-2f);
+
+		// The rest of the game's screens stay in the middle.
+		memory.Put<u32>(Menu, Symbol::__vt__10GPauseMenu);
+		view.EndFrame(memory.Guest());
+		EXPECT_FLOAT_EQ(view.FlatSpread(LeftItem + 0x70), 0.0f);
+	}
+
+	TEST(NativeWideViewTest, MovesThePanelsOfOnePictureApart)
+	{
+		Memory memory;
+		NativeWideView view;
+		Widen(view, memory);
+		PutUplink(memory);
+		view.EndFrame(memory.Guest());
+		constexpr u32 stack = 0x00600000;
+		constexpr u32 submesh = 0x00700000;
+		constexpr u32 frames = 0x00700100;
+		constexpr u32 frame = 0x00700200;
+		constexpr u32 places = frame + 4 + 0x1C + 0x10;
+		memory.Put<u32>(submesh + 0x10, frames);
+		memory.Put<u32>(frames, frame);
+		memory.Put(frame, std::array<u16, 4>{8, 8, 0x1C, 0});
+		memory.Put(frame + 8, 640.0f);
+		// Two strips: 0 to 320, and 480 to 640. The first leaves a triangle out.
+		constexpr std::array<s16, 8> across{0, 1000, 0, 1000, 16384, 24575, 32767, 32767};
+		constexpr std::array<s16, 8> ends{0, 0, 1, 0, 1, 0, 0, 1};
+		for (u32 index = 0; index < across.size(); index++)
+		{
+			memory.Put<s16>(places + index * 16, across[index]);
+			memory.Put<s16>(places + index * 16 + 6, ends[index]);
+		}
+		// The picture goes on in a second block, with a strip at the left.
+		constexpr u32 second = frame + 0x100;
+		memory.Put<u16>(frame + 6, static_cast<u16>(second - frame - 6));
+		memory.Put(second, std::array<u16, 4>{3, 3, 0x1C, 0});
+		memory.Put(second + 8, 100.0f);
+		for (u32 index = 0; index < 3; index++)
+		{
+			memory.Put<s16>(second + 0x30 + index * 16, 32767);
+			memory.Put<s16>(second + 0x36 + index * 16, index == 2);
+		}
+		const auto place = [&](const u32 index) { return memory.Get<s16>(places + index * 16) / 32767.0f * memory.Get<float>(frame + 8); };
+		const auto draw = [&] {
+			memory.Put<u32>(NativePromptPlacement::CurrentWindowAddress, 7);
+			memory.Put(stack + 0x160, 1.0f);
+			memory.Put(stack + 0x190, 0.0f);
+			view.BeginNode(Menu + 0x70, memory.Guest());
+			view.NarrowMesh(submesh, stack, memory.Guest());
+		};
+		draw();
+		draw();
+		EXPECT_NEAR(place(0), -160.0f, 0.05f);
+		EXPECT_NEAR(place(4), 160.0f, 0.05f);
+		EXPECT_NEAR(place(6), 800.0f, 0.05f);
+		EXPECT_NEAR(memory.Get<float>(stack + 0x190), 320.0f / 3.0f, 1e-2f);
+		EXPECT_NEAR(memory.Get<s16>(second + 0x30) / 32767.0f * memory.Get<float>(second + 8), -60.0f, 0.05f);
+
+		// As it was, once the window is 4:3 again.
+		view.Present(NativeWideView::GuestShape);
+		view.EndFrame(memory.Guest());
+		draw();
+		EXPECT_NEAR(place(0), 0.0f, 0.05f);
+		EXPECT_NEAR(place(6), 640.0f, 0.05f);
 	}
 
 	TEST(NativeWideViewTest, NarrowsAModelsPanel)
@@ -204,10 +291,7 @@ namespace
 		memory.Put(ahead + 0x40, 2.6f);
 		memory.Put(ahead + 0x40 + 5 * 4, 5.2f);
 		memory.Put(ahead + 0x40 + 11 * 4, 1.0f);
-		memory.Put(ahead + 0x1D0, std::array<float, 4>{320.0f, 320.0f, 224.0f, 224.0f});
-		view.EndFrame(memory.Guest());
 		memory.Put(ahead + 0x1D0, std::array<float, 4>{520.0f, 60.0f, 120.0f, 90.0f});
-		memory.Put<u32>(Symbol::pThe__18GOrdering3dDisplay, 0x01000000);
 		memory.Put(slot + 0x40, 60.0f);
 		memory.Put(slot + 0x50, 2048.0f + 200.0f);
 		view.EndFrame(memory.Guest());
@@ -219,26 +303,7 @@ namespace
 		PutShape(memory, 460.0f, 580.0f, 6);
 		memory.Put<u32>(0x00600020, Symbol::BeginLayer__8CRendAPIFi + 0x178);
 		view.NarrowShape(0x00600000, memory.Guest());
-		EXPECT_FLOAT_EQ(memory.Get<float>(Vertices), 460.0f);
-
-		// The whole window comes back when the screen has closed.
-		memory.Put<u32>(Symbol::pThe__18GOrdering3dDisplay, 0);
-		view.EndFrame(memory.Guest());
-		EXPECT_FLOAT_EQ(memory.Get<float>(ahead + 0x1D4), 320.0f);
-		EXPECT_NEAR(memory.Get<float>(ahead + 0x40), 5.2f / 2.0f, 1e-3f);
-	}
-
-	TEST(NativeWideViewTest, WidensBackdropsWithoutAMission)
-	{
-		Memory memory;
-		NativeWideView view;
-		Widen(view, memory);
-		PutShape(memory, 0.0f, 640.0f, 7);
-		view.NarrowShape(0x00600000, memory.Guest());
-		EXPECT_NEAR(memory.Get<float>(Vertices), -160.0f, 1e-3f);
-		PutShape(memory, 200.0f, 440.0f, 7);
-		view.NarrowShape(0x00600000, memory.Guest());
-		EXPECT_FLOAT_EQ(memory.Get<float>(Vertices), 200.0f);
+		EXPECT_NEAR(memory.Get<float>(Vertices), NativeWideView::ToFrame(460.0f, 2.0f / 3.0f), 1e-3f);
 	}
 
 	TEST(NativeWideViewTest, NarrowsTheScissorOfASmallWindow)
@@ -261,8 +326,8 @@ namespace
 		NativeWideView view;
 		Widen(view, memory);
 		const u32 scissor = NativePromptPlacement::ViewportDataBase +
-		                    NativePromptPlacement::ScissorWindow * NativePromptPlacement::ViewportDataStride + 6 * 8;
-		memory.Put(scissor, std::array<u16, 4>{1, 639, 1, 431});
+		                    NativePromptPlacement::ScissorWindow * NativePromptPlacement::ViewportDataStride + 3 * 8;
+		memory.Put(scissor, std::array<u16, 4>{1, 639, 1, 447});
 		view.EndFrame(memory.Guest());
 		EXPECT_EQ((memory.Get<std::array<u16, 4>>(scissor)), (std::array<u16, 4>{0, 639, 0, 447}));
 	}
@@ -274,6 +339,6 @@ namespace
 		EXPECT_FLOAT_EQ(flat.right, 1400.0f);
 		EXPECT_FLOAT_EQ(AVPE::PresentedDisplay::Flat(AVPE::NormalizedPoint{0.5f, 0.25f}, 0.75f).x, 0.5f);
 		EXPECT_NEAR(AVPE::PresentedDisplay::Flat(AVPE::NormalizedPoint{0.125f, 0.25f}, 0.75f).x, 0.0f, 1e-6f);
-		EXPECT_FLOAT_EQ(AVPE::PresentedDisplay::Flat(AVPE::NormalizedPoint{1.0f, 0.25f}, 0.75f).x, 1.0f);
+		EXPECT_FLOAT_EQ(AVPE::PresentedDisplay::Flat(AVPE::NormalizedPoint{1.0f, 0.25f}, 0.75f).x, 7.0f / 6.0f);
 	}
 } // namespace

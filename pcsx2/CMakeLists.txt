@@ -154,6 +154,7 @@ set(pcsx2Sources
 	AVPE/MissionHudModel.cpp
 	AVPE/MissionHudView.cpp
 	AVPE/NativeUnitCommands.cpp
+	AVPE/HudAnchors.cpp
 	AVPE/NativeWideView.cpp
 	AVPE/NativeMouseButtons.cpp
 	AVPE/NativeStatPanel.cpp

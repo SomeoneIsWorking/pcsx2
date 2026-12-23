@@ -205,5 +205,9 @@ namespace AVPE::NativeEeExecutionHooks
 		{
 			NativeWideView::Process().NarrowShape(cpuRegs.GPR.n.sp.UL[0], NativeWideView::Guest::Live());
 		}
+		else if (pc == NativeWideView::MeshPc)
+		{
+			NativeWideView::Process().NarrowMesh(cpuRegs.GPR.n.s4.UL[0], cpuRegs.GPR.n.sp.UL[0], NativeWideView::Guest::Live());
+		}
 	}
 } // namespace AVPE::NativeEeExecutionHooks

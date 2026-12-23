@@ -33,7 +33,7 @@ namespace AVPE
 
 		// The 4:3 middle of the picture, where the guest draws everything flat.
 		static DisplayRect Flat(const DisplayRect& display);
-		// The same for a position in the picture, clamped to its edges.
+		// The same for a position in the picture. Beside that middle it is below 0 or above 1.
 		static NormalizedPoint Flat(NormalizedPoint point, float narrowing);
 
 		void Store(const DisplayRect& display);

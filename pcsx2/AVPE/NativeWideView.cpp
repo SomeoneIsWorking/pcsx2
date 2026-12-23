@@ -3,13 +3,17 @@
 #include "AVPE/NativeWideView.h"
 
 #include "AVPE/GuestObjects.h"
+#include "AVPE/InputLayout.h"
 #include "AVPE/MissionHudModel.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "vtlb.h"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace AVPE
@@ -38,15 +42,26 @@ namespace AVPE
 		constexpr u32 ShapeVertexSize = 0x38;
 		constexpr u32 ShapeVertexCount = Symbol::WorkSpace + 0x3FEC;
 		constexpr u32 MaxShapeVertices = 0x53;
-		// The packet SFXEndPrim is about to send: the window's number, then the shape's matrix.
-		constexpr u32 ShapeWindow = Symbol::gSFXState + 0x10;
+		// The packet SFXEndPrim is about to send: a shape's matrix, for one that has its own.
 		constexpr u32 ShapeMatrix = Symbol::gSFXState + 0x40;
-		// Window 6 looks straight ahead, so anything can be put at a pixel in it.
-		constexpr u32 AheadWindow = 6;
-		// Just past the near plane.
-		constexpr float ShapeDepth = 2.5f;
 		// $ra, saved.
 		constexpr u32 ShapeCallerOffset = 0x20;
+		// The Uplink shows its 3D model in this window, cut down to a panel of the flat picture.
+		constexpr u32 ModelWindow = 6;
+
+		// PS2ProcessVerts' own copy of the mesh's matrix.
+		constexpr u32 MeshMatrix = 0x160;
+		// Where a submesh keeps its frames. One is a chain of blocks, each with its vertices' number, its packet's
+		// offset and the next block's, then the scale of its int16 places.
+		constexpr u32 SubMeshFrames = 0x10;
+		constexpr u32 BlockPackets = 0x04;
+		constexpr u32 BlockNext = 0x06;
+		constexpr u32 BlockScale = 0x08;
+		constexpr u32 PacketHeader = 0x10;
+		constexpr u32 MaxMeshVertices = 256;
+		constexpr size_t MaxMeshBlocks = 32;
+		constexpr float LargestPlace = 32767.0f;
+
 		constexpr float BackdropMargin = NativeWideView::BackdropMargin;
 		constexpr u16 FrameRight = static_cast<u16>(NativeWideView::FrameWidth) - 1;
 		constexpr u16 FrameBottom = static_cast<u16>(NativeWideView::FrameHeight) - 1;
@@ -98,27 +113,18 @@ namespace AVPE
 			return Read(guest, Placement::WindowDataBase + window * Placement::WindowDataStride + Placement::WindowCentreXOffset, viewport);
 		}
 
-		// Letters and shapes are cut at their window's edges, in frame pixels.
-		void NarrowScissors(const NativeWideView::Guest& guest, const float narrowing)
+		// How a flat window turns its own places into pixels across: pixel = scale * x + offset.
+		// Nothing for a window that looks at its picture in perspective or from the side, nor for a part of the
+		// picture: VU1 drops what lies outside a window, so such a one is narrowed itself.
+		std::optional<std::array<float, 2>> ReadAcross(const NativeWideView::Guest& guest, const u32 window, const NativeWideView::Viewport& viewport)
 		{
-			for (u32 window = 0; window < WindowSlots; window++)
+			std::array<float, 16> clip{};
+			if (!viewport.FullWidth() || !Read(guest, Placement::WindowDataBase + window * Placement::WindowDataStride + WindowClip, &clip) || clip[0] == 0.0f ||
+				clip[4] != 0.0f || clip[8] != 0.0f || clip[3] != 0.0f || clip[7] != 0.0f || clip[11] != 0.0f || clip[15] != 1.0f)
 			{
-				const u32 address = Placement::ViewportDataBase + Placement::ScissorWindow * Placement::ViewportDataStride + window * 8;
-				// Left, right, top and bottom, all inside.
-				std::array<u16, 4> scissor{};
-				if (!Read(guest, address, &scissor) || scissor[1] == 0)
-					continue;
-				if (scissor[0] <= BackdropMargin && scissor[1] >= NativeWideView::FrameWidth - BackdropMargin)
-				{
-					// The guest cuts a pixel off each side, and sixteen at the bottom of window 6, which now also shows shapes.
-					if (scissor[2] <= BackdropMargin && scissor[3] >= NativeWideView::FrameHeight - 2 * BackdropMargin - 1)
-						Write(guest, address, std::array<u16, 4>{0, FrameRight, 0, FrameBottom});
-					continue;
-				}
-				scissor[0] = static_cast<u16>(std::floor(NativeWideView::ToFrame(scissor[0], narrowing)));
-				scissor[1] = static_cast<u16>(std::ceil(NativeWideView::ToFrame(scissor[1], narrowing)));
-				Write(guest, address, scissor);
+				return std::nullopt;
 			}
+			return std::array<float, 2>{clip[0] * viewport.half_width, viewport.centre_x + clip[12] * viewport.half_width};
 		}
 
 		bool Inside(const u32 pc, const u32 function, const u32 size) { return pc >= function && pc < function + size; }
@@ -141,6 +147,27 @@ namespace AVPE
 		return shape;
 	}
 
+	float NativeWideView::Spread(const HudAnchors::Side side, const float narrowing)
+	{
+		const float edge = ToFrame(0.0f, narrowing);
+		return side == HudAnchors::Side::Left ? -edge : side == HudAnchors::Side::Right ? edge : 0.0f;
+	}
+
+	float NativeWideView::SpreadOf(const std::optional<HudAnchors::Side> side, const float flat_x) const
+	{
+		return m_anchors.Any() ? Spread(side.value_or(HudAnchors::SideAt(flat_x)), Narrowing()) : 0.0f;
+	}
+
+	float NativeWideView::FlatSpread(const u32 node) const
+	{
+		return SpreadOf(m_anchors.SideOf(node).value_or(HudAnchors::Side::Middle), 0.0f) / Narrowing();
+	}
+
+	float NativeWideView::MapSpread(const float flat_x) const
+	{
+		return SpreadOf(std::nullopt, flat_x) / Narrowing();
+	}
+
 	void NativeWideView::EndFrame(const Guest& guest)
 	{
 		const float drawn = Narrowing();
@@ -150,7 +177,8 @@ namespace AVPE
 			if (window == Placement::ScissorWindow)
 				continue;
 			Viewport viewport{};
-			const bool panel = window == AheadWindow && ReadViewport(guest, window, &viewport) && IsPanel(viewport, guest);
+			ReadViewport(guest, window, &viewport);
+			const bool panel = window == ModelWindow && viewport.half_width > 0.0f && !viewport.FullWidth();
 			if (IsWorldWindow(window))
 			{
 				// The next frame's camera multiplies its place into this projection.
@@ -164,46 +192,60 @@ namespace AVPE
 					Write(guest, address, across);
 					Widen(guest, window, across / projection[0]);
 				}
-				if (!panel)
-					continue;
 			}
+			if (drawn != 1.0f)
+				PlaceWindow(guest, window, viewport, panel);
+		}
+		m_narrowing.store(next, std::memory_order_relaxed);
+		m_anchors = next == 1.0f ? HudAnchors{} : HudAnchors::Capture(guest.read, InputLayout::Process().IsController());
+	}
+
+	// Pictures are narrowed one by one as they are drawn. Only what a window does to all of them is done here.
+	void NativeWideView::PlaceWindow(const Guest& guest, const u32 window, const Viewport& viewport, const bool panel) const
+	{
+		const float narrowing = Narrowing();
+		const float spread = panel ? SpreadOf(std::nullopt, viewport.centre_x) : 0.0f;
+		if (panel || (!IsWorldWindow(window) && !ReadAcross(guest, window, viewport).has_value()))
+		{
 			const u32 slot = Placement::ViewportDataBase + window * Placement::ViewportDataStride;
 			float scale = 0.0f;
 			float origin = 0.0f;
-			if (drawn != 1.0f && Read(guest, slot + SlotScale, &scale) && Read(guest, slot + Placement::SlotDrawOriginOffset, &origin))
+			if (Read(guest, slot + SlotScale, &scale) && Read(guest, slot + Placement::SlotDrawOriginOffset, &origin))
 			{
-				Write(guest, slot + SlotScale, scale * drawn);
+				Write(guest, slot + SlotScale, scale * narrowing);
 				Write(guest, slot + Placement::SlotDrawOriginOffset,
-					Placement::GsPrimitiveCentre + (origin - Placement::GsPrimitiveCentre) * drawn);
+					Placement::GsPrimitiveCentre + (origin - Placement::GsPrimitiveCentre) * narrowing + spread);
 			}
 		}
-		if (drawn != 1.0f)
-			NarrowScissors(guest, drawn);
-		m_narrowing.store(next, std::memory_order_relaxed);
-	}
-
-	// The Uplink shows its 3D model in window 6, cut down to a panel of the flat picture. The guest leaves
-	// the window so when the screen closes, but shapes need the whole one again.
-	bool NativeWideView::IsPanel(const Viewport& viewport, const Guest& guest)
-	{
-		constexpr u32 data = Placement::WindowDataBase + AheadWindow * Placement::WindowDataStride;
-		if (viewport.half_width <= 0.0f)
-			return false;
-		if (viewport.FullWidth())
+		// Left, right, top and bottom, all inside, in frame pixels.
+		const u32 address = Placement::ViewportDataBase + Placement::ScissorWindow * Placement::ViewportDataStride + window * 8;
+		std::array<u16, 4> scissor{};
+		if (!Read(guest, address, &scissor) || scissor[1] == 0)
+			return;
+		if (scissor[0] <= BackdropMargin && scissor[1] >= FrameWidth - BackdropMargin)
 		{
-			m_ahead_known = guest.read(data, m_ahead.data(), Placement::WindowDataStride);
-			return false;
+			// The guest cuts a pixel off each side.
+			scissor[0] = 0;
+			scissor[1] = FrameRight;
+			if (scissor[2] <= BackdropMargin && scissor[3] >= FrameHeight - BackdropMargin)
+			{
+				scissor[2] = 0;
+				scissor[3] = FrameBottom;
+			}
 		}
-		u32 uplink = 0;
-		if (!Read(guest, Symbol::pThe__18GOrdering3dDisplay, &uplink) || uplink != 0 || !m_ahead_known)
-			return true;
-		guest.write(data, m_ahead.data(), Placement::WindowDataStride);
-		return false;
+		else
+		{
+			const auto place = [&](const float x) { return std::clamp(ToFrame(x, narrowing) + spread, 0.0f, static_cast<float>(FrameRight)); };
+			scissor[0] = static_cast<u16>(std::floor(place(scissor[0])));
+			scissor[1] = static_cast<u16>(std::ceil(place(scissor[1])));
+		}
+		Write(guest, address, scissor);
 	}
 
 	void NativeWideView::BeginNode(const u32 node, const Guest& guest)
 	{
 		u32 pointer = 0;
+		m_node = node;
 		m_cursor = Read(guest, MissionHudModel::PointerInstance, &pointer) && node == pointer + MissionHudModel::PointerSpriteNode;
 	}
 
@@ -214,25 +256,30 @@ namespace AVPE
 		float origin_x = 0.0f;
 		float origin_z = 0.0f;
 		float letter_x = 0.0f;
+		Viewport viewport{};
 		if (narrowing == 1.0f || end <= packet + PacketGlyphs || end > packet + PacketGlyphs + MaxGlyphs * GlyphSize ||
-			!Read(guest, packet + PacketWindow, &window) || !Read(guest, packet + PacketOriginX, &origin_x) ||
-			!Read(guest, packet + PacketOriginZ, &origin_z) || !Read(guest, packet + PacketLetterX, &letter_x))
+			!Read(guest, packet + PacketWindow, &window) || window >= WindowSlots || !Read(guest, packet + PacketOriginX, &origin_x) ||
+			!Read(guest, packet + PacketOriginZ, &origin_z) || !Read(guest, packet + PacketLetterX, &letter_x) ||
+			!ReadViewport(guest, window, &viewport))
 		{
 			return;
 		}
 		const bool in_world = IsWorldWindow(window);
 		const bool has_origin = origin_x != 0.0f || origin_z != NoOriginZ;
-		if (m_cursor && !in_world)
+		if (!in_world && !m_cursor)
 		{
-			// VU1 adds the window's left edge, which EndFrame has moved in.
-			letter_x -= ToFrame(0.0f, narrowing);
+			// VU1 adds the window's left edge.
+			const float left = viewport.centre_x - viewport.half_width;
+			const float spread = SpreadOf(m_anchors.SideOf(m_node), left + origin_x + letter_x);
+			letter_x = letter_x * narrowing + spread;
+			if (ReadAcross(guest, window, viewport).has_value())
+				letter_x += ToFrame(left, narrowing) - left;
+			Write(guest, packet + PacketOriginX, origin_x * narrowing);
 		}
-		else if (!in_world || has_origin)
+		else if (in_world && has_origin)
 		{
 			// In the world's windows a sprite without an origin, as a selection ring, is at its place already.
 			letter_x *= narrowing;
-			if (!in_world)
-				Write(guest, packet + PacketOriginX, origin_x * narrowing);
 		}
 		Write(guest, packet + PacketLetterX, letter_x);
 		for (u32 glyph = packet + PacketGlyphs; glyph < end; glyph += GlyphSize)
@@ -250,18 +297,22 @@ namespace AVPE
 	void NativeWideView::NarrowShape(const u32 stack, const Guest& guest) const
 	{
 		const float narrowing = Narrowing();
-		const u32 ahead = Placement::WindowDataBase + AheadWindow * Placement::WindowDataStride;
-		u32 in_world = 0;
+		u32 own_matrix = 0;
 		u32 count = 0;
 		u32 window = 0;
 		u32 caller = 0;
-		std::array<float, 16> projection{};
 		Viewport viewport{};
-		if (narrowing == 1.0f || !Read(guest, Symbol::gSFXTransform, &in_world) || in_world != 0 ||
+		if (narrowing == 1.0f || !Read(guest, Symbol::gSFXTransform, &own_matrix) ||
 			!Read(guest, ShapeVertexCount, &count) || count == 0 || count > MaxShapeVertices ||
-			!Read(guest, Placement::CurrentWindowAddress, &window) || !Read(guest, stack + ShapeCallerOffset, &caller) ||
-			!Read(guest, ahead + WindowClip, &projection) || !ReadViewport(guest, AheadWindow, &viewport))
+			!Read(guest, Placement::CurrentWindowAddress, &window) || window >= WindowSlots ||
+			!Read(guest, stack + ShapeCallerOffset, &caller) || !ReadViewport(guest, window, &viewport))
 		{
+			return;
+		}
+		if (own_matrix != 0)
+		{
+			if (!IsWorldWindow(window))
+				NarrowMatrix(guest, ShapeMatrix, window, viewport, std::nullopt);
 			return;
 		}
 		float least = FrameWidth;
@@ -277,37 +328,151 @@ namespace AVPE
 		// A fade, a dimmed background or the quad that clears a layer covers the whole picture.
 		const bool whole = least <= BackdropMargin && most >= FrameWidth - BackdropMargin;
 		// The world's shapes, and the selection disk around the cursor, are at their place in it already.
-		const bool in_picture = window == 0 || (window == AheadWindow && viewport.FullWidth()) ||
+		const bool in_picture = m_cursor || window == 0 || (window == ModelWindow && viewport.FullWidth()) ||
 		                        Inside(caller, Symbol::Render__12CRendEllipseFP7CRender, Symbol::Render__12CRendEllipseFP7CRender_size);
+		// The quads that clear a layer belong to no node.
 		const bool layer = Inside(caller, Symbol::BeginLayer__8CRendAPIFi, Symbol::BeginLayer__8CRendAPIFi_size);
-		const bool placed = whole || (in_picture && !layer);
-		const bool drawable = placed ? ToFlat(least, narrowing) >= 0.0f && ToFlat(most, narrowing) <= FrameWidth : least >= 0.0f && most <= FrameWidth;
-		if (whole || drawable || !viewport.FullWidth() || projection[11] != 1.0f || projection[0] <= 0.0f || projection[5] <= 0.0f)
+		if (whole || (in_picture && !layer))
+			return;
+		const float spread = SpreadOf(layer ? std::nullopt : m_anchors.SideOf(m_node), (least + most) * 0.5f);
+		for (u32 index = 0; index < count; index++)
 		{
-			// Window 7, where the guest puts them, is narrowed already.
-			for (u32 index = 0; placed && index < count; index++)
-			{
-				const u32 vertex = ShapeVertices + index * ShapeVertexSize;
-				float x = 0.0f;
-				if (Read(guest, vertex, &x))
-					Write(guest, vertex, ToFlat(x, narrowing));
-			}
+			const u32 vertex = ShapeVertices + index * ShapeVertexSize;
+			float x = 0.0f;
+			if (Read(guest, vertex, &x))
+				Write(guest, vertex, ToFrame(x, narrowing) + spread);
+		}
+	}
+
+	void NativeWideView::NarrowMesh(const u32 submesh, const u32 stack, const Guest& guest)
+	{
+		u32 window = 0;
+		Viewport viewport{};
+		if ((Narrowing() == 1.0f && m_split.empty()) || !Read(guest, Placement::CurrentWindowAddress, &window) ||
+			window >= WindowSlots || IsWorldWindow(window) || !ReadViewport(guest, window, &viewport))
+		{
 			return;
 		}
-		// VU1 drops what lies outside window 7's 4:3 middle, so this goes through the window that fills
-		// the picture. It would hide a world drawn after it, which only a whole-picture quad has to come before.
-		const float scale = placed ? 1.0f : narrowing;
-		const float across = ShapeDepth / (projection[0] * viewport.half_width);
-		const float down = ShapeDepth / (projection[5] * viewport.half_height);
+		NarrowMatrix(guest, stack + MeshMatrix, window, viewport, submesh);
+	}
+
+	// A picture's matrix, so that it lands narrower. Its window's own is sent once for the whole frame.
+	void NativeWideView::NarrowMatrix(const Guest& guest, const u32 address, const u32 window, const Viewport& viewport, const std::optional<u32> submesh) const
+	{
+		const std::optional<std::array<float, 2>> across = ReadAcross(guest, window, viewport);
 		std::array<float, 16> matrix{};
-		matrix[0] = across * scale;
-		matrix[5] = down;
-		matrix[12] = (ToFrame(0.0f, scale) - viewport.centre_x) * across;
-		matrix[13] = -viewport.centre_y * down;
-		matrix[14] = ShapeDepth;
-		matrix[15] = 1.0f;
-		Write(guest, ShapeWindow, AheadWindow);
-		Write(guest, ShapeMatrix, matrix);
+		if (!across.has_value() || !Read(guest, address, &matrix))
+			return;
+		const auto [scale, offset] = *across;
+		const float narrowing = Narrowing();
+		const std::optional<HudAnchors::Side> side = m_anchors.SideOf(m_node);
+		float spread = SpreadOf(side, offset + scale * matrix[12]);
+		if (submesh.has_value() && !side.has_value() && (m_anchors.Any() || !m_split.empty()))
+			spread = SpreadStrips(guest, *submesh, scale * matrix[0], offset + scale * matrix[12]);
+		for (u32 row = 0; row < 4; row++)
+			matrix[row * 4] *= narrowing;
+		matrix[12] += (ToFrame(offset, narrowing) + spread - offset) / scale;
+		Write(guest, address, matrix);
+	}
+
+	std::optional<NativeWideView::MeshBlock> NativeWideView::ReadBlock(const Guest& guest, const u32 address) const
+	{
+		MeshBlock block{.address = address};
+		std::array<u16, 4> head{};
+		float unit = 0.0f;
+		if (!Read(guest, address, &head) || !Read(guest, address + BlockScale, &unit) || head[0] == 0 || head[0] > MaxMeshVertices)
+			return std::nullopt;
+		block.first_vertex = address + BlockPackets + head[2] + PacketHeader;
+		block.next = head[3] == 0 ? 0 : address + BlockNext + head[3];
+		block.vertices.resize(head[0]);
+		if (!guest.read(block.first_vertex, block.vertices.data(), static_cast<u32>(block.vertices.size() * sizeof(block.vertices[0]))))
+			return std::nullopt;
+		const auto known = m_split.find(address);
+		if (known != m_split.end())
+		{
+			if (known->second.written_unit == unit && known->second.written_first == block.vertices.front()[0] &&
+				known->second.places.size() == block.vertices.size())
+			{
+				block.places = known->second.places;
+				block.settled = known->second.narrowing == Narrowing() && known->second.spread == m_anchors.Any();
+				block.split = true;
+				return block;
+			}
+			// Another mesh was loaded there.
+			m_split.erase(known);
+		}
+		for (const auto& vertex : block.vertices)
+			block.places.push_back(vertex[0] / LargestPlace * unit);
+		return block;
+	}
+
+	// A picture that belongs to no single place. A small one moves as a whole, and its spread is the answer; one of
+	// several panels has each of its triangle strips moved within its vertices, and gets no spread of its own.
+	float NativeWideView::SpreadStrips(const Guest& guest, const u32 submesh, const float scale, const float offset) const
+	{
+		u32 frames = 0;
+		u32 address = 0;
+		if (scale == 0.0f || !Read(guest, submesh + SubMeshFrames, &frames) || !Read(guest, frames, &address))
+			return 0.0f;
+		const auto flat = [&](const float place) { return offset + scale * place; };
+		std::vector<MeshBlock> blocks;
+		float least = std::numeric_limits<float>::infinity();
+		float most = -least;
+		bool split = false;
+		while (address != 0)
+		{
+			std::optional<MeshBlock> block = blocks.size() < MaxMeshBlocks ? ReadBlock(guest, address) : std::nullopt;
+			if (!block.has_value())
+				return 0.0f;
+			for (const float place : block->places)
+			{
+				least = std::min(least, flat(place));
+				most = std::max(most, flat(place));
+			}
+			split |= block->split;
+			address = block->next;
+			blocks.push_back(std::move(*block));
+		}
+		if (most - least < FrameWidth * 0.5f && !split)
+			return SpreadOf(std::nullopt, (least + most) * 0.5f);
+		for (MeshBlock& block : blocks)
+		{
+			if (!block.settled)
+				SpreadBlock(guest, block, scale, offset);
+		}
+		return 0.0f;
+	}
+
+	void NativeWideView::SpreadBlock(const Guest& guest, MeshBlock& block, const float scale, const float offset) const
+	{
+		const float narrowing = Narrowing();
+		std::vector<float> moved = block.places;
+		// A strip starts with two vertices that end no triangle. After a single one it goes on.
+		const auto ends_none = [&](const size_t index) { return index < moved.size() && (block.vertices[index][3] & 1) == 0; };
+		for (size_t start = 0; start < moved.size();)
+		{
+			size_t end = start + 2;
+			while (end < moved.size() && !(ends_none(end) && ends_none(end + 1)))
+				end++;
+			end = std::min(end, moved.size());
+			const auto [left, right] = std::ranges::minmax(std::span(block.places).subspan(start, end - start));
+			const float shift = SpreadOf(std::nullopt, offset + scale * (left + right) * 0.5f) / narrowing / scale;
+			for (size_t index = start; index < end; index++)
+				moved[index] += shift;
+			start = end;
+		}
+		float widest = 0.0f;
+		for (const float place : moved)
+			widest = std::max(widest, std::abs(place));
+		if (widest == 0.0f)
+			return;
+		for (size_t index = 0; index < moved.size(); index++)
+		{
+			block.vertices[index][0] = static_cast<s16>(std::lround(moved[index] / widest * LargestPlace));
+			Write(guest, block.first_vertex + static_cast<u32>(index * sizeof(block.vertices[0])), block.vertices[index][0]);
+		}
+		Write(guest, block.address + BlockScale, widest);
+		m_split[block.address] = {std::move(block.places), widest, block.vertices.front()[0], narrowing, m_anchors.Any()};
 	}
 
 	NativeWideView& NativeWideView::Process()

@@ -3,20 +3,23 @@
 #pragma once
 
 #include "AVPE/GuestSymbols.h"
-#include "AVPE/NativePromptPlacement.h"
+#include "AVPE/HudAnchors.h"
 
 #include "common/Pcsx2Defs.h"
 
 #include <array>
 #include <atomic>
 #include <functional>
+#include <map>
+#include <optional>
+#include <vector>
 
 namespace AVPE
 {
 	// The guest's 4:3 frame is stretched over the whole window. So that nothing looks stretched, the
 	// camera sees more of the world at both sides, and everything flat (menus, letters, the minimap)
 	// is drawn narrower, around the middle: "flat" pixels are where the guest believes it draws,
-	// "frame" pixels where it does.
+	// "frame" pixels where it does. The mission's own screens are then spread to the window's edges.
 	class NativeWideView final
 	{
 	public:
@@ -32,6 +35,9 @@ namespace AVPE
 		static inline constexpr u32 SpritePacketPc = Symbol::ProcessSprites__FUiP11SpriteBatchP13SpriteElementR7CVectorP8MaterialUiUi + 0x5A4;
 		// SFXEndPrim, after SFXBuildState.
 		static inline constexpr u32 ShapePc = Symbol::SFXEndPrim__Fv + 0x3C;
+
+		// PS2ProcessVerts, its own copy of the mesh's matrix made: $s4 the submesh.
+		static inline constexpr u32 MeshPc = Symbol::PS2ProcessVerts__FP10PS2SubMeshP8MaterialfPC8CVector4R7CVectori + 0xB0;
 
 		struct Guest
 		{
@@ -63,27 +69,63 @@ namespace AVPE
 		void BeginNode(u32 node, const Guest& guest);
 		void NarrowSprites(u32 packet, u32 end, const Guest& guest) const;
 		void NarrowShape(u32 stack, const Guest& guest) const;
+		void NarrowMesh(u32 submesh, u32 stack, const Guest& guest);
+
+		// How far a node's item, or the minimap at this place, is moved to the window's edge, in flat pixels.
+		float FlatSpread(u32 node) const;
+		float MapSpread(float flat_x) const;
 
 		// 1 in a 4:3 window, less in a wider one.
 		float Narrowing() const { return m_narrowing.load(std::memory_order_relaxed); }
 		static float ToFrame(const float flat_x, const float narrowing) { return Middle + (flat_x - Middle) * narrowing; }
 		static float ToFlat(const float frame_x, const float narrowing) { return Middle + (frame_x - Middle) / narrowing; }
 
-		static bool ShouldInstrumentEePc(const u32 pc) { return pc == FramePc || pc == SpritePacketPc || pc == ShapePc; }
+		static bool ShouldInstrumentEePc(const u32 pc) { return pc == FramePc || pc == SpritePacketPc || pc == ShapePc || pc == MeshPc; }
 		static NativeWideView& Process();
 
 	private:
 		static inline constexpr float Middle = FrameWidth * 0.5f;
 
-		bool IsPanel(const Viewport& viewport, const Guest& guest);
+		// A mesh whose strips were moved apart, as it was.
+		struct SplitMesh
+		{
+			std::vector<float> places;
+			float written_unit;
+			s16 written_first;
+			float narrowing;
+			bool spread;
+		};
+
+		struct MeshBlock
+		{
+			u32 address = 0;
+			u32 next = 0;
+			u32 first_vertex = 0;
+			// x, y, z, then the texture's u, whose lowest bit says that the vertex ends a triangle.
+			std::vector<std::array<s16, 8>> vertices;
+			// Across, as the game made them.
+			std::vector<float> places;
+			bool split = false;
+			bool settled = false;
+		};
+
+		// In frame pixels.
+		static float Spread(HudAnchors::Side side, float narrowing);
+		float SpreadOf(std::optional<HudAnchors::Side> side, float flat_x) const;
+		void PlaceWindow(const Guest& guest, u32 window, const Viewport& viewport, bool panel) const;
+		void NarrowMatrix(const Guest& guest, u32 address, u32 window, const Viewport& viewport, std::optional<u32> submesh) const;
+		std::optional<MeshBlock> ReadBlock(const Guest& guest, u32 address) const;
+		void SpreadBlock(const Guest& guest, MeshBlock& block, float scale, float offset) const;
+		float SpreadStrips(const Guest& guest, u32 submesh, float scale, float offset) const;
 
 		std::atomic<float> m_shape{GuestShape};
 		std::atomic<bool> m_film{false};
 		// The guest's cursor is a flat sprite at a place in the world's picture.
 		bool m_cursor = false;
-		// Window 6 as it was when it last filled the picture.
-		std::array<u8, NativePromptPlacement::WindowDataStride> m_ahead{};
-		bool m_ahead_known = false;
+		u32 m_node = 0;
+		HudAnchors m_anchors;
+		// By the address of the block.
+		mutable std::map<u32, SplitMesh> m_split;
 		// Changes between two frames only.
 		std::atomic<float> m_narrowing{1.0f};
 	};

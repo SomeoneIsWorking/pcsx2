@@ -29,6 +29,9 @@ namespace AVPE
 	{
 		static inline constexpr u32 HudInstance = Symbol::pThe__11GInGameMenu;
 		static inline constexpr u32 CurrentMenuOffset = 0x27C;
+		// Of a menu item.
+		static inline constexpr u32 FirstChildOffset = 0x08;
+		static inline constexpr u32 NextSiblingOffset = 0x10;
 		static inline constexpr u32 PointerInstance = Symbol::pThe__11GAvPPointer;
 		static inline constexpr u32 SelectionOffset = 0x1B0;
 		// CRender nodes of the guest's round cursor, a flat sprite, and of its selection disk.

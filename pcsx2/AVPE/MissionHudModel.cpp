@@ -19,8 +19,6 @@ namespace AVPE
 {
 	namespace
 	{
-		constexpr u32 FirstChildOffset = 0x08;
-		constexpr u32 NextSiblingOffset = 0x10;
 		constexpr u32 FocusFrameNodeOffset = 0x23C;
 
 		using Access = NativeInputCallbacks::Access;
@@ -91,8 +89,8 @@ namespace AVPE
 				u32 vtable = 0;
 				u32 child = 0;
 				u32 next = 0;
-				if (!read.is_object(item) || !read.word(item, &vtable) || !read.word(item + FirstChildOffset, &child) ||
-					!read.word(item + NextSiblingOffset, &next))
+				if (!read.is_object(item) || !read.word(item, &vtable) || !read.word(item + MissionHudModel::FirstChildOffset, &child) ||
+					!read.word(item + MissionHudModel::NextSiblingOffset, &next))
 				{
 					continue;
 				}

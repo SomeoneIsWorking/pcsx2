@@ -153,7 +153,7 @@ namespace AVPE::NativeCameraInput
 				return Fail(action, Status::OffMinimap, "no minimap or pointer is live");
 			}
 			const std::optional<NativeMinimap::WorldPoint> target = NativeMinimap::WorldAt(
-				view, NativeWideView::ToFlat(pointer_x, NativeWideView::Process().Narrowing()), pointer_y);
+				view, NativeWideView::ToFlat(pointer_x, NativeWideView::Process().Narrowing()) - NativeWideView::Process().MapSpread(view.left), pointer_y);
 			float z = 0.0f;
 			if (!target.has_value())
 			{

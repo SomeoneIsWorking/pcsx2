@@ -44,7 +44,7 @@ namespace AVPE
 
 	NormalizedPoint PresentedDisplay::Flat(const NormalizedPoint point, const float narrowing)
 	{
-		return {std::clamp(0.5f + (point.x - 0.5f) / narrowing, 0.0f, 1.0f), point.y};
+		return {0.5f + (point.x - 0.5f) / narrowing, point.y};
 	}
 
 	void PresentedDisplay::Store(const DisplayRect& display)

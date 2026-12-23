@@ -3,6 +3,7 @@
 #include "AVPE/NativeDrawnItems.h"
 
 #include "AVPE/NativePromptPlacement.h"
+#include "AVPE/NativeWideView.h"
 
 #include <lucent/log.h>
 
@@ -134,8 +135,9 @@ namespace AVPE
 				if (!offset.has_value())
 					continue;
 				Part part = pending.part;
-				part.rect.left += offset->x;
-				part.rect.right += offset->x;
+				const float across = offset->x + NativeWideView::Process().FlatSpread(part.node);
+				part.rect.left += across;
+				part.rect.right += across;
 				part.rect.top += offset->y;
 				part.rect.bottom += offset->y;
 				parts.push_back(part);
