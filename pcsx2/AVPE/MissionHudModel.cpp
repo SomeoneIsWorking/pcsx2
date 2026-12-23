@@ -3,6 +3,7 @@
 #include "AVPE/MissionHudModel.h"
 
 #include "AVPE/MissionHudSpecials.h"
+#include "AVPE/MissionIntro.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativeMenuItems.h"
@@ -219,21 +220,15 @@ namespace AVPE
 		u32 paused = 0;
 		u32 world = 0;
 		u32 player = 0;
-		u32 input_device = 0;
 		// Stays 0 until the briefing is over.
 		float time = 0.0f;
-		NativeInputCallbacks::Registry registry;
-		NativeInputCallbacks::Target intro;
 		if (!read.word(HudInstance, &hud) || !read.is_object(hud) || !read.word(hud + CurrentMenuOffset, &menu) ||
 			!read.is_object(menu) || !read.word(menu, &vtable) || vtable == Symbol::__vt__13GOrderingMenu ||
 			!read.word(NativeMinimap::MinimapMenuInstance, &map_menu) || map_menu == 0 ||
 			!ReadFloat(read, GameTimeAddress, &time) || time <= 0.0f ||
 			!read.word(PausedAddress, &paused) || (paused & 0xFF) != 0 || !read.word(WorldInstance, &world) ||
 			!read.is_object(world) || !read.word(world + PlayerOffset, &player) || !read.is_object(player) ||
-			!read.word(NativeInputCallbacks::InputDeviceSingleton, &input_device) ||
-			!NativeInputCallbacks::ReadRegistry(input_device, read, &registry) ||
-			NativeInputCallbacks::FindRegistered(registry.entries, registry.count, Symbol::__vt__15GSkipLevelIntro,
-				NativeInputCallbacks::MenuItemHotKeyActivate, &intro, read))
+			MissionIntro::Runs(read.word))
 		{
 			return model;
 		}
@@ -245,7 +240,8 @@ namespace AVPE
 		MissionHudSpecials::ReadPrices(read, &model);
 		u32 species = 0;
 		if (read.word(player + SpeciesOffset, &species))
-			model.faction = species == AlienSpecies ? HudFaction::Aliens : species == PredatorSpecies ? HudFaction::Predators : HudFaction::Marines;
+			model.faction = species == AlienSpecies ? HudFaction::Aliens : species == PredatorSpecies ? HudFaction::Predators :
+			                                                                                            HudFaction::Marines;
 		u32 underway = 0;
 		model.dropship_underway = read.word(player + DropshipUnderwayOffset, &underway) && (underway & 0xFF) != 0;
 		read.word(player + SupplyUnderwayOffset, &model.supply_underway);

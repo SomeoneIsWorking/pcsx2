@@ -149,6 +149,12 @@ namespace AVPE
 			return true;
 		}
 
+		// The guest took no pointer during the intro, so it does not know yet where this one is.
+		if (!m_mission_position.has_value() && m_position.has_value())
+		{
+			const Position position = *m_position;
+			Move(position.x, position.y);
+		}
 		if (m_guest.press_mission_hud(button == Button::Primary, selection))
 		{
 			m_item_buttons.insert(button);
@@ -185,7 +191,7 @@ namespace AVPE
 		}
 		if (result.status == NativeInput::Status::PointerUnavailable)
 		{
-			// No menu and no mission: a film or the attract demo, which a click ends as Enter does.
+			// No menu and no mission: a film, the attract demo or a mission's intro, which a click ends as Enter does.
 			if (button == Button::Primary)
 			{
 				m_guest.menu_action(NativeMenuInput::Action::Activate);

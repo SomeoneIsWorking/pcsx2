@@ -80,7 +80,7 @@ namespace
 				.move_pointer = [this](const float x, const float y) {
 					pointer_moves.emplace_back(x, y);
 					NativeInput::Result result;
-					result.status = NativeInput::Status::Success;
+					result.status = mission ? NativeInput::Status::Success : NativeInput::Status::PointerUnavailable;
 					return result; },
 				.button_edge = [this](const MouseButton button, const ButtonEdge edge, const SelectionMode selection) {
 					edges.push_back({button, edge, selection});
@@ -323,6 +323,17 @@ namespace
 		mission = false;
 		input.Press(HostPointerInput::Button::Primary);
 		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Activate});
+	}
+
+	TEST_F(HostPointerInputTest, TheFirstClickAfterTheIntroLandsUnderTheCursor)
+	{
+		mission = false;
+		input.Move(0.3f, 0.4f);
+		mission = true;
+		pointer_moves.clear();
+		input.Press(HostPointerInput::Button::Primary);
+		EXPECT_EQ(pointer_moves, (std::vector<std::pair<float, float>>{{0.3f, 0.4f}}));
+		EXPECT_EQ(edges.size(), 1u);
 	}
 
 	TEST_F(HostPointerInputTest, RightClickInAMenuGoesBack)

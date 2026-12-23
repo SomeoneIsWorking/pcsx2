@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
+#include "AVPE/MissionIntro.h"
 #include "AVPE/NativeInputData.h"
 #include "AVPE/NativeMinimap.h"
 #include "AVPE/NativePointerMotion.h"
@@ -125,6 +126,8 @@ namespace AVPE::NativeCameraInput
 			return Fail(action, Status::CameraUnavailable,
 				"live AVP:E camera singleton is null or implausible");
 		}
+		if (MissionIntro::Runs())
+			return Fail(action, Status::CameraUnavailable, "the mission's intro runs");
 
 		u32 minimap = 0;
 		if (!GuestObjects::ReadWord(MINIMAP_SINGLETON, &minimap))

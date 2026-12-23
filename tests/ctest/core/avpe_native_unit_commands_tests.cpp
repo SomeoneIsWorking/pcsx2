@@ -1,5 +1,6 @@
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputCallbacks.h"
+#include "AVPE/MissionIntro.h"
 #include "AVPE/NativeUnitCommands.h"
 
 #include <gtest/gtest.h>
@@ -125,11 +126,8 @@ namespace
 
 	TEST_F(NativeUnitCommandsTest, NothingRunsDuringTheIntro)
 	{
-		constexpr u32 intro = 0x0100F000;
 		GuestShowsUnitMenu();
-		words[intro] = AVPE::Symbol::__vt__15GSkipLevelIntro;
-		handles[0x80000] = intro;
-		Register(intro, 0x80000, hotkey_activate);
+		words[AVPE::MissionIntro::RunningAddress] = 1;
 		ASSERT_TRUE(commands.RecallGroup(1));
 		Step();
 		Step();

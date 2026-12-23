@@ -2,6 +2,7 @@
 
 #include "AVPE/NativeUnitCommands.h"
 
+#include "AVPE/MissionIntro.h"
 #include "AVPE/MissionHudModel.h"
 #include "AVPE/NativeMenuItems.h"
 
@@ -124,9 +125,7 @@ namespace AVPE
 		frame.entries = registry.entries;
 		frame.count = registry.count;
 		// Until the mission's intro ends the player has no orders to give.
-		NativeInputCallbacks::Target intro;
-		if (FindRegistered(frame.entries, frame.count, Symbol::__vt__15GSkipLevelIntro, NativeInputCallbacks::MenuItemHotKeyActivate,
-				&intro, read))
+		if (MissionIntro::Runs(read.word))
 		{
 			m_next = m_count;
 			return;

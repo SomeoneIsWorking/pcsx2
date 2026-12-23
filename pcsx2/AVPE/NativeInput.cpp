@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
+#include "AVPE/MissionIntro.h"
 #include "AVPE/NativeMouseButtons.h"
 #include "AVPE/NativePointerMotion.h"
 
@@ -88,6 +89,9 @@ namespace AVPE::NativeInput
 		{
 			return Fail(Status::PointerUnavailable, "live AVP:E pointer singleton is null or implausible");
 		}
+		// Moving the pointer would bring the original HUD up over it.
+		if (MissionIntro::Runs())
+			return Fail(Status::PointerUnavailable, "the mission's intro runs");
 
 		EECallShuttle::Request selector_request{.function = SET_INPUT_TYPE};
 		selector_request.arguments = {pointer, 1, 0, 0};
@@ -171,6 +175,12 @@ namespace AVPE::NativeInput
 			{
 				result.status = Status::PointerUnavailable;
 				result.error = "live AVP:E pointer singleton is null or implausible";
+				return;
+			}
+			if (edge == ButtonEdge::Press && MissionIntro::Runs())
+			{
+				result.status = Status::PointerUnavailable;
+				result.error = "the mission's intro runs";
 				return;
 			}
 			if (!ReadSelection(result.pointer, &result.before))
