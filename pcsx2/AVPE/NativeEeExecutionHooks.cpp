@@ -18,6 +18,7 @@
 #include "AVPE/NativeMovieInput.h"
 #include "AVPE/NativePromptGap.h"
 #include "AVPE/NativePromptPlacement.h"
+#include "AVPE/NativeMissionEnd.h"
 #include "AVPE/NativeMissionLoadTiming.h"
 #include "AVPE/NativeShellShutdownBoundary.h"
 #include "AVPE/NativeStatPanel.h"
@@ -108,6 +109,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
 		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
+		       pc == NativeMissionEnd::FirstFocusPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
@@ -156,6 +158,8 @@ namespace AVPE::NativeEeExecutionHooks
 			NativeCameraZoom::Process().Step(NativeCameraZoom::Guest::Live());
 		if (pc == MissionHud::FramePc)
 			NativeProfileName::Process().Step(NativeProfileName::Guest::Live(), !InputLayout::Process().IsController());
+		if (pc == NativeMissionEnd::FirstFocusPc)
+			NativeMissionEnd::ChooseFirst(NativeProfileName::Guest::Live(), cpuRegs.GPR.n.s1.UL[0]);
 		if (pc == NativeUnitCommands::InputProcessPc)
 			NativeUnitCommands::Process().Step(cpuRegs.GPR.n.a0.UL[0], NativeInputDispatch::LiveCallbackQueue());
 		if (NativeMenuInput::ShouldObserveEePc(pc))
