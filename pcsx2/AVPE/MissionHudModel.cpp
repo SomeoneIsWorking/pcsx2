@@ -2,6 +2,7 @@
 
 #include "AVPE/MissionHudModel.h"
 
+#include "AVPE/MissionHudSpecials.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativeMenuItems.h"
@@ -121,7 +122,7 @@ namespace AVPE
 			}
 		}
 
-		// The Comm Tech or Predator shrine to order with and what the player may have.
+		// The Comm Tech, Predator shrine or Queen to order with and what the player may have.
 		void ReadOffers(const Access& read, const u32 player, MissionHudModel* const model)
 		{
 			u32 bases = 0;
@@ -135,7 +136,7 @@ namespace AVPE
 				u32 vtable = 0;
 				if (!read.word(bases + index * sizeof(u32), &handle) ||
 					!read.handle(handle, &object) || !read.word(object, &vtable) ||
-					(vtable != Symbol::__vt__15GMarineCommTech && vtable != Symbol::__vt__12GSkullKeeper))
+					(vtable != Symbol::__vt__15GMarineCommTech && vtable != Symbol::__vt__12GSkullKeeper && vtable != Symbol::__vt__6GQueen))
 				{
 					continue;
 				}
@@ -241,6 +242,7 @@ namespace AVPE
 		ReadPointer(read, &model);
 		ReadItems(read, menu, &model);
 		ReadOffers(read, player, &model);
+		MissionHudSpecials::ReadPrices(read, &model);
 		u32 species = 0;
 		if (read.word(player + SpeciesOffset, &species))
 			model.faction = species == AlienSpecies ? HudFaction::Aliens : species == PredatorSpecies ? HudFaction::Predators : HudFaction::Marines;

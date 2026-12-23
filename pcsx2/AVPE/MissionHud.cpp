@@ -341,6 +341,13 @@ namespace AVPE
 				lucent::warn("avpe-mission-hud", "the special order was refused: {}", result.error);
 			return;
 		}
+		if (command == HudCommand::ShiftedSpecial)
+		{
+			Cancel();
+			if (!NativeUnitCommands::Process().UseShiftedSpecial())
+				lucent::info("avpe-mission-hud", "a unit command is still running");
+			return;
+		}
 		if (command == HudCommand::Reinforce)
 		{
 			Cancel();
@@ -478,7 +485,7 @@ namespace AVPE
 
 	void MissionHud::OpenShop(const MissionHudModel& model)
 	{
-		MissionHudShop shop{.open = true};
+		MissionHudShop shop{.open = true, .upgrades_only = model.faction == HudFaction::Aliens};
 		EECallShuttle::RunTransaction([&shop, &model](EECallShuttle::Transaction& transaction) {
 			const auto price = [&transaction](const u32 function, const u32 name, u32* const value) {
 				const EECallShuttle::Result result = transaction.Call(Call(function, name));
@@ -489,7 +496,7 @@ namespace AVPE
 			};
 			for (MissionHudGood& good : MissionHudGoods::Read({}, model.base))
 			{
-				if (!MissionHudShop::IsEnabled(model, good.id))
+				if (!MissionHudShop::IsEnabled(model, good.id) || (shop.upgrades_only && good.upgrade_name.empty()))
 					continue;
 				MissionHudShop::Item item{.upgrade_cost = good.upgrade_cost};
 				if ((!good.IsUnit() || (price(Symbol::GetCost__24GMarineOrderingInterfaceFUi, good.id, &item.cost) &&

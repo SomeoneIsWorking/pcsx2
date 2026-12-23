@@ -66,6 +66,12 @@ namespace AVPE
 		return Begin({Action::FireMenuItem}, SpecialHotkey);
 	}
 
+	bool NativeUnitCommands::UseShiftedSpecial()
+	{
+		std::lock_guard lock(m_mutex);
+		return Begin({Action::PressShift, Action::FireMenuItem, Action::ReleaseShift}, SpecialHotkey);
+	}
+
 	bool NativeUnitCommands::Pause()
 	{
 		std::lock_guard lock(m_mutex);
@@ -151,6 +157,19 @@ namespace AVPE
 					!guest.queue(target))
 				{
 					lucent::warn("avpe-unit-commands", "the grouping button is not registered once");
+					return false;
+				}
+				*queued = true;
+				return true;
+			}
+			case Action::PressShift:
+			case Action::ReleaseShift:
+			{
+				const u32 function = action == Action::PressShift ? ShiftPressFunction : ShiftReleaseFunction;
+				if (!FindRegistered(frame.entries, frame.count, ShiftButtonVtable, function, &target, guest.read) ||
+					!guest.queue(target))
+				{
+					lucent::warn("avpe-unit-commands", "the shift button is not registered once");
 					return false;
 				}
 				*queued = true;

@@ -24,6 +24,8 @@ namespace AVPE
 
 	MissionHudShop::Refusal MissionHudShop::CanChoose(const MissionHudModel& model, const u32 item) const
 	{
+		if (!Orders(item))
+			return items[item].upgraded ? Refusal::Done : Refusal::Locked;
 		if (chosen.size() >= MostUnits)
 			return Refusal::Full;
 		if (static_cast<float>(Cost() + items[item].cost) > model.credits)
@@ -93,6 +95,10 @@ namespace AVPE
 				return "Choose units first.";
 			case Refusal::NoBase:
 				return "Nobody is left to call them.";
+			case Refusal::Locked:
+				return "It can't be upgraded in this mission.";
+			case Refusal::Done:
+				return "Upgraded.";
 		}
 		return "";
 	}

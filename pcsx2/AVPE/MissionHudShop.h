@@ -39,13 +39,20 @@ namespace AVPE
 			Underway,
 			Empty,
 			NoBase,
+			// Of an upgrade: the mission doesn't allow it, or the player has it.
+			Locked,
+			Done,
 		};
 
 		bool open = false;
+		// Aliens grow their units themselves; GOrderingMenu ignores its order buttons for them.
+		bool upgrades_only = false;
 		std::vector<Item> items;
 		// Indices into items, in the order chosen.
 		std::vector<u32> chosen;
 
+		// Whether this item is a unit to order, and not only an upgrade.
+		bool Orders(u32 item) const { return !upgrades_only && items[item].good.IsUnit(); }
 		u32 Cost() const;
 		u32 Supply() const;
 		Refusal CanChoose(const MissionHudModel& model, u32 item) const;

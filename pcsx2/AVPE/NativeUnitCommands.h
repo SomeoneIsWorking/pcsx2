@@ -29,6 +29,10 @@ namespace AVPE
 		static inline constexpr u32 GroupingButtonVtable = Symbol::__vt__15GGroupingButton;
 		static inline constexpr u32 GroupingPressFunction = Symbol::FocusKeyActivate__15GGroupingButtonFP10CInputData;
 		static inline constexpr u32 GroupingReleaseFunction = Symbol::HotKeyActivate__15GGroupingButtonFP10CInputData;
+		// L1: while held, a unit's special item gives its second order.
+		static inline constexpr u32 ShiftButtonVtable = Symbol::__vt__12GShiftButton;
+		static inline constexpr u32 ShiftPressFunction = Symbol::FocusKeyActivate__12GShiftButtonFP10CInputData;
+		static inline constexpr u32 ShiftReleaseFunction = Symbol::HotKeyActivate__12GShiftButtonFP10CInputData;
 		// The unit menu's items by pad event, GetCRC of the event name: d-pad up, right,
 		// down and left are groups 1-4 (GAvPMenu::ItemActivated SelectGroup/CreateGroup).
 		static inline constexpr std::array<u32, 4> GroupHotkeys{0x9376DABF, 0xAC71B3CF, 0x2A13E8FB, 0x5139E023};
@@ -52,6 +56,7 @@ namespace AVPE
 		bool JumpToEvent();
 		bool JumpToBase();
 		bool UseSpecial();
+		bool UseShiftedSpecial();
 		bool Pause();
 		// EE thread, at InputProcessPc.
 		void Step(u32 input_device, const Guest& guest);
@@ -67,6 +72,8 @@ namespace AVPE
 			PressGrouping,
 			FireMenuItem,
 			ReleaseGrouping,
+			PressShift,
+			ReleaseShift,
 			Pause,
 		};
 

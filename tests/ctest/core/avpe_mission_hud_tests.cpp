@@ -174,6 +174,44 @@ namespace
 		EXPECT_EQ(shop.CanChoose(model, 0), Refusal::Full);
 	}
 
+	TEST(MissionHudTest, AUnitsSecondSpecialHasItsOwnButton)
+	{
+		MissionHudModel model = WithBase();
+		model.units.push_back({.object = 0x01310000});
+		model.special_item = 0x01200000;
+		const auto offers = [&](const char* const name) {
+			model.special_name = MissionHudModel::NameCrc(name);
+			return std::pair{MissionHudLayout::Offers(model, HudCommand::Special), MissionHudLayout::Offers(model, HudCommand::ShiftedSpecial)};
+		};
+		EXPECT_EQ(offers("MarineCommTech_SpecialButton"), (std::pair{false, false}));
+		EXPECT_EQ(offers("AlienQueen_SpecialButton"), (std::pair{false, true}));
+		EXPECT_EQ(offers("PredatorBasic_SpecialButton"), (std::pair{true, true}));
+		EXPECT_EQ(offers("AlienWorker_SpecialButton"), (std::pair{true, false}));
+		EXPECT_EQ(offers("AlienPraetorian_SpecialButton"), (std::pair{true, true}));
+		model.base = 0;
+		EXPECT_EQ(offers("AlienPraetorian_SpecialButton"), (std::pair{true, false}));
+		EXPECT_EQ(offers("Unknown"), (std::pair{true, false}));
+	}
+
+	TEST(MissionHudTest, AliensOnlyBuyUpgrades)
+	{
+		MissionHudModel model = WithBase();
+		MissionHudShop shop = Opened(model);
+		shop.upgrades_only = true;
+		EXPECT_EQ(shop.CanChoose(model, 0), Refusal::Locked);
+		const MissionHudLayout layout = MissionHudLayout::Make(Window, model, shop);
+		const auto at = [&](const AVPE::DisplayRect& place) {
+			return layout.At((place.left + place.right) * 0.5f, (place.top + place.bottom) * 0.5f, model);
+		};
+		EXPECT_EQ(at(layout.cells[0]), (HudTarget{HudTarget::Kind::Offer, 0}));
+		EXPECT_EQ(at(layout.cells[1]), (HudTarget{HudTarget::Kind::Upgrade, 1}));
+		EXPECT_EQ(layout.ForShopKey('W', false), (HudTarget{HudTarget::Kind::Upgrade, 1}));
+		EXPECT_EQ(at(layout.close).kind, HudTarget::Kind::Close);
+		EXPECT_EQ(layout.send, AVPE::DisplayRect{});
+		shop.items[1].upgraded = true;
+		EXPECT_EQ(shop.CanChoose(model, 1), Refusal::Done);
+	}
+
 	TEST(MissionHudTest, EveryShopTileAnswersToItsPlaceAndKey)
 	{
 		const MissionHudModel model = WithBase();

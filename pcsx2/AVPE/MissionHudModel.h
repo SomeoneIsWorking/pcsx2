@@ -100,6 +100,9 @@ namespace AVPE
 		u32 special_item = 0;
 		// The CRC of its name, which tells the orders apart.
 		u32 special_name = 0;
+		// In credits, for the plain order and the one with L1 held.
+		u32 special_cost = 0;
+		u32 shifted_special_cost = 0;
 		float credits = 0.0f;
 		u32 unit_count = 0;
 		u32 unit_cap = 0;

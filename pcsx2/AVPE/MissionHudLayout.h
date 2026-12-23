@@ -4,6 +4,7 @@
 
 #include "AVPE/MissionHudModel.h"
 #include "AVPE/MissionHudShop.h"
+#include "AVPE/MissionHudSpecials.h"
 #include "AVPE/PresentedDisplay.h"
 
 #include <array>
@@ -24,6 +25,8 @@ namespace AVPE
 		StandGround,
 		NoAttack,
 		Special,
+		// What the special order is while a controller's L1 is held.
+		ShiftedSpecial,
 		Reinforce,
 	};
 
@@ -36,14 +39,6 @@ namespace AVPE
 		u8 row;
 		// Waits for a click on the ground or on a unit.
 		bool placed;
-		const char* title;
-		const char* hint;
-	};
-
-	// A unit's special order, by the CRC of its item's name.
-	struct HudSpecialInfo
-	{
-		u32 name;
 		const char* title;
 		const char* hint;
 	};
@@ -116,7 +111,8 @@ namespace AVPE
 		HudTarget ForShopKey(char key, bool shift) const;
 		// Whether this order can be given now.
 		static bool Offers(const MissionHudModel& model, HudCommand command);
-		static const HudSpecialInfo& Special(u32 name);
+		// What the button that opens the shop says to this faction.
+		static HudSpecialInfo Shop(HudFaction faction);
 		const DisplayRect& Cell(const HudCommandInfo& info) const { return cells[info.row * Columns + info.column]; }
 
 		// A short name for the unit's class.

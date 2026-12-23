@@ -35,7 +35,7 @@ namespace AVPE
 
 		static inline constexpr u32 DisplayInstance = Symbol::pThe__18GOrdering3dDisplay;
 		static inline constexpr u32 ParentOffset = 0x0C;
-		// Of a CRendStaticSkeleton, on a unit as on the display.
+		// Of a CRendStaticSkeleton, on a unit as on the display, where it may be a CRendPS2Mesh.
 		static inline constexpr u32 ModelOffset = 0xF0;
 		static inline constexpr u32 AnglesOffset = 0x4C;
 		// The CRender node of a unit and of the display, and in it what it draws, where and how.

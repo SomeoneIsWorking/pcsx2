@@ -12,7 +12,7 @@ namespace AVPE
 	namespace
 	{
 		// The left of the grid's rows lies under the left hand, as in a grid-hotkey RTS.
-		constexpr std::array<HudCommandInfo, 11> CommandTable{{
+		constexpr std::array<HudCommandInfo, 12> CommandTable{{
 			{HudCommand::Move, 'M', 0, 0, true, "Move", "Click a place. A right click does the same."},
 			{HudCommand::Attack, 'A', 1, 0, true, "Attack", "Click an enemy, or a place to fight on the way to."},
 			{HudCommand::Patrol, 'P', 2, 0, true, "Patrol", "Click a place. The units walk between it and here."},
@@ -23,30 +23,9 @@ namespace AVPE
 			{HudCommand::StandGround, 'C', 2, 1, false, "Stand Ground", "Attack without leaving this place."},
 			{HudCommand::NoAttack, 'V', 3, 1, false, "No Attack", "Hold fire."},
 			{HudCommand::Special, 'Q', 0, 2, false, "", ""},
-			{HudCommand::Reinforce, 'R', 4, 2, false, "Reinforcements", "Order units and upgrades for credits."},
+			{HudCommand::ShiftedSpecial, 'E', 1, 2, false, "", ""},
+			{HudCommand::Reinforce, 'R', 4, 2, false, "", ""},
 		}};
-
-		constexpr std::array<HudSpecialInfo, 15> SpecialTable{{
-			{MissionHudModel::NameCrc("MarineSynthetic_SpecialButton"), "Drop", "Put down what the unit carries."},
-			{MissionHudModel::NameCrc("MarineAtmos_SpecialButton"), "Set Up", "Set the machine up here."},
-			{MissionHudModel::NameCrc("MarineDemoKit_SpecialButton"), "Trigger", "Set off the charge."},
-			{MissionHudModel::NameCrc("MarineLoader_SpecialButton"), "Drop", "Put down what the loader carries."},
-			{MissionHudModel::NameCrc("AlienBasic_SpecialButton"), "Drop", "Put down what the alien carries."},
-			{MissionHudModel::NameCrc("AlienWorker_SpecialButton"), "Special", "The drone's own order."},
-			{MissionHudModel::NameCrc("AlienPraetorian_SpecialButton"), "Mutate", "Change into a stronger form."},
-			{MissionHudModel::NameCrc("AlienQueen_SpecialButton"), "Hive", "Spend the hive's strength."},
-			{MissionHudModel::NameCrc("AlienEgg_SpecialButton"), "Hatch", "Let the facehugger out."},
-			{MissionHudModel::NameCrc("AlienPraetorianEgg_SpecialButton"), "Hatch", "Let the facehugger out."},
-			{MissionHudModel::NameCrc("AlienCarrier_SpecialButton"), "Recall Huggers", "Call the facehuggers back."},
-			{MissionHudModel::NameCrc("AlienHiding_SpecialButton"), "Come Out", "Leave the hiding place."},
-			{MissionHudModel::NameCrc("PredatorSentryGun_SpecialButton"), "Set Up", "Set the gun up here."},
-			{MissionHudModel::NameCrc("PredatorBasic_SpecialButton"), "Cloak", "Turn the cloak on or off."},
-			{MissionHudModel::NameCrc("PredatorHydra_SpecialButton"), "Frenzy", "Fire everything at once."},
-		}};
-		// These open the guest's ordering menu, which the shop replaces.
-		constexpr std::array<u32, 2> OrderingOrders{
-			MissionHudModel::NameCrc("MarineCommTech_SpecialButton"), MissionHudModel::NameCrc("PredatorSkullKeeper_SpecialButton")};
-		constexpr HudSpecialInfo OtherSpecial{0, "Special", "The unit's own order."};
 
 		constexpr std::array<std::pair<u32, const char*>, 66> UnitNames{{
 			{Symbol::__vt__15GMarineInfantry, "Infantry"},
@@ -222,12 +201,13 @@ namespace AVPE
 		for (u32 item = 0; item < shop.items.size() && item < cells.size(); item++)
 		{
 			const DisplayRect& cell = cells[item];
-			if (shop.items[item].good.IsUnit())
+			const bool upgrade = shop.items[item].OffersUpgrade();
+			if (shop.Orders(item) || (!upgrade && shop.items[item].good.IsUnit()))
 				offers[item] = cell;
-			if (!shop.items[item].OffersUpgrade())
+			if (!upgrade)
 				continue;
 			upgrades[item] = cell;
-			if (shop.items[item].good.IsUnit())
+			if (shop.Orders(item))
 			{
 				upgrades[item].left = std::lerp(cell.right, cell.left, UpgradeShare);
 				upgrades[item].top = std::lerp(cell.bottom, cell.top, UpgradeShare);
@@ -238,6 +218,11 @@ namespace AVPE
 		const float slot = std::min({LargestSlot * s,
 			(selection.right - selection.left - static_cast<float>(chosen.size() - 1) * Gap * s) / static_cast<float>(chosen.size()),
 			selection.bottom - selection.top - (HeaderHeight + ButtonHeight + 2.0f * Gap) * s});
+		if (shop.upgrades_only)
+		{
+			close = {selection.left, selection.bottom - ButtonHeight * s, selection.left + CloseWidth * s, selection.bottom};
+			return;
+		}
 		for (u32 index = 0; index < chosen.size(); index++)
 		{
 			const float left = selection.left + static_cast<float>(index) * (slot + Gap * s);
@@ -326,15 +311,16 @@ namespace AVPE
 	{
 		if (command == HudCommand::Reinforce)
 			return MissionHudShop::Offered(model);
-		if (command == HudCommand::Special)
-			return model.special_item != 0 && !model.units.empty() && std::ranges::find(OrderingOrders, model.special_name) == OrderingOrders.end();
+		if (command == HudCommand::Special || command == HudCommand::ShiftedSpecial)
+			return MissionHudSpecials::Find(model, command == HudCommand::ShiftedSpecial) != nullptr;
 		return !model.units.empty();
 	}
 
-	const HudSpecialInfo& MissionHudLayout::Special(const u32 name)
+	HudSpecialInfo MissionHudLayout::Shop(const HudFaction faction)
 	{
-		const auto info = std::ranges::find(SpecialTable, name, &HudSpecialInfo::name);
-		return info == SpecialTable.end() ? OtherSpecial : *info;
+		if (faction == HudFaction::Aliens)
+			return {"Upgrades", "Make every unit of a kind stronger, for credits."};
+		return {"Reinforcements", "Order units and upgrades for credits."};
 	}
 
 	const char* MissionHudLayout::UnitName(const u32 vtable)

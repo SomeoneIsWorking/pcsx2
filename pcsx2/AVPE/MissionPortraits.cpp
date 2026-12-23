@@ -255,7 +255,8 @@ namespace AVPE
 		}
 		const auto is_drawable = [&guest](const Subject& subject) {
 			u32 vtable = 0;
-			return Read(guest, subject.model, &vtable) && vtable == Symbol::__vt__19CRendStaticSkeleton;
+			return Read(guest, subject.model, &vtable) && (vtable == Symbol::__vt__19CRendStaticSkeleton ||
+															  (subject.unit == 0 && vtable == Symbol::__vt__12CRendPS2Mesh));
 		};
 		const auto still = std::ranges::find_if(subjects,
 			[&](const Subject& subject) { return !m_pictures.contains(subject.model) && is_drawable(subject); });
@@ -303,6 +304,12 @@ namespace AVPE
 		{
 			return;
 		}
+		// The ordering menu's egg comes with an empty box, turned inside out.
+		if (box_max[2] < box_min[2])
+		{
+			box_min = {-0.7f, -0.6f, 0.0f};
+			box_max = {0.5f, 0.5f, 1.0f};
+		}
 		constexpr float Left = (NativeWideView::FrameWidth - RoomWidth) * 0.5f / NativeWideView::FrameWidth;
 		constexpr float Top = (RoomTop + LayerDrop) / LayerLines;
 		constexpr float Bottom = (RoomTop + LayerDrop + RoomLines) / LayerLines;
@@ -342,7 +349,10 @@ namespace AVPE
 		if (m_subject.unit != 0)
 			drawn.node = m_subject.unit + NodeOffset;
 		u32 light = 0;
+		u32 vtable = 0;
+		// A mesh without bones is drawn as it stands.
 		if (!Read(guest, drawn.node + NodeInstanceOffset, &drawn.instance) || drawn.instance == 0 ||
+			!Read(guest, drawn.instance, &vtable) || vtable != Symbol::__vt__20CRendDynamicSkeleton ||
 			!Read(guest, drawn.node + NodePlaceOffset, &m_drawn_place) || !Read(guest, drawn.node + NodeFlagsOffset, &m_drawn_flags) ||
 			!Read(guest, drawn.node + NodeLightOffset, &m_drawn_light) || !Read(guest, node + NodeLightOffset, &light))
 		{

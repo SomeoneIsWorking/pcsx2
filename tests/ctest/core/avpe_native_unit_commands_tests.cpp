@@ -206,6 +206,24 @@ namespace
 		EXPECT_EQ(queued[0].function, NativeUnitCommands::PauseFunction);
 	}
 
+	TEST_F(NativeUnitCommandsTest, TheSecondSpecialHoldsShiftAroundTheItem)
+	{
+		constexpr u32 shift = 0x01013000;
+		GuestShowsUnitMenu();
+		words[event + 0x118] = NativeUnitCommands::SpecialHotkey;
+		words[shift] = NativeUnitCommands::ShiftButtonVtable;
+		handles[0xA0000] = shift;
+		Register(shift, 0xA0000, NativeUnitCommands::ShiftPressFunction);
+		Register(shift, 0xA0000, NativeUnitCommands::ShiftReleaseFunction);
+		ASSERT_TRUE(commands.UseShiftedSpecial());
+		for (int frame = 0; frame < 4; frame++)
+			Step();
+		ASSERT_EQ(queued.size(), 3u);
+		EXPECT_EQ(queued[0].function, NativeUnitCommands::ShiftPressFunction);
+		EXPECT_EQ(queued[1].object, event);
+		EXPECT_EQ(queued[2].function, NativeUnitCommands::ShiftReleaseFunction);
+	}
+
 	TEST_F(NativeUnitCommandsTest, SpaceAndQFireTheirUnitMenuItems)
 	{
 		GuestShowsUnitMenu();
