@@ -1,3 +1,4 @@
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativePadReadiness.h"
 
 #include <gtest/gtest.h>
@@ -12,7 +13,7 @@ namespace
 		static constexpr u32 device = 0x012EA290;
 		static constexpr u32 backend = 0x012EA380;
 		std::map<u32, u32> words = {
-			{device, 0x00334870}, {device + 0x34, backend}, {backend, 0x003348C0},
+			{device, AVPE::Symbol::__vt__15GPS2InputDevice}, {device + 0x34, backend}, {backend, AVPE::Symbol::__vt__9CPS2Input},
 			{backend + 0x404, 0}, {backend + 0x408, 0}, {backend + 0x40C, 0xAAAAAA51},
 			{backend + 0x414, 6}, {backend + 0x41C, 0xFFFF7300}, {backend + 0x43C, 0xFFFF7300}};
 

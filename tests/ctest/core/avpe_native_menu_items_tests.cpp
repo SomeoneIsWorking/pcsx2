@@ -1,3 +1,4 @@
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeMenuItems.h"
 #include "AVPE/NativeAttractInput.h"
 
@@ -16,7 +17,7 @@ namespace
 		static constexpr u32 first = 0x01001000;
 		static constexpr u32 second = 0x01002000;
 		static constexpr u32 callbacks = 0x01003000;
-		static constexpr u32 hotkey = 0x00120F40;
+		static constexpr u32 hotkey = AVPE::Symbol::HotKeyActivate__9GMenuItemFP10CInputData;
 		std::map<u32, u32> words;
 		std::map<u32, u32> handles;
 		std::map<std::pair<u32, u32>, u32> members;
@@ -51,7 +52,7 @@ namespace
 
 		void AddItem(const u32 object, const u32 handle, const u32 sibling)
 		{
-			words[object] = 0x00331610;
+			words[object] = AVPE::Symbol::__vt__11GMenuButton;
 			words[object + 8] = 0;
 			words[object + 0x10] = sibling;
 			words[object + 0x18] = handle;
@@ -99,9 +100,9 @@ namespace
 	TEST_F(NativeMenuItemsTest, RoutesHorizontalActionsOnlyToFocusedRegisteredSlider)
 	{
 		using Action = AVPE::NativeMenuInput::Action;
-		words[first] = 0x00341E20;
-		AddCallback(0, first, 1, 0x001FD400);
-		AddCallback(1, first, 1, 0x001FD420);
+		words[first] = AVPE::Symbol::__vt__14GSliderControl;
+		AddCallback(0, first, 1, AVPE::Symbol::InputDown__14GSliderControlFP10CInputData);
+		AddCallback(1, first, 1, AVPE::Symbol::InputUp__14GSliderControlFP10CInputData);
 		for (const auto action : {Action::Left, Action::Right})
 		{
 			EXPECT_EQ(AVPE::NativeMenuItems::FindAdjustmentCallback(
@@ -122,13 +123,13 @@ namespace
 	TEST_F(NativeMenuItemsTest, RefusesStaleUnregisteredAndForeignSliderCallbacks)
 	{
 		using Action = AVPE::NativeMenuInput::Action;
-		words[first] = 0x00341E20;
+		words[first] = AVPE::Symbol::__vt__14GSliderControl;
 		const auto find = [&]() {
 			return AVPE::NativeMenuItems::FindAdjustmentCallback(
 				callbacks, 2, menu, first, Action::Left, &target, &error, access);
 		};
 		EXPECT_EQ(find(), Status::GuestMemoryError);
-		AddCallback(0, first, 1, 0x001FD400);
+		AddCallback(0, first, 1, AVPE::Symbol::InputDown__14GSliderControlFP10CInputData);
 		EXPECT_EQ(find(), Status::Success);
 		handles[1] = second;
 		EXPECT_EQ(find(), Status::GuestMemoryError);
@@ -147,7 +148,7 @@ namespace
 	TEST_F(NativeMenuItemsTest, CancelFiresTheMenusRegisteredBackItem)
 	{
 		// GLoadProfileMenu: generic Cancel hides it without showing Load/New again.
-		words[menu] = 0x00343350;
+		words[menu] = AVPE::Symbol::__vt__16GLoadProfileMenu;
 		words[first + 0x118] = 0x39504A77;
 		words[second + 0x118] = 0xC5AA0E7F;
 		const auto find = [&]() {
@@ -161,7 +162,7 @@ namespace
 		words[first + 0x118] = 0x2E16A928;
 		EXPECT_EQ(find(), Status::AmbiguousMenu);
 		words[first + 0x118] = 0;
-		members[{second, callbacks + 0x18 + 0xC}] = 0x00120F90;
+		members[{second, callbacks + 0x18 + 0xC}] = AVPE::Symbol::FocusKeyActivate__9GMenuItemFP10CInputData;
 		EXPECT_EQ(find(), Status::FocusUnavailable);
 		words[second + 0x118] = 0;
 		EXPECT_EQ(find(), Status::FocusUnavailable);
@@ -176,7 +177,7 @@ namespace
 		words[second + 0xC] = menu;
 		// The panel's GScrollingTextDisplay has no handle and owns no callback.
 		constexpr u32 text = 0x01004000;
-		words[text] = 0x0035A450;
+		words[text] = AVPE::Symbol::__vt__21GScrollingTextDisplay;
 		words[text + 8] = 0;
 		words[text + 0x10] = first;
 		words[text + 0x18] = 0;
@@ -218,9 +219,9 @@ namespace
 		constexpr u32 attract = 0x01765D10;
 		handles[3] = attract;
 		words[attract] = AVPE::GuestObjects::AttractExitVtable;
-		AddCallback(2, attract, 3, 0x00206A60);
+		AddCallback(2, attract, 3, AVPE::Symbol::Input__12GAttractExitFP10CInputData);
 		EXPECT_EQ(Find(first, 3), Status::AmbiguousMenu);
-		AddCallback(3, attract, 3, 0x002069E0);
+		AddCallback(3, attract, 3, AVPE::Symbol::InputAnalog__12GAttractExitFP10CInputData);
 		words[second + 0x110] = 0x21383159;
 		EXPECT_EQ(Find(first, 4), Status::AmbiguousMenu);
 		// The title removes the attract registration through its own lifecycle.
@@ -231,17 +232,17 @@ namespace
 	TEST_F(NativeMenuItemsTest, PreservesUnrelatedExpiredRegistryEntries)
 	{
 		AddCallback(2, 0x01800000, 99);
-		words[callbacks + 2 * 0x18 + 0x14] = 0x00125230;
+		words[callbacks + 2 * 0x18 + 0x14] = AVPE::Symbol::InputAnalog__5GMenuFP10CInputData;
 		EXPECT_EQ(Find(first, 3), Status::Success);
 		EXPECT_EQ(target.object, first);
-		words[callbacks + 2 * 0x18 + 0x14] = 0x00206A60;
+		words[callbacks + 2 * 0x18 + 0x14] = AVPE::Symbol::Input__12GAttractExitFP10CInputData;
 		EXPECT_EQ(Find(first, 3), Status::GuestMemoryError);
 	}
 
 	TEST_F(NativeMenuItemsTest, RejectsUnregisteredOutsideAndWrongFunctionTargets)
 	{
 		EXPECT_EQ(Find(first, 0), Status::FocusUnavailable);
-		members[{first, callbacks + 0xC}] = 0x00125230;
+		members[{first, callbacks + 0xC}] = AVPE::Symbol::InputAnalog__5GMenuFP10CInputData;
 		EXPECT_EQ(Find(first), Status::FocusUnavailable);
 		members.erase({first, callbacks + 0xC});
 		EXPECT_EQ(Find(first), Status::GuestMemoryError);
@@ -269,11 +270,11 @@ namespace
 		u32 exit = 0;
 		EXPECT_EQ(AVPE::NativeMenuItems::FindMissionGoalsExitItem(menu, &exit, &error, access),
 			Status::FocusUnavailable);
-		words[first] = 0x00342370;
+		words[first] = AVPE::Symbol::__vt__23GExitMissionGoalsButton;
 		EXPECT_EQ(AVPE::NativeMenuItems::FindMissionGoalsExitItem(menu, &exit, &error, access),
 			Status::Success);
 		EXPECT_EQ(exit, first);
-		words[second] = 0x00342370;
+		words[second] = AVPE::Symbol::__vt__23GExitMissionGoalsButton;
 		EXPECT_EQ(AVPE::NativeMenuItems::FindMissionGoalsExitItem(menu, &exit, &error, access),
 			Status::AmbiguousMenu);
 	}
@@ -295,8 +296,8 @@ namespace
 	{
 	protected:
 		static constexpr u32 attract = 0x01765D10;
-		static constexpr u32 button_input = 0x00206A60;
-		static constexpr u32 analog_input = 0x002069E0;
+		static constexpr u32 button_input = AVPE::Symbol::Input__12GAttractExitFP10CInputData;
+		static constexpr u32 analog_input = AVPE::Symbol::InputAnalog__12GAttractExitFP10CInputData;
 
 		void SetUp() override
 		{

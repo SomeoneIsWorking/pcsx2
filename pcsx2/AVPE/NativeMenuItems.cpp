@@ -1,6 +1,7 @@
 // AVP:E menu-item discovery. Fork-local; not for upstream PCSX2.
 
 #include "AVPE/NativeMenuItems.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeAttractInput.h"
 #include "AVPE/NativePromptKeys.h"
 
@@ -9,7 +10,7 @@
 
 namespace AVPE::NativeMenuItems
 {
-	static constexpr u32 MISSION_GOALS_EXIT_VTABLE = 0x00342370;
+	static constexpr u32 MISSION_GOALS_EXIT_VTABLE = Symbol::__vt__23GExitMissionGoalsButton;
 	static constexpr u32 ACTIVATE_FOCUSED_ACTION = 0x21383159;
 	static constexpr u32 MENU_ITEM_ACTION_OFFSET = 0x110;
 	static constexpr u32 OBJECT_HANDLE_OFFSET = 0x18;
@@ -17,9 +18,9 @@ namespace AVPE::NativeMenuItems
 	static constexpr u32 PARENT_OFFSET = 0x0C;
 	static constexpr u32 NEXT_SIBLING_OFFSET = 0x10;
 	static constexpr u32 MAX_MENU_OBJECTS = 256;
-	static constexpr u32 SLIDER_CONTROL_VTABLE = 0x00341E20;
-	static constexpr u32 SLIDER_INPUT_DOWN = 0x001FD400;
-	static constexpr u32 SLIDER_INPUT_UP = 0x001FD420;
+	static constexpr u32 SLIDER_CONTROL_VTABLE = Symbol::__vt__14GSliderControl;
+	static constexpr u32 SLIDER_INPUT_DOWN = Symbol::InputDown__14GSliderControlFP10CInputData;
+	static constexpr u32 SLIDER_INPUT_UP = Symbol::InputUp__14GSliderControlFP10CInputData;
 	static constexpr u32 OBJECT_NAME_OFFSET = 0x1C;
 	static constexpr u32 MENU_ITEM_HOTKEY_OFFSET = 0x118;
 	static constexpr u32 MENU_ITEM_TEXT_OFFSET = 0x148;

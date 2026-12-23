@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
+
 #include "common/Pcsx2Defs.h"
 
 #include <array>
@@ -29,7 +31,7 @@ namespace AVPE
 	class NativeMeshBoundsTrace final
 	{
 	public:
-		static inline constexpr u32 RenderDisplayDispatchPc = 0x001370A4;
+		static inline constexpr u32 RenderDisplayDispatchPc = Symbol::CRender_Display_render;
 
 		// CMeshWorkspace::GetMatrix (0x001362c0) calls the CRendResource at
 		// workspace+8 through its vtable slot 0x20 with `(*(workspace+8),
@@ -42,7 +44,7 @@ namespace AVPE
 		// `addiu a2,sp,0x60`; its return address, where $s3 still holds the
 		// CMeshWorkspace `this` pointer (param_1) and the four ints are live on
 		// the stack, is 0x00136320.
-		static inline constexpr u32 GetMatrixRectReturnPc = 0x00136320;
+		static inline constexpr u32 GetMatrixRectReturnPc = Symbol::CMeshWorkspace_GetMatrix_bounds_ret;
 		static inline constexpr u32 RectStackOffset = 0x60;
 
 		// PS2ProcessVerts (0x00188720) computes a model-space translation that
@@ -53,8 +55,8 @@ namespace AVPE
 		// packet bytes 0x70 and 0x74 at 0x001892CC and 0x001892D4. The skinned
 		// copy repeats the stores at 0x00189588 and 0x00189590, so observing
 		// either PC reads the same two stack slots.
-		static inline constexpr u32 ProcessVertsTranslatePc = 0x001892D4;
-		static inline constexpr u32 ProcessVertsSkinnedTranslatePc = 0x00189590;
+		static inline constexpr u32 ProcessVertsTranslatePc = Symbol::PS2ProcessVerts_uv_offset_v;
+		static inline constexpr u32 ProcessVertsSkinnedTranslatePc = Symbol::PS2ProcessVerts_skinned_uv_offset_v;
 		static inline constexpr u32 TranslateStackXOffset = 0xE4;
 		static inline constexpr u32 TranslateStackYOffset = 0xE8;
 		static inline constexpr size_t MaxSamples = 32;

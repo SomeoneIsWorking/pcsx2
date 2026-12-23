@@ -1,3 +1,4 @@
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputCallbacks.h"
 #include "AVPE/NativeUnitCommands.h"
 
@@ -29,7 +30,7 @@ namespace
 		static constexpr u32 group_two = 0x0100A000;
 		static constexpr u32 grouping = 0x0100B000;
 		static constexpr u32 event = 0x0100C000;
-		static constexpr u32 hotkey_activate = 0x00120F40;
+		static constexpr u32 hotkey_activate = AVPE::Symbol::HotKeyActivate__9GMenuItemFP10CInputData;
 
 		std::map<u32, u32> words;
 		std::map<u32, u32> handles;
@@ -43,23 +44,23 @@ namespace
 		void SetUp() override
 		{
 			words[NativeUnitCommands::InGameMenuPointer] = in_game;
-			words[in_game] = 0x0035BDC0;
+			words[in_game] = AVPE::Symbol::__vt__11GInGameMenu;
 			words[in_game + 0x290] = 0;
 			words[in_game + NativeUnitCommands::CurrentMenuOffset] = unit_menu;
 			words[toggle] = NativeUnitCommands::ToggleMenuButtonVtable;
 			handles[0x10000] = toggle;
 			words[NativeUnitCommands::PointerInstance] = pointer;
-			words[pointer] = 0x00338420;
+			words[pointer] = AVPE::Symbol::__vt__10GAvPCamera;
 			words[pointer + NativeUnitCommands::SelectionOffset] = selection;
 			words[selection + 4] = 1;
 			words[device + AVPE::NativeInputCallbacks::RegistryOffset] = callbacks;
 			words[device + AVPE::NativeInputCallbacks::RegistryOffset + 8] = AVPE::NativeInputCallbacks::MaxCount;
 			// The pointer and HUD also register; not every owner resolves as a plausible object.
-			Register(0x01FFF000, 0x70000, 0x00106DA0);
+			Register(0x01FFF000, 0x70000, AVPE::Symbol::ToggleFowIcon__13GDebugManagerFP10CInputData);
 			Register(toggle, 0x10000, NativeUnitCommands::ToggleOpenFunction);
 			Register(toggle, 0x10000, NativeUnitCommands::ToggleCloseFunction);
 
-			words[card] = 0x0035BBA0;
+			words[card] = AVPE::Symbol::__vt__16GCommandListMenu;
 			words[card + 8] = aggressive;
 			AddItem(aggressive, 0x20000, waypoint, 0x01008000, "Aggressive");
 			AddItem(waypoint, 0x30000, 0, 0x01009000, "Waypoint");
@@ -98,7 +99,7 @@ namespace
 
 		void AddItem(const u32 item, const u32 handle, const u32 sibling, const u32 text, const std::string_view label)
 		{
-			words[item] = 0x0035BAA0;
+			words[item] = AVPE::Symbol::__vt__18GCommandListButton;
 			words[item + 8] = 0;
 			words[item + 0x10] = sibling;
 			words[item + 0x18] = handle;
@@ -125,7 +126,7 @@ namespace
 		// The unit's own menu: group 2 on d-pad right, the event jump, and L2 grouping.
 		void GuestShowsUnitMenu()
 		{
-			words[unit_menu] = 0x003456D0;
+			words[unit_menu] = AVPE::Symbol::__vt__9GMarineUI;
 			words[unit_menu + 8] = group_two;
 			AddItem(group_two, 0x40000, event, 0x0100D000, "");
 			words[group_two + 0x118] = NativeUnitCommands::GroupHotkeys[1];

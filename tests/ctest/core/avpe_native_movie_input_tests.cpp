@@ -1,3 +1,4 @@
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeMovieInput.h"
 #include "AVPE/NativeMenuRoute.h"
 
@@ -16,8 +17,8 @@ namespace
 	{
 	protected:
 		std::map<u32, u32> words{
-			{0x003672BC, Player}, {Player, 0x00334420}, {Player + 0x3C, 0},
-			{0x0036741C, Decoder}, {Decoder + 8, 11}, {Decoder + 0xA8, 0}};
+			{AVPE::Symbol::pThe__12GVideoPlayer, Player}, {Player, AVPE::Symbol::__vt__12GVideoPlayer}, {Player + 0x3C, 0},
+			{AVPE::Symbol::pVideoDec, Decoder}, {Decoder + 8, 11}, {Decoder + 0xA8, 0}};
 		Cancellation cancellation{[this](u32 address, u32* value) {
 			const auto found = words.find(address);
 			if (found == words.end())
@@ -40,7 +41,7 @@ namespace
 
 	TEST_F(NativeMovieInputTest, AbsentPlayerLeavesMenuInputAvailable)
 	{
-		words[0x003672BC] = 0;
+		words[AVPE::Symbol::pThe__12GVideoPlayer] = 0;
 		EXPECT_EQ(cancellation.Request().admission, Admission::Absent);
 		Service();
 		EXPECT_EQ(calls, 0U);
@@ -58,10 +59,10 @@ namespace
 		EXPECT_FALSE(CanInstallDeferredContext(0x00181039, 0x01143790, false));
 		EXPECT_FALSE(CanInstallDeferredContext(0x00181038, 0x01143794, false));
 		EXPECT_FALSE(CanInstallDeferredContext(0x00181038, 0x30, false));
-		const AVPE::EECallShuttle::Request movie{.caller_begin = 0x00180D70, .caller_end = 0x00180F40};
+		const AVPE::EECallShuttle::Request movie{.caller_begin = AVPE::Symbol::readMpeg__FP8VideoDecP7ReadBufP7StrFilei, .caller_end = AVPE::Symbol::readMpeg_flush};
 		EXPECT_TRUE(CanInstallDeferredContext(0x00180DF8, 0x01197510, false, movie));
 		EXPECT_FALSE(CanInstallDeferredContext(0x00181038, 0x01197510, false, movie));
-		EXPECT_FALSE(CanInstallDeferredContext(0x00180F40, 0x01197510, false, movie));
+		EXPECT_FALSE(CanInstallDeferredContext(AVPE::Symbol::readMpeg_flush, 0x01197510, false, movie));
 	}
 
 	TEST_F(NativeMovieInputTest, AdmissionResponsePreservesFullWidthTicketsAndPendingState)
@@ -82,9 +83,9 @@ namespace
 
 	TEST_F(NativeMovieInputTest, InvalidAndNonSkippablePlayersRefuse)
 	{
-		words[Player] = 0x00342A50;
+		words[Player] = AVPE::Symbol::__vt__15GPressStartMenu;
 		EXPECT_EQ(cancellation.Request().admission, Admission::Rejected);
-		words[Player] = 0x00334420;
+		words[Player] = AVPE::Symbol::__vt__12GVideoPlayer;
 		words[Player + 0x3C] = 1;
 		EXPECT_EQ(cancellation.Request().admission, Admission::Rejected);
 		words.erase(Player + 0x3C);
@@ -187,10 +188,10 @@ namespace
 		const auto first = cancellation.Request();
 		ASSERT_EQ(first.admission, Admission::Accepted);
 		cancellation.ObserveLoop(Decoder);
-		words[0x003672BC] = 0;
+		words[AVPE::Symbol::pThe__12GVideoPlayer] = 0;
 		Service();
 		EXPECT_EQ(cancellation.Inspect().state, State::Expired);
-		words[0x003672BC] = Player;
+		words[AVPE::Symbol::pThe__12GVideoPlayer] = Player;
 		ASSERT_EQ(cancellation.Request().admission, Admission::Accepted);
 		cancellation.Reset();
 		Service();

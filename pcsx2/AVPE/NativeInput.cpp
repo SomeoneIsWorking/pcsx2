@@ -3,6 +3,7 @@
 #include "AVPE/NativeInput.h"
 
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeMouseButtons.h"
 #include "AVPE/NativePointerMotion.h"
 
@@ -10,8 +11,8 @@
 
 namespace AVPE::NativeInput
 {
-	static constexpr u32 SET_INPUT_TYPE = 0x001B18E0;
-	static constexpr u32 POINTER_SINGLETON = 0x00367720;
+	static constexpr u32 SET_INPUT_TYPE = Symbol::SetInputType__11GAvPPointerFib;
+	static constexpr u32 POINTER_SINGLETON = Symbol::pThe__11GAvPPointer;
 	static constexpr u32 INPUT_TYPE_OFFSET = 0x224;
 	static constexpr u32 SELECTION_ARRAY_OFFSET = 0x1B0;
 	static constexpr u32 SELECTED_OBJECT_OFFSET = 0xA8;

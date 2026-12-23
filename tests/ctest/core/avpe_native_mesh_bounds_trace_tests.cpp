@@ -1,3 +1,4 @@
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeMeshBoundsTrace.h"
 
 #include <gtest/gtest.h>
@@ -19,8 +20,8 @@ namespace
 		static constexpr u32 BoundsObject = Base + 0x500;
 		static constexpr u32 Resource = Base + 0x600;
 		static constexpr u32 OtherResource = Base + 0x700;
-		static constexpr u32 GetMatrix = 0x001362C0;
-		static constexpr u32 RenderImpl = 0x001884E0;
+		static constexpr u32 GetMatrix = AVPE::Symbol::GetMatrix__14CMeshWorkspaceFRP7CMatrixRP7CRender;
+		static constexpr u32 RenderImpl = AVPE::Symbol::Render__12CRendPS2MeshFP7CRender;
 		inline static NativeMeshBoundsTraceTest* current = nullptr;
 
 		std::array<u8, 0x2000> memory{};

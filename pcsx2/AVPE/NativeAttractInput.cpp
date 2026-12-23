@@ -2,10 +2,12 @@
 
 #include "AVPE/NativeAttractInput.h"
 
+#include "AVPE/GuestSymbols.h"
+
 namespace AVPE::NativeAttractInput
 {
-	static constexpr u32 BUTTON_INPUT = 0x00206A60;
-	static constexpr u32 ANALOG_INPUT = 0x002069E0;
+	static constexpr u32 BUTTON_INPUT = Symbol::Input__12GAttractExitFP10CInputData;
+	static constexpr u32 ANALOG_INPUT = Symbol::InputAnalog__12GAttractExitFP10CInputData;
 
 	Result FindCancellation(const u32 entries, const u32 count, const NativeInputCallbacks::Access& read)
 	{

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 
 #include <functional>
 
@@ -13,10 +14,10 @@ namespace AVPE::NativeInputCallbacks
 	inline constexpr u32 OwnerOffset = 0x08;
 	inline constexpr u32 MemberOffset = 0x0C;
 	inline constexpr u32 DirectFunctionOffset = 0x14;
-	inline constexpr u32 InputDeviceSingleton = 0x00366E68;
+	inline constexpr u32 InputDeviceSingleton = Symbol::pThe__12GInputDevice;
 	// GMenuItem's pad callbacks: the hotkey activates an item, the focus key focuses it.
-	inline constexpr u32 MenuItemHotKeyActivate = 0x00120F40;
-	inline constexpr u32 MenuItemFocusKeyActivate = 0x00120F90;
+	inline constexpr u32 MenuItemHotKeyActivate = Symbol::HotKeyActivate__9GMenuItemFP10CInputData;
+	inline constexpr u32 MenuItemFocusKeyActivate = Symbol::FocusKeyActivate__9GMenuItemFP10CInputData;
 	// GInputDevice's callback ZArray: entries, count and capacity words.
 	inline constexpr u32 RegistryOffset = 0x48;
 

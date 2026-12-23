@@ -2,11 +2,13 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
+
 #include "common/Pcsx2Defs.h"
 
 namespace AVPE::GuestObjects
 {
-	inline constexpr u32 AttractExitVtable = 0x00343AF0;
+	inline constexpr u32 AttractExitVtable = Symbol::__vt__12GAttractExit;
 
 	bool ReadBytes(u32 address, void* destination, u32 size);
 	bool ReadWord(u32 address, u32* value);

@@ -4,6 +4,7 @@
 
 #include "AVPE/AVPE.h"
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/LoadTimingPoint.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "R5900.h"
@@ -21,9 +22,9 @@ namespace AVPE::NativeShellShutdownBoundary
 	{
 		constexpr std::string_view TargetSerial = "SLUS-20147";
 		constexpr u32 TargetCrc = 0x64DA78A3;
-		constexpr u32 ShellSingletonAddress = 0x003672F0;
-		constexpr u32 QuitEntryPc = 0x0016F8D0;
-		constexpr u32 MainLoopReturnPc = 0x0016F8C8;
+		constexpr u32 ShellSingletonAddress = Symbol::pThe__6CShell;
+		constexpr u32 QuitEntryPc = Symbol::Quit__6CShellFv;
+		constexpr u32 MainLoopReturnPc = Symbol::CShell_MainLoop_exit;
 		constexpr u32 ShellRequestOffset = 0x808;
 		constexpr u32 QuitRequestBit = 4;
 

@@ -4,6 +4,7 @@
 
 #include "AVPE/AVPE.h"
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/LoadTimingPoint.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "AVPE/NativeProfileContract.h"
@@ -26,12 +27,12 @@ namespace AVPE::NativeGameSaveBoundary
 	{
 		constexpr std::string_view TargetSerial = "SLUS-20147";
 		constexpr u32 TargetCrc = 0x64DA78A3;
-		constexpr u32 ProfileSingletonAddress = 0x0036703C;
-		constexpr u32 SavePacifyProcessPc = 0x00202F40;
-		constexpr u32 SaveGameEntryPc = 0x00130170;
+		constexpr u32 ProfileSingletonAddress = Symbol::pThe__8CProfile;
+		constexpr u32 SavePacifyProcessPc = Symbol::Process__15GSavePacifyMenuFv;
+		constexpr u32 SaveGameEntryPc = Symbol::SaveGame__8CProfileFPCcPCcii;
 		// The final two instructions are `jr ra; addiu sp, sp, 0xAF0`.
 		// Sampling at the jump preserves the completed operation's v0 result.
-		constexpr u32 SaveGameReturnPc = 0x00130374;
+		constexpr u32 SaveGameReturnPc = Symbol::CProfile_SaveGame_exit;
 
 		std::mutex s_mutex;
 		std::condition_variable s_completion;

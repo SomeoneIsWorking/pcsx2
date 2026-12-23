@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
+
 #include "common/Pcsx2Types.h"
 
 #include <array>
@@ -39,11 +41,11 @@ namespace AVPE
 
 		// pSymbolTable__16CTbdFixupManager -> {mask, buckets}; a bucket is
 		// {entries, last index, capacity} and an entry {value, key, label}.
-		static inline constexpr u32 SymbolTablePointer = 0x00367350;
+		static inline constexpr u32 SymbolTablePointer = Symbol::pSymbolTable__16CTbdFixupManager;
 		static inline constexpr u32 BucketSize = 0x0C;
 		static inline constexpr u32 EntrySize = 0x0C;
 		static inline constexpr u32 MaxBucketEntries = 4096;
-		static inline constexpr u32 CRendPS2MeshVtable = 0x00334980;
+		static inline constexpr u32 CRendPS2MeshVtable = Symbol::__vt__12CRendPS2Mesh;
 
 		using GuestReader = bool (*)(u32 address, void* destination, u32 size);
 

@@ -4,12 +4,13 @@
 
 #include "AVPE/EECallShuttle.h"
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 
 #include <functional>
 
 namespace AVPE::NativeMovieInput
 {
-	inline constexpr u32 AbortFunction = 0x00183C20;
+	inline constexpr u32 AbortFunction = Symbol::videoDecAbort__FP8VideoDec;
 
 	enum class State : u8
 	{

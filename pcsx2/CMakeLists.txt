@@ -1279,6 +1279,18 @@ target_include_directories(PCSX2_FLAGS INTERFACE
 	"${FFMPEG_INCLUDE_DIRS}"
 )
 
+# AVPE's guest addresses, generated from the decomp's symbol map. Both default to the port's sibling submodules.
+set(AVPE_DECOMP_DIR "${CMAKE_SOURCE_DIR}/../avpe-decomp" CACHE PATH "avpe-decomp checkout")
+set(SYMBOL_CONSTANTS_DIR "${CMAKE_SOURCE_DIR}/../symbol-constants" CACHE PATH "symbol-constants checkout")
+foreach(needed "${AVPE_DECOMP_DIR}/config/images.toml" "${SYMBOL_CONSTANTS_DIR}/cmake/symbol_constants.cmake")
+	if(NOT EXISTS "${needed}")
+		message(FATAL_ERROR "${needed} is missing: check out the port's submodules, or set AVPE_DECOMP_DIR and SYMBOL_CONSTANTS_DIR.")
+	endif()
+endforeach()
+include("${SYMBOL_CONSTANTS_DIR}/cmake/symbol_constants.cmake")
+symbol_constants(avpe_guest_symbols IMAGES "${AVPE_DECOMP_DIR}/config/images.toml" NAMESPACE AVPE::Symbols)
+target_link_libraries(PCSX2_FLAGS INTERFACE avpe_guest_symbols)
+
 set_source_files_properties(PrecompiledHeader.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
 if(COMMAND target_precompile_headers)
 	message("Using precompiled headers.")

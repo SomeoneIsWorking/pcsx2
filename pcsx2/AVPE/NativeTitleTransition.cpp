@@ -4,6 +4,7 @@
 
 #include "AVPE/AVPE.h"
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "R5900.h"
 #include "VMManager.h"
 
@@ -17,9 +18,9 @@ namespace AVPE::NativeTitleTransition
 	{
 		constexpr std::string_view TargetSerial = "SLUS-20147";
 		constexpr u32 TargetCrc = 0x64DA78A3;
-		constexpr u32 PressStartItemActivatedPc = 0x00209F30;
-		constexpr u32 ProfileMenuCreatePc = 0x002075F0;
-		constexpr u32 PressStartMenuVtable = 0x00342A50;
+		constexpr u32 PressStartItemActivatedPc = Symbol::ItemActivated__15GPressStartMenuFP9GMenuItem;
+		constexpr u32 ProfileMenuCreatePc = Symbol::Create__12GProfileMenuFP7GObject8HGOBJECTP14ClassTypeEntryP16EditableFillDataP15CLoadSaveBuffer;
+		constexpr u32 PressStartMenuVtable = Symbol::__vt__15GPressStartMenu;
 		constexpr u32 LoadMenuKillMeAction = 0x807F1E5F;
 		constexpr u32 MenuItemActionOffset = 0x110;
 

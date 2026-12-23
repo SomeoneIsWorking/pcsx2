@@ -1,6 +1,8 @@
 // Bounded observation of AVP:E's live font-render inputs. Fork-local.
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
+
 #include "common/Pcsx2Defs.h"
 
 #include <array>
@@ -14,7 +16,7 @@ namespace AVPE
 	class NativePromptTrace final
 	{
 	public:
-		static inline constexpr u32 FontRenderPc = 0x001390E0;
+		static inline constexpr u32 FontRenderPc = Symbol::Render__6CzFontFP7CRender;
 		static inline constexpr size_t GlyphMapBytes = 256;
 		static inline constexpr size_t TextBytes = 96;
 		static inline constexpr size_t MaxFonts = 16;

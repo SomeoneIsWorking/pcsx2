@@ -1,3 +1,4 @@
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "AVPE/NativeGameLoadBoundary.h"
 #include "AVPE/NativeHostYield.h"
@@ -118,16 +119,16 @@ TEST(NativeBiosTraceTest, DisabledTraceDoesNotRetainEvents)
 
 TEST(NativeGameLoadBoundaryTest, InstrumentsOnlyGroundedLoadPcs)
 {
-	EXPECT_TRUE(AVPE::NativeGameLoadBoundary::ShouldInstrumentEePc(0x00202C20));
-	EXPECT_TRUE(AVPE::NativeGameLoadBoundary::ShouldInstrumentEePc(0x00130000));
-	EXPECT_TRUE(AVPE::NativeGameLoadBoundary::ShouldInstrumentEePc(0x00130168));
+	EXPECT_TRUE(AVPE::NativeGameLoadBoundary::ShouldInstrumentEePc(AVPE::Symbol::Process__15GLoadPacifyMenuFv));
+	EXPECT_TRUE(AVPE::NativeGameLoadBoundary::ShouldInstrumentEePc(AVPE::Symbol::LoadGame__8CProfileFi));
+	EXPECT_TRUE(AVPE::NativeGameLoadBoundary::ShouldInstrumentEePc(AVPE::Symbol::CProfile_LoadGame_exit));
 	EXPECT_FALSE(AVPE::NativeGameLoadBoundary::ShouldInstrumentEePc(0x0013016C));
 }
 
 TEST(NativeTitleTransitionTest, InstrumentsOnlyGroundedTitleTransitionEntries)
 {
-	EXPECT_TRUE(AVPE::NativeTitleTransition::ShouldInstrumentEePc(0x00209F30));
-	EXPECT_TRUE(AVPE::NativeTitleTransition::ShouldInstrumentEePc(0x002075F0));
+	EXPECT_TRUE(AVPE::NativeTitleTransition::ShouldInstrumentEePc(AVPE::Symbol::ItemActivated__15GPressStartMenuFP9GMenuItem));
+	EXPECT_TRUE(AVPE::NativeTitleTransition::ShouldInstrumentEePc(AVPE::Symbol::Create__12GProfileMenuFP7GObject8HGOBJECTP14ClassTypeEntryP16EditableFillDataP15CLoadSaveBuffer));
 	EXPECT_FALSE(AVPE::NativeTitleTransition::ShouldInstrumentEePc(0x00209F34));
 	EXPECT_FALSE(AVPE::NativeTitleTransition::ShouldInstrumentEePc(0x002075EC));
 }
@@ -591,8 +592,8 @@ TEST(NativeBiosTraceTest, MissionBoundaryCapturesGroundedEntryAndReturn)
 	AVPE::NativeBiosTrace::SetEnabled(true);
 	AVPE::NativeBiosTrace::StartMissionBoundary();
 	AVPE::NativeBiosTrace::RecordRpc(7);
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016F910);
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016FA4C);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::CShell_ShellLoadLevel_load_ret);
 
 	const std::string snapshot = AVPE::NativeBiosTrace::CaptureMissionBoundaryJson(
 		std::chrono::milliseconds(1));
@@ -606,31 +607,31 @@ TEST(NativeBiosTraceTest, MissionBoundaryCapturesGroundedEntryAndReturn)
 
 TEST(NativeBiosTraceTest, MissionBoundaryInstrumentationCoversGroundedPcsBeforeArming)
 {
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x0016F910));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x0016FA4C));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00173770));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00173CB0));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00173D90));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00173D98));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00173E34));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00173FFC));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00174164));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00174178));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00174180));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00174188));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00174190));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00174198));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x001741E0));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x0017467C));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00174684));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00127EC0));
-	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x00127EC8));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CShell_ShellLoadLevel_load_ret));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::Error__8CTbdFileFPCc));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::ReadChunk__8CTbdFileFR10CZRiffFileUiP19TbdChunkCategoryMap));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_ReadChunk_callback));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_ReadChunk_callback_ret));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_ReadChunk_exit));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_LoadCore_chunk_read));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_LoadCore_chunks_done));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_LoadCore_FixupOffsets_ret));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_LoadCore_FixupExterns_ret));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_LoadCore_SetupPublics_ret));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_LoadCore_FixupHandles_ret));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_LoadCore_InitTypes_ret));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_LoadCore_exit));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_InitTypes_initializer));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::CTbdFile_InitTypes_initializer_ret));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::GObject_Create_factory));
+	EXPECT_TRUE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(AVPE::Symbol::GObject_Create_factory_ret));
 	EXPECT_FALSE(AVPE::NativeBiosTrace::ShouldInstrumentMissionBoundary(0x0016FA48));
 }
 
 TEST(NativeHostYieldTest, InstrumentsOnlyGroundedMissionGoalsInputCadence)
 {
-	EXPECT_TRUE(AVPE::NativeHostYield::ShouldInstrumentEePc(0x002052C8));
+	EXPECT_TRUE(AVPE::NativeHostYield::ShouldInstrumentEePc(AVPE::Symbol::GExitMissionGoalsButton_ct_wait_loop));
 	EXPECT_FALSE(AVPE::NativeHostYield::ShouldInstrumentEePc(0x002052C4));
 	EXPECT_FALSE(AVPE::NativeHostYield::ShouldInstrumentEePc(0x002052CC));
 }
@@ -641,10 +642,10 @@ TEST(NativeMenuInputTest, IdentifiesCallbackAndSynchronousMissionGoalsSources)
 
 	EXPECT_EQ(static_cast<u8>(AVPE::NativeMenuInput::Action::Activate), 4);
 	EXPECT_EQ(AVPE::NativeMenuInput::IdentifyMenuSource(0x01500000, 0, 0), Source::CallbackRegistry);
-	EXPECT_EQ(AVPE::NativeMenuInput::IdentifyMenuSource(0, 0x01510000, 0x00342570),
+	EXPECT_EQ(AVPE::NativeMenuInput::IdentifyMenuSource(0, 0x01510000, AVPE::Symbol::__vt__17GMissionGoalsMenu),
 		Source::MissionGoalsLoad);
 	EXPECT_EQ(AVPE::NativeMenuInput::IdentifyMenuSource(0, 0x01510000, 0x00342574), Source::None);
-	EXPECT_EQ(AVPE::NativeMenuInput::IdentifyMenuSource(0, 0, 0x00342570), Source::None);
+	EXPECT_EQ(AVPE::NativeMenuInput::IdentifyMenuSource(0, 0, AVPE::Symbol::__vt__17GMissionGoalsMenu), Source::None);
 	EXPECT_STREQ(AVPE::NativeMenuInput::SourceName(Source::CallbackRegistry), "callback-registry");
 	EXPECT_STREQ(AVPE::NativeMenuInput::SourceName(Source::MissionGoalsLoad), "mission-goals-load");
 	EXPECT_STREQ(AVPE::NativeMenuInput::SourceName(Source::None), "none");
@@ -654,40 +655,40 @@ TEST(NativeBiosTraceTest, MissionBoundaryReportsBoundedTbdChunkProgress)
 {
 	AVPE::NativeBiosTrace::SetEnabled(true);
 	AVPE::NativeBiosTrace::StartMissionBoundary();
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016F910);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173CB0, 0x00280000, 0, 0, false);
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x00173CB0);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173D90, 0, 0x002047B0, 0x00280000, true);
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x00173D90);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173D98, 0, 0, 0, false);
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x00173D98);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173D90, 0, 0x002047B0, 0x00180000, true);
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x00173D90);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173D98, 0, 0, 0, false);
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x00173D98);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173E34, 0, 0, 0, false);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00173FFC, 1);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00173FFC, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174164, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174178, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174180, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174188, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174190, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174198, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x001741E0, 0);
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x00173E34);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173CB0, 32, 0, 0, false);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173D90, 0, 0x002047B0, 32, true);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173D98, 0, 0, 0, false);
-	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(0x00173E34, 0, 0, 0, false);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00173FFC, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174164, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174178, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174180, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174188, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174190, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174198, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x001741E0, 0);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::ReadChunk__8CTbdFileFR10CZRiffFileUiP19TbdChunkCategoryMap, 0x00280000, 0, 0, false);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ReadChunk__8CTbdFileFR10CZRiffFileUiP19TbdChunkCategoryMap);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::CTbdFile_ReadChunk_callback, 0, AVPE::Symbol::LoadHackCallback__14GLoadingScreenFv, 0x00280000, true);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::CTbdFile_ReadChunk_callback);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::CTbdFile_ReadChunk_callback_ret, 0, 0, 0, false);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::CTbdFile_ReadChunk_callback_ret);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::CTbdFile_ReadChunk_callback, 0, AVPE::Symbol::LoadHackCallback__14GLoadingScreenFv, 0x00180000, true);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::CTbdFile_ReadChunk_callback);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::CTbdFile_ReadChunk_callback_ret, 0, 0, 0, false);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::CTbdFile_ReadChunk_callback_ret);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::CTbdFile_ReadChunk_exit, 0, 0, 0, false);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_chunk_read, 1);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_chunk_read, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_chunks_done, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_FixupOffsets_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_FixupExterns_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_SetupPublics_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_FixupHandles_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_InitTypes_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_exit, 0);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::CTbdFile_ReadChunk_exit);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::ReadChunk__8CTbdFileFR10CZRiffFileUiP19TbdChunkCategoryMap, 32, 0, 0, false);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::CTbdFile_ReadChunk_callback, 0, AVPE::Symbol::LoadHackCallback__14GLoadingScreenFv, 32, true);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::CTbdFile_ReadChunk_callback_ret, 0, 0, 0, false);
+	AVPE::NativeBiosTrace::ObserveMissionLoadProgress(AVPE::Symbol::CTbdFile_ReadChunk_exit, 0, 0, 0, false);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_chunk_read, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_chunks_done, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_FixupOffsets_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_FixupExterns_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_SetupPublics_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_FixupHandles_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_InitTypes_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_exit, 0);
 
 	const std::string snapshot = AVPE::NativeBiosTrace::CaptureMissionBoundaryJson(
 		std::chrono::milliseconds(1));
@@ -727,8 +728,8 @@ TEST(NativeBiosTraceTest, MissionBoundaryReportsTbdLoadErrorWithoutWaitingForRet
 {
 	AVPE::NativeBiosTrace::SetEnabled(true);
 	AVPE::NativeBiosTrace::StartMissionBoundary();
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016F910);
-	AVPE::NativeBiosTrace::ObserveMissionLoadError(0x00173770, 0x002D6E38, 0x001738B4);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc);
+	AVPE::NativeBiosTrace::ObserveMissionLoadError(AVPE::Symbol::Error__8CTbdFileFPCc, 0x002D6E38, 0x001738B4);
 
 	const std::string snapshot = AVPE::NativeBiosTrace::CaptureMissionBoundaryJson(
 		std::chrono::milliseconds(1));
@@ -744,8 +745,8 @@ TEST(NativeBiosTraceTest, MissionPostReadProgressRejectsSkippedStage)
 {
 	AVPE::NativeBiosTrace::SetEnabled(true);
 	AVPE::NativeBiosTrace::StartMissionBoundary();
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016F910);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174164, 0);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_chunks_done, 0);
 
 	const std::string snapshot = AVPE::NativeBiosTrace::CaptureMissionBoundaryJson(
 		std::chrono::milliseconds(1));
@@ -759,14 +760,14 @@ TEST(NativeBiosTraceTest, MissionPostReadProgressTracksNestedLoadCore)
 {
 	AVPE::NativeBiosTrace::SetEnabled(true);
 	AVPE::NativeBiosTrace::StartMissionBoundary();
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016F910);
-	for (const u32 pc : {0x00173FFC, 0x00174164, 0x00174178, 0x00174180, 0x00174188, 0x00174190})
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc);
+	for (const u32 pc : {AVPE::Symbol::CTbdFile_LoadCore_chunk_read, AVPE::Symbol::CTbdFile_LoadCore_chunks_done, AVPE::Symbol::CTbdFile_LoadCore_FixupOffsets_ret, AVPE::Symbol::CTbdFile_LoadCore_FixupExterns_ret, AVPE::Symbol::CTbdFile_LoadCore_SetupPublics_ret, AVPE::Symbol::CTbdFile_LoadCore_FixupHandles_ret})
 		AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(pc, 0);
-	for (const u32 pc : {0x00173FFC, 0x00174164, 0x00174178, 0x00174180,
-			 0x00174188, 0x00174190, 0x00174198, 0x001741E0})
+	for (const u32 pc : {AVPE::Symbol::CTbdFile_LoadCore_chunk_read, AVPE::Symbol::CTbdFile_LoadCore_chunks_done, AVPE::Symbol::CTbdFile_LoadCore_FixupOffsets_ret, AVPE::Symbol::CTbdFile_LoadCore_FixupExterns_ret,
+			 AVPE::Symbol::CTbdFile_LoadCore_SetupPublics_ret, AVPE::Symbol::CTbdFile_LoadCore_FixupHandles_ret, AVPE::Symbol::CTbdFile_LoadCore_InitTypes_ret, AVPE::Symbol::CTbdFile_LoadCore_exit})
 		AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(pc, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x00174198, 0);
-	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(0x001741E0, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_InitTypes_ret, 0);
+	AVPE::NativeBiosTrace::ObserveMissionPostReadProgress(AVPE::Symbol::CTbdFile_LoadCore_exit, 0);
 
 	const std::string snapshot = AVPE::NativeBiosTrace::CaptureMissionBoundaryJson(
 		std::chrono::milliseconds(1));
@@ -782,15 +783,15 @@ TEST(NativeBiosTraceTest, MissionTypeInitializerPairsReturnsByStackPointer)
 {
 	AVPE::NativeBiosTrace::SetEnabled(true);
 	AVPE::NativeBiosTrace::StartMissionBoundary();
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016F910);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc);
 	AVPE::NativeBiosTrace::ObserveMissionTypeInitializer(
-		0x0017467C, 0x00200000, 0x01000000, 0x01100000, 4, 0x01FFF000, 0x1234, 0x5678, true);
+		AVPE::Symbol::CTbdFile_InitTypes_initializer, 0x00200000, 0x01000000, 0x01100000, 4, 0x01FFF000, 0x1234, 0x5678, true);
 	AVPE::NativeBiosTrace::ObserveMissionTypeInitializer(
-		0x00174684, 0, 0, 0, 0, 0x01FFE000, 0, 0, false);
+		AVPE::Symbol::CTbdFile_InitTypes_initializer_ret, 0, 0, 0, 0, 0x01FFE000, 0, 0, false);
 	AVPE::NativeBiosTrace::ObserveMissionTypeInitializer(
-		0x0017467C, 0x00210000, 0x01010000, 0x01110000, 2, 0x01FFE000, 0x9ABC, 0xDEF0, true);
+		AVPE::Symbol::CTbdFile_InitTypes_initializer, 0x00210000, 0x01010000, 0x01110000, 2, 0x01FFE000, 0x9ABC, 0xDEF0, true);
 	AVPE::NativeBiosTrace::ObserveMissionTypeInitializer(
-		0x00174684, 0, 0, 0, 0, 0x01FFE000, 0, 0, false);
+		AVPE::Symbol::CTbdFile_InitTypes_initializer_ret, 0, 0, 0, 0, 0x01FFE000, 0, 0, false);
 
 	const std::string snapshot = AVPE::NativeBiosTrace::CaptureMissionBoundaryJson(
 		std::chrono::milliseconds(1));
@@ -808,9 +809,9 @@ TEST(NativeBiosTraceTest, MissionTypeInitializerReportsInvalidDescriptor)
 {
 	AVPE::NativeBiosTrace::SetEnabled(true);
 	AVPE::NativeBiosTrace::StartMissionBoundary();
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016F910);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc);
 	AVPE::NativeBiosTrace::ObserveMissionTypeInitializer(
-		0x0017467C, 0x00200000, 0x01000000, 0x01100000, 1, 0x01FFF000, 0, 0, false);
+		AVPE::Symbol::CTbdFile_InitTypes_initializer, 0x00200000, 0x01000000, 0x01100000, 1, 0x01FFF000, 0, 0, false);
 
 	const std::string snapshot = AVPE::NativeBiosTrace::CaptureMissionBoundaryJson(
 		std::chrono::milliseconds(1));
@@ -823,13 +824,13 @@ TEST(NativeBiosTraceTest, MissionObjectFactoryPairsReturnsByStackPointer)
 {
 	AVPE::NativeBiosTrace::SetEnabled(true);
 	AVPE::NativeBiosTrace::StartMissionBoundary();
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016F910);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc);
 	AVPE::NativeBiosTrace::ObserveMissionObjectFactory(
-		0x00127EC0, 0x00200000, 0x01000000, 0x1111, 0x01200000, 0x01FFF000);
-	AVPE::NativeBiosTrace::ObserveMissionObjectFactory(0x00127EC8, 0, 0, 0, 0, 0x01FFE000);
+		AVPE::Symbol::GObject_Create_factory, 0x00200000, 0x01000000, 0x1111, 0x01200000, 0x01FFF000);
+	AVPE::NativeBiosTrace::ObserveMissionObjectFactory(AVPE::Symbol::GObject_Create_factory_ret, 0, 0, 0, 0, 0x01FFE000);
 	AVPE::NativeBiosTrace::ObserveMissionObjectFactory(
-		0x00127EC0, 0x00210000, 0x01010000, 0x2222, 0x01210000, 0x01FFE000);
-	AVPE::NativeBiosTrace::ObserveMissionObjectFactory(0x00127EC8, 0, 0, 0, 0, 0x01FFE000);
+		AVPE::Symbol::GObject_Create_factory, 0x00210000, 0x01010000, 0x2222, 0x01210000, 0x01FFE000);
+	AVPE::NativeBiosTrace::ObserveMissionObjectFactory(AVPE::Symbol::GObject_Create_factory_ret, 0, 0, 0, 0, 0x01FFE000);
 
 	const std::string snapshot = AVPE::NativeBiosTrace::CaptureMissionBoundaryJson(
 		std::chrono::milliseconds(1));
@@ -846,7 +847,7 @@ TEST(NativeBiosTraceTest, MissionBoundaryTimesOutWithoutGroundedReturn)
 {
 	AVPE::NativeBiosTrace::SetEnabled(true);
 	AVPE::NativeBiosTrace::StartMissionBoundary();
-	AVPE::NativeBiosTrace::ObserveMissionBoundary(0x0016F910);
+	AVPE::NativeBiosTrace::ObserveMissionBoundary(AVPE::Symbol::ShellLoadLevel__6CShellFPCc);
 
 	const std::string snapshot = AVPE::NativeBiosTrace::CaptureMissionBoundaryJson(
 		std::chrono::milliseconds(1));

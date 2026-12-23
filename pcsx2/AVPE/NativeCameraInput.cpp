@@ -3,6 +3,7 @@
 #include "AVPE/NativeCameraInput.h"
 
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputData.h"
 #include "AVPE/NativeMinimap.h"
 #include "AVPE/NativePointerMotion.h"
@@ -16,14 +17,14 @@
 
 namespace AVPE::NativeCameraInput
 {
-	static constexpr u32 CAMERA_SINGLETON = 0x003676F0;
-	static constexpr u32 MINIMAP_SINGLETON = 0x00367F40;
-	static constexpr u32 POINTER_SINGLETON = 0x00367720;
-	static constexpr u32 CAMERA_MOVE = 0x001AF140;
-	static constexpr u32 CAMERA_ROTATE = 0x001AF240;
-	static constexpr u32 CAMERA_ZOOM = 0x001AF480;
+	static constexpr u32 CAMERA_SINGLETON = Symbol::pThe__10GAvPCamera;
+	static constexpr u32 MINIMAP_SINGLETON = Symbol::pThe__8GMiniMap;
+	static constexpr u32 POINTER_SINGLETON = Symbol::pThe__11GAvPPointer;
+	static constexpr u32 CAMERA_MOVE = Symbol::Input_GPMove__10GAvPCameraFP10CInputData;
+	static constexpr u32 CAMERA_ROTATE = Symbol::Input_GPRotate__10GAvPCameraFP10CInputData;
+	static constexpr u32 CAMERA_ZOOM = Symbol::Input_GPZoom__10GAvPCameraFP10CInputData;
 	// GAvPCamera::Move(CVector), as GMiniMap::GoToBattleEvent uses it.
-	static constexpr u32 CAMERA_JUMP = 0x001AF660;
+	static constexpr u32 CAMERA_JUMP = Symbol::Move__10GAvPCameraF7CVector;
 	static constexpr u32 CAMERA_TARGET_Z_OFFSET = 0x114;
 
 	static constexpr u32 CAMERA_DIRECTION_X_OFFSET = 0x13C;

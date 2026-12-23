@@ -1,3 +1,4 @@
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeTbdText.h"
 
 #include <gtest/gtest.h>
@@ -15,7 +16,7 @@ namespace
 	class NativeTbdTextTest : public testing::Test
 	{
 	protected:
-		static constexpr u32 table = 0x00367358;
+		static constexpr u32 table = AVPE::Symbol::SymbolTable_639;
 		static constexpr u32 buckets = 0x01000000;
 		static constexpr u32 entries = 0x01100000;
 		static constexpr u32 text = 0x015474B0;

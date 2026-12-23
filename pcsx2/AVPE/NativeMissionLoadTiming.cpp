@@ -4,6 +4,7 @@
 
 #include "AVPE/AVPE.h"
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/LoadTimingPoint.h"
 #include "AVPE/NativeConfig.h"
 #include "R5900.h"
@@ -23,12 +24,12 @@ namespace AVPE::NativeMissionLoadTiming
 		constexpr std::string_view kTargetSerial = "SLUS-20147";
 		constexpr u32 kTargetCrc = 0x64DA78A3;
 		constexpr std::string_view kMissionPath = "M01/background.tbd";
-		constexpr u32 kShellLoadLevelPc = 0x0016F910;
+		constexpr u32 kShellLoadLevelPc = Symbol::ShellLoadLevel__6CShellFPCc;
 		// Grounded post-load boundary: ShellLoadLevel calls CTbdFile::Load at
 		// 0x16fa44 and resumes at 0x16fa4c. This is the first ordinary
 		// instruction after the actual mission archive load returns.
-		constexpr u32 kShellLoadLevelReturnPc = 0x0016FA4C;
-		constexpr u32 kShellSingletonAddress = 0x003672F0;
+		constexpr u32 kShellLoadLevelReturnPc = Symbol::CShell_ShellLoadLevel_load_ret;
+		constexpr u32 kShellSingletonAddress = Symbol::pThe__6CShell;
 
 		std::mutex s_mutex;
 		std::optional<LoadTimingPoint::Point> s_start;

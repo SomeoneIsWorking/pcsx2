@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
+
 #include "common/Pcsx2Defs.h"
 
 #include <functional>
@@ -9,8 +11,8 @@
 
 namespace AVPE::NativeMinimap
 {
-	inline constexpr u32 MinimapInstance = 0x00367F40;
-	inline constexpr u32 MinimapMenuInstance = 0x00367F44;
+	inline constexpr u32 MinimapInstance = Symbol::pThe__8GMiniMap;
+	inline constexpr u32 MinimapMenuInstance = Symbol::pMiniMapMenu__8GMiniMap;
 	// GMiniMap::SetUpCorners: the drawn map's top-left and size in guest pixels, world
 	// units per pixel, and the negated world origin.
 	inline constexpr u32 MapLeftOffset = 0xE68;

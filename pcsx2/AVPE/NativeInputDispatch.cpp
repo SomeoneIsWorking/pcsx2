@@ -4,6 +4,7 @@
 
 #include "AVPE/AVPE.h"
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputCallbacks.h"
 #include "R5900.h"
 #include "VMManager.h"
@@ -22,15 +23,15 @@ namespace AVPE::NativeInputDispatch
 		constexpr std::string_view kSchema = "avpe-input-dispatch-v2";
 		constexpr std::string_view kTargetSerial = "SLUS-20147";
 		constexpr u32 kTargetCrc = 0x64DA78A3;
-		constexpr u32 kInputProcessPc = 0x00114490;
-		constexpr u32 kCallbackDispatchPc = 0x001147CC;
-		constexpr u32 kCallbackDispatchReturnPc = 0x001147D8;
+		constexpr u32 kInputProcessPc = Symbol::Process__12GInputDeviceFv;
+		constexpr u32 kCallbackDispatchPc = Symbol::GInputDevice_Process_callback;
+		constexpr u32 kCallbackDispatchReturnPc = Symbol::GInputDevice_Process_callback_ret;
 		constexpr u32 kCallbackEntrySize = NativeInputCallbacks::Stride;
 		constexpr u32 kCallbackOwnerHandleOffset = NativeInputCallbacks::OwnerOffset;
 		constexpr u32 kMemberFunctionWords = 3;
 		constexpr u32 kInputDataWords = 3;
 		constexpr u32 kMaxCallbackRecords = 32;
-		constexpr u32 kPointerUpdateFunction = 0x001B51A0;
+		constexpr u32 kPointerUpdateFunction = Symbol::Input_UpdatePosition__11GAvPPointerFP10CInputData;
 
 		struct PendingPointerMotion
 		{

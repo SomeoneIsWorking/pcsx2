@@ -3,6 +3,7 @@
 #pragma once
 
 #include "AVPE/EECallShuttle.h"
+#include "AVPE/GuestSymbols.h"
 
 #include <string>
 
@@ -32,11 +33,11 @@ namespace AVPE::NativeMenuInput
 
 	// GLevelLoadErrorMenu, CShell::MainLoop's modal after a failed game load: its
 	// FrontEndSelect callback, Input_Exit, ends the modal.
-	inline constexpr u32 LoadErrorMenuVtable = 0x00342B50;
-	inline constexpr u32 LoadErrorExitFunction = 0x00209E50;
+	inline constexpr u32 LoadErrorMenuVtable = Symbol::__vt__19GLevelLoadErrorMenu;
+	inline constexpr u32 LoadErrorExitFunction = Symbol::Input_Exit__19GLevelLoadErrorMenuFP10CInputData;
 	// GSkipLevelIntro, the mission intro's skip button: its registered hotkey,
 	// GMenuItem::HotKeyActivate, activates it and its Process stops the intro.
-	inline constexpr u32 IntroSkipButtonVtable = 0x00349B80;
+	inline constexpr u32 IntroSkipButtonVtable = Symbol::__vt__15GSkipLevelIntro;
 
 	enum class Status : u8
 	{

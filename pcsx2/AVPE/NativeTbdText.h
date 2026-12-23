@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeMenuInput.h"
 
 #include <array>
@@ -17,10 +18,10 @@ namespace AVPE
 	{
 	public:
 		// CTbdFile::SetupPublics epilogue; InitTypes and object creation follow.
-		static inline constexpr u32 SetupPublicsExit = 0x00174520;
+		static inline constexpr u32 SetupPublicsExit = Symbol::CTbdFile_SetupPublics_exit;
 		// CTbdFixupManager::pSymbolTable: {mask, buckets}; a bucket is
 		// {entries, last index, capacity}; an entry is {value, crc, label}.
-		static inline constexpr u32 SymbolTablePointer = 0x00367350;
+		static inline constexpr u32 SymbolTablePointer = Symbol::pSymbolTable__16CTbdFixupManager;
 
 		enum class Status : u8
 		{

@@ -4,6 +4,7 @@
 
 #include "AVPE/AVPE.h"
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeAttractInput.h"
 #include "AVPE/NativeInputCallbacks.h"
 #include "AVPE/NativeInputDispatch.h"
@@ -19,42 +20,42 @@
 
 namespace AVPE::NativeMenuInput
 {
-	static constexpr u32 MISSION_GOALS_MENU_SINGLETON = 0x00367C04;
-	static constexpr u32 MISSION_GOALS_MENU_VTABLE = 0x00342570;
+	static constexpr u32 MISSION_GOALS_MENU_SINGLETON = Symbol::pThe__17GMissionGoalsMenu;
+	static constexpr u32 MISSION_GOALS_MENU_VTABLE = Symbol::__vt__17GMissionGoalsMenu;
 	static constexpr u32 FOCUSED_ITEM_HANDLE_OFFSET = 0x26C;
 	static constexpr u32 CALLBACK_STRIDE = NativeInputCallbacks::Stride;
 	static constexpr u32 CALLBACK_OWNER_OFFSET = NativeInputCallbacks::OwnerOffset;
 	static constexpr u32 CALLBACK_FUNCTION_OFFSET = NativeInputCallbacks::DirectFunctionOffset;
-	static constexpr u32 MENU_INPUT = 0x00125330;
-	static constexpr u32 INPUT_PROCESS = 0x00114490;
-	static constexpr u32 MENU_ITEM_FOCUS = 0x00120B70;
+	static constexpr u32 MENU_INPUT = Symbol::Input__5GMenuF12InputActions;
+	static constexpr u32 INPUT_PROCESS = Symbol::Process__12GInputDeviceFv;
+	static constexpr u32 MENU_ITEM_FOCUS = Symbol::Focus__9GMenuItemFb;
 	static constexpr u32 MENU_ITEM_FOCUS_VTABLE_OFFSET = 0xB8;
 	static constexpr u32 MENU_ITEM_ACTION_OFFSET = 0x110;
 	static constexpr u32 MENU_ITEM_TEXT_OFFSET = 0x148;
 	static constexpr u32 MENU_CANCEL_VTABLE_OFFSET = 0xFC;
 	static constexpr u32 MENU_POINTER_FOCUS_HANDLE_OFFSET = 0x1AC;
-	static constexpr u32 MENU_POINTER_ACTION = 0x0012EBB0;
-	static constexpr u32 GET_MENU_ITEM = 0x0012E8C0;
-	static constexpr u32 UPDATE_POINTER_POSITION_ABSOLUTE = 0x0012EAB0;
+	static constexpr u32 MENU_POINTER_ACTION = Symbol::Input_Action__10GfsPointerFP10CInputData;
+	static constexpr u32 GET_MENU_ITEM = Symbol::GetMenuItem__10GfsPointerFRC7CVectorb;
+	static constexpr u32 UPDATE_POINTER_POSITION_ABSOLUTE = Symbol::Input_UpdatePositionAbsolute__10GfsPointerFP10CInputData;
 	static constexpr u32 GET_MENU_ITEM_VTABLE_OFFSET = 0xD4;
 	static constexpr u32 UPDATE_POINTER_ABSOLUTE_VTABLE_OFFSET = 0xDC;
 	static constexpr u32 POINTER_ACTION_VTABLE_OFFSET = 0xE0;
 	static constexpr u32 POINTER_CHECK_VTABLE_OFFSET = 0xCC;
-	static constexpr u32 POINTER_UPDATE_VTABLE_FUNCTION = 0x001B51A0;
+	static constexpr u32 POINTER_UPDATE_VTABLE_FUNCTION = Symbol::Input_UpdatePosition__11GAvPPointerFP10CInputData;
 	static constexpr std::array<u32, 6> MENU_CALLBACKS = {
-		0x00124BD0,
-		0x00124BE0,
-		0x00124BF0,
-		0x00124C00,
-		0x00124C10,
-		0x00125230,
+		Symbol::InputActivate__5GMenuFP10CInputData,
+		Symbol::InputRight__5GMenuFP10CInputData,
+		Symbol::InputLeft__5GMenuFP10CInputData,
+		Symbol::InputDown__5GMenuFP10CInputData,
+		Symbol::InputUp__5GMenuFP10CInputData,
+		Symbol::InputAnalog__5GMenuFP10CInputData,
 	};
 	static constexpr std::array<u32, 5> MENU_ACTION_CALLBACKS = {
-		0x00124C10,
-		0x00124C00,
-		0x00124BF0,
-		0x00124BE0,
-		0x00124BD0,
+		Symbol::InputUp__5GMenuFP10CInputData,
+		Symbol::InputDown__5GMenuFP10CInputData,
+		Symbol::InputLeft__5GMenuFP10CInputData,
+		Symbol::InputRight__5GMenuFP10CInputData,
+		Symbol::InputActivate__5GMenuFP10CInputData,
 	};
 
 	struct ActiveMenu

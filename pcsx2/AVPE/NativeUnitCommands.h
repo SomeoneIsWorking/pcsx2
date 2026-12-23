@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputDispatch.h"
 
 #include <array>
@@ -18,22 +19,22 @@ namespace AVPE
 	{
 	public:
 		// GInputDevice::Process entry; $a0 is the device, before this frame's dispatch.
-		static inline constexpr u32 InputProcessPc = 0x00114490;
-		static inline constexpr u32 InGameMenuPointer = 0x003687FC;
+		static inline constexpr u32 InputProcessPc = Symbol::Process__12GInputDeviceFv;
+		static inline constexpr u32 InGameMenuPointer = Symbol::pThe__11GInGameMenu;
 		static inline constexpr u32 CurrentMenuOffset = 0x27C;
 		// GToggleMenuButton sets this byte of GInGameMenu while its menu is shown.
 		static inline constexpr u32 CardShownOffset = 0x293;
-		static inline constexpr u32 PointerInstance = 0x00367720;
+		static inline constexpr u32 PointerInstance = Symbol::pThe__11GAvPPointer;
 		// GAvPPointer's selection ZArray; its count is the second word.
 		static inline constexpr u32 SelectionOffset = 0x1B0;
-		static inline constexpr u32 ToggleMenuButtonVtable = 0x0035B3A0;
+		static inline constexpr u32 ToggleMenuButtonVtable = Symbol::__vt__17GToggleMenuButton;
 		// GToggleMenuButton::FocusKeyActivate (R2 press) and HotKeyActivate (R2 release).
-		static inline constexpr u32 ToggleOpenFunction = 0x0027D1F0;
-		static inline constexpr u32 ToggleCloseFunction = 0x0027D1B0;
+		static inline constexpr u32 ToggleOpenFunction = Symbol::FocusKeyActivate__17GToggleMenuButtonFP10CInputData;
+		static inline constexpr u32 ToggleCloseFunction = Symbol::HotKeyActivate__17GToggleMenuButtonFP10CInputData;
 		// L2: while held, a group item creates the group instead of selecting it.
-		static inline constexpr u32 GroupingButtonVtable = 0x0035B6A0;
-		static inline constexpr u32 GroupingPressFunction = 0x00284840;
-		static inline constexpr u32 GroupingReleaseFunction = 0x00284820;
+		static inline constexpr u32 GroupingButtonVtable = Symbol::__vt__15GGroupingButton;
+		static inline constexpr u32 GroupingPressFunction = Symbol::FocusKeyActivate__15GGroupingButtonFP10CInputData;
+		static inline constexpr u32 GroupingReleaseFunction = Symbol::HotKeyActivate__15GGroupingButtonFP10CInputData;
 		// The unit menu's items by pad event, GetCRC of the event name: d-pad up, right,
 		// down and left are groups 1-4 (GAvPMenu::ItemActivated SelectGroup/CreateGroup).
 		static inline constexpr std::array<u32, 4> GroupHotkeys{0x9376DABF, 0xAC71B3CF, 0x2A13E8FB, 0x5139E023};

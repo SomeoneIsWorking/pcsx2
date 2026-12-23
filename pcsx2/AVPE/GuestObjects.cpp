@@ -2,15 +2,17 @@
 
 #include "AVPE/GuestObjects.h"
 
+#include "AVPE/GuestSymbols.h"
+
 #include "vtlb.h"
 
 #include <array>
 
 namespace AVPE::GuestObjects
 {
-	static constexpr u32 TARGET_STATIC_BEGIN = 0x00100000;
+	static constexpr u32 TARGET_STATIC_BEGIN = 0x00100000; // The load address.
 	static constexpr u32 TARGET_STATIC_END = 0x00400000;
-	static constexpr u32 HANDLE_ARRAY = 0x00371020;
+	static constexpr u32 HANDLE_ARRAY = Symbol::TheHandleArray__7GObject;
 
 	bool ReadBytes(const u32 address, void* const destination, const u32 size)
 	{

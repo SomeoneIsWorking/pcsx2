@@ -2,6 +2,8 @@
 
 #include "AVPE/NativeMovieInput.h"
 
+#include "AVPE/GuestSymbols.h"
+
 #include "R5900.h"
 #include "VMManager.h"
 
@@ -11,13 +13,13 @@ namespace AVPE::NativeMovieInput
 {
 	namespace
 	{
-		constexpr u32 PlayerSingleton = 0x003672BC;
-		constexpr u32 PlayerVtable = 0x00334420;
-		constexpr u32 DecoderSingleton = 0x0036741C;
-		constexpr u32 MovieLoopPc = 0x00180DC0;
-		constexpr u32 MovieFlushPc = 0x00180F40;
-		constexpr u32 PlayerConstructorPc = 0x0016B6A0;
-		constexpr u32 PlayerDestructorPc = 0x0016B950;
+		constexpr u32 PlayerSingleton = Symbol::pThe__12GVideoPlayer;
+		constexpr u32 PlayerVtable = Symbol::__vt__12GVideoPlayer;
+		constexpr u32 DecoderSingleton = Symbol::pVideoDec;
+		constexpr u32 MovieLoopPc = Symbol::readMpeg_loop;
+		constexpr u32 MovieFlushPc = Symbol::readMpeg_flush;
+		constexpr u32 PlayerConstructorPc = Symbol::__ct__12GVideoPlayerFv;
+		constexpr u32 PlayerDestructorPc = Symbol::__dt__12GVideoPlayerFv;
 		Cancellation s_cancellation;
 
 		bool IsSupportedTarget()
@@ -142,7 +144,7 @@ namespace AVPE::NativeMovieInput
 				break;
 		}
 		m_action.decoder = check.decoder;
-		const auto ticket = queue({.function = AbortFunction, .arguments = {check.decoder, 0, 0, 0}, .caller_begin = 0x00180D70, .caller_end = 0x00180F40, .can_execute = [this, id = m_action.id]() {
+		const auto ticket = queue({.function = AbortFunction, .arguments = {check.decoder, 0, 0, 0}, .caller_begin = Symbol::readMpeg__FP8VideoDecP7ReadBufP7StrFilei, .caller_end = Symbol::readMpeg_flush, .can_execute = [this, id = m_action.id]() {
 									   return m_action.id == id && m_action.state == State::Dispatched &&
 			                                  CheckAdmission().readiness == Readiness::Ready;
 								   }});

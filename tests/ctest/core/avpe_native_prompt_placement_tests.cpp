@@ -1,3 +1,5 @@
+#include "AVPE/GuestSymbols.h"
+
 #include "pcsx2/AVPE/NativePromptPlacement.h"
 
 #include <gtest/gtest.h>
@@ -41,7 +43,7 @@ namespace
 		}
 	}
 
-	constexpr u32 SymbolTable = 0x00367358;
+	constexpr u32 SymbolTable = AVPE::Symbol::SymbolTable_639;
 	constexpr u32 Buckets = 0x01000000;
 	constexpr u32 Entries = 0x01001000;
 	constexpr u32 BackMesh = 0x0135EA3C;

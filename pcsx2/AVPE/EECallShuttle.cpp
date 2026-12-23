@@ -2,6 +2,7 @@
 
 #include "AVPE/EECallShuttle.h"
 
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeHostYield.h"
 
 #include "Host.h"
@@ -22,8 +23,8 @@ namespace AVPE::EECallShuttle
 {
 	static constexpr const char* TARGET_SERIAL = "SLUS-20147";
 	static constexpr u32 TARGET_CRC = 0x64DA78A3;
-	static constexpr u32 TARGET_TEXT_BEGIN = 0x00100000;
-	static constexpr u32 TARGET_TEXT_END = 0x00366D00;
+	static constexpr u32 TARGET_TEXT_BEGIN = 0x00100000; // The load address.
+	static constexpr u32 TARGET_TEXT_END = Symbol::MapTopEdge; // The first uninitialised object.
 	static constexpr u64 MAX_CYCLE_BUDGET = 30'000'000;
 	static constexpr u32 GUEST_CALL_FRAME_SIZE = 0x40;
 	static constexpr u32 GUEST_ARGUMENT_HOME_SIZE = 0x10;

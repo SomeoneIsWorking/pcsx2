@@ -1,3 +1,4 @@
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputCallbacks.h"
 #include "AVPE/NativeMenuInput.h"
 
@@ -91,8 +92,8 @@ namespace
 	{
 		words[callbacks + Callbacks::OwnerOffset] = 0x70000;
 		++count;
-		Register(0x01000000, 0x10000, 0x0035B3A0, LoadErrorExitFunction);
-		Register(error_menu, 0x20000, LoadErrorMenuVtable, 0x00120F40);
+		Register(0x01000000, 0x10000, AVPE::Symbol::__vt__17GToggleMenuButton, LoadErrorExitFunction);
+		Register(error_menu, 0x20000, LoadErrorMenuVtable, AVPE::Symbol::HotKeyActivate__9GMenuItemFP10CInputData);
 		Callbacks::Target target;
 		EXPECT_FALSE(Find(&target));
 

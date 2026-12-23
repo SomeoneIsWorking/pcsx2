@@ -1,3 +1,4 @@
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativePromptTrace.h"
 
 #include <gtest/gtest.h>
@@ -69,7 +70,7 @@ namespace
 
 TEST_F(NativePromptTraceTest, CapturesLiveReaderInputsAndReportsInvalidAndTruncatedReads)
 {
-	EXPECT_TRUE(AVPE::NativePromptTrace::ShouldInstrumentEePc(0x001390E0));
+	EXPECT_TRUE(AVPE::NativePromptTrace::ShouldInstrumentEePc(AVPE::Symbol::Render__6CzFontFP7CRender));
 	EXPECT_FALSE(AVPE::NativePromptTrace::ShouldInstrumentEePc(0x001390E4));
 	Observe();
 	EXPECT_EQ(trace.Capture().observed_calls, 0u);

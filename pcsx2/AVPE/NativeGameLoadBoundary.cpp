@@ -4,6 +4,7 @@
 
 #include "AVPE/AVPE.h"
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/LoadTimingPoint.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "R5900.h"
@@ -21,11 +22,11 @@ namespace AVPE::NativeGameLoadBoundary
 	{
 		constexpr std::string_view TargetSerial = "SLUS-20147";
 		constexpr u32 TargetCrc = 0x64DA78A3;
-		constexpr u32 ProfileSingletonAddress = 0x0036703C;
-		constexpr u32 LoadPacifyProcessPc = 0x00202C20;
-		constexpr u32 LoadGameEntryPc = 0x00130000;
+		constexpr u32 ProfileSingletonAddress = Symbol::pThe__8CProfile;
+		constexpr u32 LoadPacifyProcessPc = Symbol::Process__15GLoadPacifyMenuFv;
+		constexpr u32 LoadGameEntryPc = Symbol::LoadGame__8CProfileFi;
 		// The function ends with `jr ra; addiu sp, sp, 0xBB0`.
-		constexpr u32 LoadGameReturnPc = 0x00130168;
+		constexpr u32 LoadGameReturnPc = Symbol::CProfile_LoadGame_exit;
 
 		std::mutex s_mutex;
 		std::condition_variable s_completion;

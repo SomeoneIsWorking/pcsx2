@@ -2,6 +2,8 @@
 
 #include "AVPE/NativeHostYield.h"
 
+#include "AVPE/GuestSymbols.h"
+
 #include "Host.h"
 #include "VMManager.h"
 
@@ -11,7 +13,7 @@ namespace AVPE::NativeHostYield
 {
 	namespace
 	{
-		constexpr u32 MissionGoalsWaitLoopPc = 0x002052C8;
+		constexpr u32 MissionGoalsWaitLoopPc = Symbol::GExitMissionGoalsButton_ct_wait_loop;
 		constexpr const char* TargetSerial = "SLUS-20147";
 		constexpr u32 TargetCrc = 0x64DA78A3;
 		std::atomic<u32> s_pending_requests{0};

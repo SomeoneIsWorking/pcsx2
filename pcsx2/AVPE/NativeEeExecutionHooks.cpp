@@ -3,6 +3,7 @@
 #include "AVPE/NativeEeExecutionHooks.h"
 
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeGameLoadBoundary.h"
@@ -39,7 +40,7 @@ namespace AVPE::NativeEeExecutionHooks
 			u32 initializer_symbol = 0;
 			u32 initializer_metadata = 0;
 			const bool initializer_descriptor_valid =
-				pc == 0x0017467C && GuestObjects::ReadWord(cpuRegs.GPR.n.s1.UL[0], &initializer_symbol) &&
+				pc == Symbol::CTbdFile_InitTypes_initializer && GuestObjects::ReadWord(cpuRegs.GPR.n.s1.UL[0], &initializer_symbol) &&
 				GuestObjects::ReadWord(cpuRegs.GPR.n.s1.UL[0] + 4, &initializer_metadata);
 			NativeBiosTrace::ObserveMissionTypeInitializer(pc, cpuRegs.GPR.n.v0.UL[0], cpuRegs.GPR.n.s0.UL[0],
 				cpuRegs.GPR.n.s1.UL[0], cpuRegs.GPR.n.s2.UL[0], cpuRegs.GPR.n.sp.UL[0], initializer_symbol,
@@ -69,7 +70,7 @@ namespace AVPE::NativeEeExecutionHooks
 
 	void ObserveEeExecution(const u32 pc)
 	{
-		if (pc == 0x00130000)
+		if (pc == Symbol::LoadGame__8CProfileFi)
 		{
 			if (const auto profile = NativeProfileContract::CaptureCurrent())
 				NativeSaveBackend::ObserveProfileLoadEntry(*profile);

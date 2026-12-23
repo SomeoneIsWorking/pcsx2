@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
+
 #include "common/Pcsx2Defs.h"
 
 #include <functional>
@@ -16,8 +18,8 @@ namespace AVPE
 	{
 	public:
 		// GAvPPointer::Process, after UpdateGrowBox returns.
-		static inline constexpr u32 GrowBoxReturnPc = 0x001B1CC4;
-		static inline constexpr u32 PointerInstance = 0x00367720;
+		static inline constexpr u32 GrowBoxReturnPc = Symbol::GAvPPointer_Process_UpdateGrowBox_ret;
+		static inline constexpr u32 PointerInstance = Symbol::pThe__11GAvPPointer;
 		// Screen position, in guest pixels.
 		static inline constexpr u32 CursorOffset = 0x40;
 		static inline constexpr u32 BoxMinOffset = 0x188;

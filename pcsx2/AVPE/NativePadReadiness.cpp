@@ -2,6 +2,8 @@
 
 #include "AVPE/NativePadReadiness.h"
 
+#include "AVPE/GuestSymbols.h"
+
 namespace AVPE::NativePadReadiness
 {
 	namespace
@@ -21,9 +23,9 @@ namespace AVPE::NativePadReadiness
 		u32 backend = 0;
 		u32 backend_vtable = 0;
 		if (!GuestObjects::IsPlausibleAddress(input_device) || !read(input_device, &device_vtable) ||
-			device_vtable != 0x00334870 || !read(input_device + 0x34, &backend) ||
+			device_vtable != Symbol::__vt__15GPS2InputDevice || !read(input_device + 0x34, &backend) ||
 			!GuestObjects::IsPlausibleAddress(backend) || !read(backend, &backend_vtable) ||
-			backend_vtable != 0x003348C0)
+			backend_vtable != Symbol::__vt__9CPS2Input)
 			return false;
 
 		u32 port = 0;

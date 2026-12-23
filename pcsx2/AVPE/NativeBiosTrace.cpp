@@ -2,6 +2,7 @@
 
 #include "AVPE/NativeBiosTrace.h"
 
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/LoadTimingPoint.h"
 #include "AVPE/NativeIopReturnSites.h"
 #include "Memory.h"
@@ -132,26 +133,26 @@ namespace AVPE::NativeBiosTrace
 		std::atomic_bool s_mission_armed{false};
 		std::atomic<u32> s_pending_iop_imports{0};
 
-		constexpr u32 MissionEntryPc = 0x0016F910;
-		constexpr u32 MissionReturnPc = 0x0016FA4C;
-		constexpr u32 MissionLoadErrorPc = 0x00173770;
-		constexpr u32 MissionReadChunkEntryPc = 0x00173CB0;
-		constexpr u32 MissionReadChunkCallbackPc = 0x00173D90;
-		constexpr u32 MissionReadChunkCallbackReturnPc = 0x00173D98;
-		constexpr u32 MissionReadChunkReturnPc = 0x00173E34;
-		constexpr u32 MissionTypeInitializerCallPc = 0x0017467C;
-		constexpr u32 MissionTypeInitializerReturnPc = 0x00174684;
-		constexpr u32 MissionObjectFactoryCallPc = 0x00127EC0;
-		constexpr u32 MissionObjectFactoryReturnPc = 0x00127EC8;
+		constexpr u32 MissionEntryPc = Symbol::ShellLoadLevel__6CShellFPCc;
+		constexpr u32 MissionReturnPc = Symbol::CShell_ShellLoadLevel_load_ret;
+		constexpr u32 MissionLoadErrorPc = Symbol::Error__8CTbdFileFPCc;
+		constexpr u32 MissionReadChunkEntryPc = Symbol::ReadChunk__8CTbdFileFR10CZRiffFileUiP19TbdChunkCategoryMap;
+		constexpr u32 MissionReadChunkCallbackPc = Symbol::CTbdFile_ReadChunk_callback;
+		constexpr u32 MissionReadChunkCallbackReturnPc = Symbol::CTbdFile_ReadChunk_callback_ret;
+		constexpr u32 MissionReadChunkReturnPc = Symbol::CTbdFile_ReadChunk_exit;
+		constexpr u32 MissionTypeInitializerCallPc = Symbol::CTbdFile_InitTypes_initializer;
+		constexpr u32 MissionTypeInitializerReturnPc = Symbol::CTbdFile_InitTypes_initializer_ret;
+		constexpr u32 MissionObjectFactoryCallPc = Symbol::GObject_Create_factory;
+		constexpr u32 MissionObjectFactoryReturnPc = Symbol::GObject_Create_factory_ret;
 		constexpr std::array<u32, static_cast<size_t>(PostReadStage::Count)> MissionPostReadPcs = {
-			0x00173FFC,
-			0x00174164,
-			0x00174178,
-			0x00174180,
-			0x00174188,
-			0x00174190,
-			0x00174198,
-			0x001741E0,
+			Symbol::CTbdFile_LoadCore_chunk_read,
+			Symbol::CTbdFile_LoadCore_chunks_done,
+			Symbol::CTbdFile_LoadCore_FixupOffsets_ret,
+			Symbol::CTbdFile_LoadCore_FixupExterns_ret,
+			Symbol::CTbdFile_LoadCore_SetupPublics_ret,
+			Symbol::CTbdFile_LoadCore_FixupHandles_ret,
+			Symbol::CTbdFile_LoadCore_InitTypes_ret,
+			Symbol::CTbdFile_LoadCore_exit,
 		};
 		constexpr std::array<std::string_view, static_cast<size_t>(PostReadStage::Count)> MissionPostReadNames = {
 			"eof_detected",

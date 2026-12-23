@@ -3,6 +3,7 @@
 #pragma once
 
 #include "AVPE/EECallShuttle.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInput.h"
 #include "AVPE/NativeInputCallbacks.h"
 
@@ -18,16 +19,16 @@ namespace AVPE
 	class NativeMouseButtons final
 	{
 	public:
-		static inline constexpr u32 PressMousePrimaryFunction = 0x001B52C0;
-		static inline constexpr u32 ReleaseMousePrimaryFunction = 0x001B52D0;
-		static inline constexpr u32 SelectChangingFunction = 0x001B26A0;
-		static inline constexpr u32 DoubleClickSelectChangingFunction = 0x001B2790;
-		static inline constexpr u32 InGameMenuRefreshFunction = 0x00279670;
-		static inline constexpr u32 InGameMenuSingleton = 0x003687FC;
-		static inline constexpr u32 DwimButtonVtable = 0x0035B9A0;
-		static inline constexpr u32 MoveDwimButtonVtable = 0x0035B8A0;
-		static inline constexpr u32 MoveDwimFocusKeyActivate = 0x0027C530;
-		static inline constexpr u32 MoveDwimHotKeyActivate = 0x0027C3A0;
+		static inline constexpr u32 PressMousePrimaryFunction = Symbol::Input_PressMouse1__11GAvPPointerFP10CInputData;
+		static inline constexpr u32 ReleaseMousePrimaryFunction = Symbol::Input_ReleaseMouse1__11GAvPPointerFP10CInputData;
+		static inline constexpr u32 SelectChangingFunction = Symbol::SelectChanging__11GAvPPointerFbb;
+		static inline constexpr u32 DoubleClickSelectChangingFunction = Symbol::DoubleClickSelectChanging__11GAvPPointerFv;
+		static inline constexpr u32 InGameMenuRefreshFunction = Symbol::Refresh__11GInGameMenuFv;
+		static inline constexpr u32 InGameMenuSingleton = Symbol::pThe__11GInGameMenu;
+		static inline constexpr u32 DwimButtonVtable = Symbol::__vt__15GDwimMenuButton;
+		static inline constexpr u32 MoveDwimButtonVtable = Symbol::__vt__19GMoveDwimMenuButton;
+		static inline constexpr u32 MoveDwimFocusKeyActivate = Symbol::FocusKeyActivate__19GMoveDwimMenuButtonFP10CInputData;
+		static inline constexpr u32 MoveDwimHotKeyActivate = Symbol::HotKeyActivate__19GMoveDwimMenuButtonFP10CInputData;
 
 		struct Frame
 		{

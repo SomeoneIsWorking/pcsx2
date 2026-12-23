@@ -3,6 +3,7 @@
 #include "AVPE/NativePointerMotion.h"
 
 #include "AVPE/GuestObjects.h"
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputData.h"
 
 #include <array>
@@ -10,8 +11,8 @@
 
 namespace AVPE::NativePointerMotion
 {
-	static constexpr u32 GET_RESOLUTION = 0x00137B30;
-	static constexpr u32 UPDATE_POSITION_ABSOLUTE = 0x0012EAB0;
+	static constexpr u32 GET_RESOLUTION = Symbol::GetResolution__9CRendererFv;
+	static constexpr u32 UPDATE_POSITION_ABSOLUTE = Symbol::Input_UpdatePositionAbsolute__10GfsPointerFP10CInputData;
 	static constexpr u32 POSITION_X_OFFSET = 0x194;
 	static constexpr u32 POSITION_Y_OFFSET = 0x198;
 	static constexpr u32 PHYSICAL_POSITION_X_OFFSET = 0x40;

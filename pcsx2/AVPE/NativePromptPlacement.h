@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
 #include "AVPE/NativePromptGlyphs.h"
 #include "AVPE/NativePromptOverlay.h"
 
@@ -22,7 +23,7 @@ namespace AVPE
 		// CMeshWorkspace::GetMatrix's return from GetScreenBoundingBox: $s3 is the
 		// workspace, workspace+4 the CRender node, workspace+8 the drawn resource,
 		// [sp+0x60] minX, minY, maxX, maxY.
-		static inline constexpr u32 GetMatrixRectReturnPc = 0x00136320;
+		static inline constexpr u32 GetMatrixRectReturnPc = Symbol::CMeshWorkspace_GetMatrix_bounds_ret;
 		static inline constexpr u32 RectStackOffset = 0x60;
 		static inline constexpr u32 WorkspaceRenderOffset = 0x04;
 		static inline constexpr u32 WorkspaceResourceOffset = 0x08;
@@ -32,24 +33,24 @@ namespace AVPE
 		static inline constexpr u32 ItemTextOffset = 0x148;
 		static inline constexpr size_t MaxLabelLength = 48;
 		// EndFrame's VIF1 kick, after it has written every ViewportData slot.
-		static inline constexpr u32 FrameKickPc = 0x001791AC;
+		static inline constexpr u32 FrameKickPc = Symbol::CRendAPI_EndFrame_vif1_kick;
 
-		static inline constexpr u32 CurrentWindowAddress = 0x003C6680;
-		static inline constexpr u32 WindowDataBase = 0x003C66A0;
+		static inline constexpr u32 CurrentWindowAddress = Symbol::WorkSpace + Symbol::VertexWorkSpace_pCurrentWindow;
+		static inline constexpr u32 WindowDataBase = Symbol::WorkSpace + Symbol::VertexWorkSpace_Windows;
 		static inline constexpr u32 WindowDataStride = 0x210;
 		static inline constexpr u32 WindowCentreXOffset = 0x1D0;
 		static inline constexpr u32 WindowCentreYOffset = 0x1D8;
 		static inline constexpr u32 WindowCount = 9;
 		// ViewportData slot w, uploaded to VU1 as qwords 12+6w..; qword 5 is the GS
 		// draw origin _$comp_verts adds after the perspective divide.
-		static inline constexpr u32 ViewportDataBase = 0x002CEBD0;
+		static inline constexpr u32 ViewportDataBase = Symbol::ViewportData;
 		static inline constexpr u32 ViewportDataStride = 0x60;
 		static inline constexpr u32 SlotDrawOriginOffset = 0x50;
 		// Slot 2 carries the packed scissor table, so window 2 has no draw origin.
 		static inline constexpr u32 ScissorWindow = 2;
 		// CRendAPI::GetResolution's RECT {0, 0, width, height}.
-		static inline constexpr u32 ResolutionWidthAddress = 0x003C9FE8;
-		static inline constexpr u32 ResolutionHeightAddress = 0x003C9FEC;
+		static inline constexpr u32 ResolutionWidthAddress = Symbol::theResolution_847 + Symbol::Resolution_right;
+		static inline constexpr u32 ResolutionHeightAddress = Symbol::theResolution_847 + Symbol::Resolution_bottom;
 		// sceGsSetDefDrawEnv centres the framebuffer at 2048 in GS primitive space.
 		static inline constexpr float GsPrimitiveCentre = 2048.0f;
 		static inline constexpr size_t MaxPrompts = 16;

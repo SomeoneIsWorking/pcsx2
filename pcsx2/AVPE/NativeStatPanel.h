@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
+
 #include "common/Pcsx2Defs.h"
 
 #include <functional>
@@ -16,9 +18,9 @@ namespace AVPE
 	{
 	public:
 		// Return from that call; the HGOBJECT result is at [sp+0x50].
-		static inline constexpr u32 HoverResultPc = 0x00281DFC;
+		static inline constexpr u32 HoverResultPc = Symbol::GInGameStatMenu_Process_hovered_ret;
 		static inline constexpr u32 HoverResultStackOffset = 0x50;
-		static inline constexpr u32 PointerInstance = 0x00367720;
+		static inline constexpr u32 PointerInstance = Symbol::pThe__11GAvPPointer;
 		// GAvPPointer's selection ZArray {data, count}; a GMarkSelect holds its object at +0xA8.
 		static inline constexpr u32 SelectionOffset = 0x1B0;
 		static inline constexpr u32 MarkObjectOffset = 0xA8;
