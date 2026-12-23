@@ -45,6 +45,8 @@ namespace AVPE
 			std::function<NativeInput::ButtonResult(NativeInput::MouseButton, NativeInput::ButtonEdge, NativeInput::SelectionMode)>
 				button_edge;
 			std::function<NativeCameraInput::Result(NativeCameraInput::Action, float, float)> camera;
+			// In wheel steps; positive goes nearer.
+			std::function<void(float)> zoom;
 
 			static Guest Live();
 		};

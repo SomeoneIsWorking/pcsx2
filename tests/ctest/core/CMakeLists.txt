@@ -8,6 +8,7 @@ add_pcsx2_test(core_test
 	avpe_native_drag_select_tests.cpp
 	avpe_native_drawn_items_tests.cpp
 	avpe_native_saves_tests.cpp
+	avpe_native_camera_zoom_tests.cpp
 	avpe_native_profile_name_tests.cpp
 	avpe_mission_hud_tests.cpp
 	avpe_mission_portraits_tests.cpp

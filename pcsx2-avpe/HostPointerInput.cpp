@@ -6,6 +6,7 @@
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativeWideView.h"
 #include "AVPE/NativePromptPlacement.h"
+#include "AVPE/NativeCameraZoom.h"
 
 #include <lucent/log.h>
 
@@ -73,6 +74,7 @@ namespace AVPE
 			.move_pointer = [](const float x, const float y) { return NativeInput::MoveAbsolute(x, y); },
 			.button_edge = [](const NativeInput::MouseButton button, const NativeInput::ButtonEdge edge, const NativeInput::SelectionMode selection) { return NativeInput::ApplyButtonEdge(button, edge, selection); },
 			.camera = [](const NativeCameraInput::Action action, const float x, const float y) { return NativeCameraInput::Apply(action, x, y); },
+			.zoom = [](const float steps) { NativeCameraZoom::Process().Wheel(steps); },
 		};
 	}
 
@@ -318,16 +320,7 @@ namespace AVPE
 		{
 			return true;
 		}
-		const NativeCameraInput::Result result = m_guest.camera(NativeCameraInput::Action::Zoom, steps, 0.0f);
-		if (result.Succeeded())
-		{
-			return true;
-		}
-		if (result.status == NativeCameraInput::Status::CameraUnavailable)
-		{
-			return false;
-		}
-		lucent::warn("avpe-host-input", "native camera zoom refused: {}", result.error);
+		m_guest.zoom(steps);
 		return true;
 	}
 

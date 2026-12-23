@@ -95,6 +95,7 @@ set(pcsx2Sources
 	AVPE/GuestObjects.cpp
 	AVPE/NativeProfileContract.cpp
 	AVPE/NativeProfileName.cpp
+	AVPE/NativeCameraZoom.cpp
 	AVPE/NativeSaveCalls.cpp
 	AVPE/NativeSaveFolder.cpp
 	AVPE/NativeSaveImport.cpp

@@ -36,6 +36,7 @@ namespace
 		bool item_has_focus = true;
 		bool on_minimap = false;
 		int jumps = 0;
+		float zoomed = 0.0f;
 		bool on_prompt = false;
 		bool on_item = false;
 		// The guest gives a pointed item the focus a little later.
@@ -100,6 +101,7 @@ namespace
 						result.status = on_minimap ? NativeCameraInput::Status::Success : NativeCameraInput::Status::OffMinimap;
 					}
 					return result; },
+				.zoom = [this](const float steps) { zoomed += steps; },
 			};
 		}
 
@@ -353,6 +355,14 @@ namespace
 		input.Wheel(-0.5f);
 		const std::vector expected{NativeMenuInput::Action::Up, NativeMenuInput::Action::Down};
 		EXPECT_EQ(menu_actions, expected);
+		EXPECT_EQ(zoomed, 0.0f);
+	}
+
+	TEST_F(HostPointerInputTest, WheelInAMissionZooms)
+	{
+		input.Wheel(0.5f);
+		EXPECT_EQ(zoomed, 0.5f);
+		EXPECT_TRUE(menu_actions.empty());
 	}
 
 	TEST_F(HostPointerInputTest, ClickOnAKeyCapDoesNotReachTheGround)
