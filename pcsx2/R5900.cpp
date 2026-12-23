@@ -13,6 +13,7 @@
 #include "COP0.h"
 #include "MTVU.h"
 #include "VMManager.h"
+#include "AVPE/MissionHud.h"
 #include "AVPE/NativeExceptionObservation.h"
 #include "AVPE/NativeMeshBoundsTrace.h"
 #include "AVPE/NativeMouseButtons.h"
@@ -75,6 +76,7 @@ void cpuReset()
 	AVPE::NativePromptPlacement::Process().Reset();
 	AVPE::NativeDrawnItems::Process().Reset();
 	AVPE::NativeUnitCommands::Process().Reset();
+	AVPE::MissionHud::Process().Reset();
 	AVPE::NativeMouseButtons::Process().Reset();
 	AVPE::NativeDragSelect::Process().Reset();
 	AVPE::EECallShuttle::ResetAfterStateLoad();

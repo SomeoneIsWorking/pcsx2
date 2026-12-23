@@ -5,7 +5,9 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputData.h"
+#include "AVPE/NativePromptPlacement.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -17,6 +19,8 @@ namespace AVPE::NativePointerMotion
 	static constexpr u32 POSITION_Y_OFFSET = 0x198;
 	static constexpr u32 PHYSICAL_POSITION_X_OFFSET = 0x40;
 	static constexpr u32 PHYSICAL_POSITION_Y_OFFSET = 0x44;
+	// The window GAvPPointer is drawn in.
+	static constexpr u32 PointerWindow = 0;
 	static constexpr s32 MAX_PLAUSIBLE_RESOLUTION = 8192;
 
 	static Result Fail(const Status status, const char* error)
@@ -87,8 +91,13 @@ namespace AVPE::NativePointerMotion
 
 		const float width = static_cast<float>(bounds[2] - bounds[0]);
 		const float height = static_cast<float>(bounds[3] - bounds[1]);
-		*screen_x = static_cast<float>(bounds[0]) + normalized_x * (width - 1.0f);
-		*screen_y = static_cast<float>(bounds[1]) + normalized_y * (height - 1.0f);
+		// The guest draws the pointer and what it points at beside the place it keeps for it.
+		const NativePromptPlacement::DrawOffset offset =
+			NativePromptPlacement::ReadDrawOffset(PointerWindow, width, height, GuestObjects::ReadBytes).value_or(NativePromptPlacement::DrawOffset{});
+		*screen_x = std::clamp(static_cast<float>(bounds[0]) + normalized_x * (width - 1.0f) - offset.x,
+			static_cast<float>(bounds[0]), static_cast<float>(bounds[2] - 1));
+		*screen_y = std::clamp(static_cast<float>(bounds[1]) + normalized_y * (height - 1.0f) - offset.y,
+			static_cast<float>(bounds[1]), static_cast<float>(bounds[3] - 1));
 		return {
 			.status = Status::Success,
 			.shuttle_status = resolution_call.status,

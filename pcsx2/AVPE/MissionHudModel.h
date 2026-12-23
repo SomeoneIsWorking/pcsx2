@@ -1,0 +1,91 @@
+// What the PC mission HUD shows, read from AVP:E's own objects. Fork-local.
+
+#pragma once
+
+#include "AVPE/GuestSymbols.h"
+#include "AVPE/NativeInputCallbacks.h"
+#include "AVPE/PresentedDisplay.h"
+
+#include <array>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+namespace AVPE
+{
+	struct MissionHudUnit
+	{
+		u32 object = 0;
+		u32 handle = 0;
+		u32 vtable = 0;
+		float health = 0.0f;
+		float max_health = 0.0f;
+		// GUnit::AttitudeSettingEnum.
+		u32 stance = 0;
+	};
+
+	struct MissionHudModel
+	{
+		static inline constexpr u32 HudInstance = Symbol::pThe__11GInGameMenu;
+		static inline constexpr u32 CurrentMenuOffset = 0x27C;
+		static inline constexpr u32 PointerInstance = Symbol::pThe__11GAvPPointer;
+		static inline constexpr u32 SelectionOffset = 0x1B0;
+		static inline constexpr u32 MarkObjectOffset = 0xA8;
+		static inline constexpr u32 ObjectHandleOffset = 0x18;
+		// GPhysical::GetHealth and the maximum GStatHealthDisplay::Update divides by.
+		static inline constexpr u32 HealthOffset = 0xFC;
+		static inline constexpr u32 MaxHealthOffset = 0x100;
+		static inline constexpr u32 StanceOffset = 0x468;
+		static inline constexpr u32 WorldInstance = Symbol::pThe__9GAvPWorld;
+		// GAvPWorld's GPlayerManager of the human player.
+		static inline constexpr u32 PlayerOffset = 0x78;
+		static inline constexpr u32 DropshipStartOffset = 0xF4;
+		static inline constexpr u32 CreditsOffset = 0x190;
+		// Four ZArrays of handles.
+		static inline constexpr u32 GroupsOffset = 0x2E4;
+		static inline constexpr u32 GroupStride = 0x10;
+		static inline constexpr u32 UnitCountOffset = 0x508;
+		static inline constexpr u32 UnitCapOffset = 0x50C;
+		static inline constexpr u32 DropshipDurationOffset = 0x24C;
+		static inline constexpr u32 GameTimeAddress = Symbol::tGameTime__10CGameTimer;
+		static inline constexpr u32 PausedAddress = Symbol::bPaused__10CGameTimer;
+		static inline constexpr u32 ItemNameOffset = 0x1C;
+		static inline constexpr u32 MaxUnits = 64;
+		static inline constexpr u32 MaxItems = 256;
+
+		// A mission is on and the player may give orders.
+		bool shown = false;
+		std::vector<MissionHudUnit> units;
+		// The game's own name of the unit its status panel shows.
+		std::string lead_name;
+		// The unit menu's item for the selected unit's special order; 0 when it has none.
+		u32 special_item = 0;
+		// The CRC of its name, which tells the orders apart.
+		u32 special_name = 0;
+		float credits = 0.0f;
+		u32 unit_count = 0;
+		u32 unit_cap = 0;
+		// Seconds until the dropship lands; negative when none is under way.
+		float dropship_seconds = -1.0f;
+		std::array<u32, 4> groups{};
+		// Where the guest draws the minimap, normalized to the picture; empty when unknown.
+		DisplayRect map;
+		// The CRender nodes of the original HUD's pictures and labels, which the PC HUD replaces.
+		std::unordered_set<u32> replaced_nodes;
+
+		static MissionHudModel Read(const NativeInputCallbacks::Access& read);
+
+		// CCRC32::GetCRC: CRC-32 without the final inversion.
+		static constexpr u32 NameCrc(const char* name)
+		{
+			u32 crc = 0xFFFFFFFF;
+			for (; *name != 0; name++)
+			{
+				crc ^= static_cast<u8>(*name);
+				for (int bit = 0; bit < 8; bit++)
+					crc = (crc >> 1) ^ ((crc & 1) != 0 ? 0xEDB88320 : 0);
+			}
+			return crc;
+		}
+	};
+} // namespace AVPE

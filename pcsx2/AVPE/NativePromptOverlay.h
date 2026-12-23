@@ -3,6 +3,7 @@
 #pragma once
 
 #include "AVPE/NativeMenuInput.h"
+#include "AVPE/NativePromptGlyphs.h"
 #include "AVPE/NativePromptKeys.h"
 #include "AVPE/PresentedDisplay.h"
 
@@ -23,19 +24,10 @@ namespace AVPE
 		float top = 0.0f;
 		float right = 0.0f;
 		float bottom = 0.0f;
-		// The order in force: its key cap is lit.
-		bool active = false;
 		// A label stands beside the cap, which therefore grows no wider for a long key name.
 		bool beside_label = false;
-	};
-
-	// A piece of the guest's picture that is hidden behind the key caps.
-	struct CoverRect
-	{
-		float left = 0.0f;
-		float top = 0.0f;
-		float right = 0.0f;
-		float bottom = 0.0f;
+		// The original button, whose name a controller player sees on the cap.
+		PromptButton button = PromptButton::Cross;
 	};
 
 	// Every prompt glyph one guest frame drew.
@@ -44,7 +36,6 @@ namespace AVPE
 		float framebuffer_width = 0.0f;
 		float framebuffer_height = 0.0f;
 		std::vector<PromptRect> prompts;
-		std::vector<CoverRect> covers;
 
 		// The item whose command key is `letter`.
 		std::optional<u32> ItemForLetter(char letter) const;
@@ -52,7 +43,8 @@ namespace AVPE
 		std::optional<PromptRect> PromptAt(float normalized_x, float normalized_y) const;
 	};
 
-	// Covers each guest prompt glyph with an opaque key cap naming its PC key.
+	// Covers each guest prompt glyph with an opaque cap naming its PC key, or the
+	// button of the controller in use.
 	// Frames arrive on the GS thread in guest order; the confirm and back labels come
 	// from NativeKeyLabels.
 	class NativePromptOverlay final
@@ -72,7 +64,7 @@ namespace AVPE
 		static NativePromptOverlay& Process();
 
 	private:
-		static std::string LabelFor(const PromptKey& key);
+		static std::string LabelFor(const PromptRect& prompt, bool controller);
 
 		mutable std::atomic<float> m_confirm_cap_width{0.0f};
 

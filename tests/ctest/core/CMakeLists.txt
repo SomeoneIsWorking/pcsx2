@@ -8,8 +8,7 @@ add_pcsx2_test(core_test
 	avpe_native_drag_select_tests.cpp
 	avpe_native_drawn_items_tests.cpp
 	avpe_native_save_card_tests.cpp
-	avpe_native_stance_keys_tests.cpp
-	avpe_native_uplink_button_tests.cpp
+	avpe_mission_hud_tests.cpp
 	avpe_native_minimap_tests.cpp
 	avpe_native_mouse_buttons_tests.cpp
 	avpe_native_movie_input_tests.cpp

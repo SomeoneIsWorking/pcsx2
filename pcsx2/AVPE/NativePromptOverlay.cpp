@@ -2,6 +2,7 @@
 
 #include "AVPE/NativePromptOverlay.h"
 
+#include "AVPE/InputLayout.h"
 #include "AVPE/NativeKeyLabels.h"
 
 #include "ImGui/ImGuiManager.h"
@@ -18,13 +19,31 @@ namespace AVPE
 		NativePromptOverlay s_process_overlay;
 
 		inline constexpr ImU32 KeyCapFill = IM_COL32(28, 30, 34, 255);
-		inline constexpr ImU32 CoverFill = IM_COL32(16, 20, 24, 255);
 		inline constexpr ImU32 KeyCapBorder = IM_COL32(200, 204, 210, 255);
 		inline constexpr ImU32 KeyCapText = IM_COL32(240, 242, 245, 255);
 		inline constexpr float KeyCapRounding = 0.2f;
 		inline constexpr float KeyCapBorderWidth = 0.08f;
 		inline constexpr float LabelHeight = 0.55f;
 		inline constexpr float LabelPadding = 0.3f;
+
+		// By place on the pad, with the letters PC controllers have there.
+		const char* ControllerLabel(const PromptButton button)
+		{
+			switch (button)
+			{
+				case PromptButton::Triangle:
+					return "Y";
+				case PromptButton::Cross:
+					return "A";
+				case PromptButton::Circle:
+					return "B";
+				case PromptButton::Square:
+					return "X";
+				case PromptButton::R1:
+					return "RB";
+			}
+			return "";
+		}
 	} // namespace
 
 	std::optional<u32> PromptFrame::ItemForLetter(const char letter) const
@@ -78,18 +97,18 @@ namespace AVPE
 		};
 	}
 
-	std::string NativePromptOverlay::LabelFor(const PromptKey& key)
+	std::string NativePromptOverlay::LabelFor(const PromptRect& prompt, const bool controller)
 	{
-		switch (key.kind)
+		if (controller)
+			return ControllerLabel(prompt.button);
+		switch (prompt.key.kind)
 		{
 			case PromptKey::Kind::Confirm:
 				return NativeKeyLabels::Process().Get(NativeMenuInput::Action::Activate);
 			case PromptKey::Kind::Back:
 				return NativeKeyLabels::Process().Get(NativeMenuInput::Action::Cancel);
 			case PromptKey::Kind::Command:
-				return std::string(1, key.letter);
-			case PromptKey::Kind::Special:
-				return "Q  Dropship";
+				return std::string(1, prompt.key.letter);
 		}
 		return {};
 	}
@@ -102,18 +121,12 @@ namespace AVPE
 		}
 		ImDrawList* const draw = ImGui::GetBackgroundDrawList();
 		ImFont* const font = ImGuiManager::GetStandardFont();
-		for (const CoverRect& hidden : m_frame.covers)
-		{
-			const DisplayRect cover = MapToDisplay(
-				{.left = hidden.left, .top = hidden.top, .right = hidden.right, .bottom = hidden.bottom}, m_frame, display);
-			const float rounding = (cover.bottom - cover.top) * KeyCapRounding;
-			draw->AddRectFilled(ImVec2(cover.left, cover.top), ImVec2(cover.right, cover.bottom), CoverFill, rounding);
-		}
+		const bool controller = InputLayout::Process().IsController();
 		for (const PromptRect& prompt : m_frame.prompts)
 		{
 			const DisplayRect cover = MapToDisplay(prompt, m_frame, display);
 			const float height = cover.bottom - cover.top;
-			const std::string label = LabelFor(prompt.key);
+			const std::string label = LabelFor(prompt, controller);
 			float text_size = height * LabelHeight;
 			ImVec2 text = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, label.c_str());
 			const float room = cover.right - cover.left - height * LabelPadding;
@@ -131,10 +144,10 @@ namespace AVPE
 			}
 			const ImVec2 top_left(centre_x - width * 0.5f, cover.top);
 			const ImVec2 bottom_right(centre_x + width * 0.5f, cover.bottom);
-			draw->AddRectFilled(top_left, bottom_right, prompt.active ? KeyCapBorder : KeyCapFill, height * KeyCapRounding);
+			draw->AddRectFilled(top_left, bottom_right, KeyCapFill, height * KeyCapRounding);
 			draw->AddRect(top_left, bottom_right, KeyCapBorder, height * KeyCapRounding, height * KeyCapBorderWidth);
 			draw->AddText(font, text_size, ImVec2(centre_x - text.x * 0.5f, cover.top + (height - text.y) * 0.5f),
-				prompt.active ? KeyCapFill : KeyCapText, label.c_str());
+				KeyCapText, label.c_str());
 		}
 	}
 

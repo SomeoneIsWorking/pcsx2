@@ -4,6 +4,7 @@
 
 #include "AVPE/EECallShuttle.h"
 #include "AVPE/HttpJson.h"
+#include "AVPE/MissionHud.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/NativeMovieInput.h"
@@ -82,7 +83,7 @@ namespace AVPE::NativeMenuRoute
 		const auto jump = HttpJson::StringField(body, "jump");
 		bool accepted = false;
 		if (key && key->size() == 1)
-			accepted = commands.CardOrder((*key)[0]);
+			accepted = MissionHud::Process().Key((*key)[0]);
 		else if (group && group->size() == 1 && (*group)[0] >= '1' && (*group)[0] <= '4')
 		{
 			const u32 index = static_cast<u32>((*group)[0] - '1');

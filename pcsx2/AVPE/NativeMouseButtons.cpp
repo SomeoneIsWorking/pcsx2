@@ -2,8 +2,6 @@
 
 #include "AVPE/NativeMouseButtons.h"
 
-#include <utility>
-
 namespace AVPE
 {
 	namespace
@@ -48,7 +46,6 @@ namespace AVPE
 		if (edge == ButtonEdge::Press)
 		{
 			m_focused = nullptr;
-			m_command_pressed = false;
 			for (const ContextButton& context : ContextButtons)
 			{
 				if (NativeInputCallbacks::FindRegistered(
@@ -58,14 +55,7 @@ namespace AVPE
 					return {Call(context.focus, target.object)};
 				}
 			}
-			m_command_pressed = frame.context_command != 0;
 			return {};
-		}
-		if (std::exchange(m_command_pressed, false))
-		{
-			if (frame.context_command == 0)
-				return {};
-			return {Call(frame.context_command, frame.pointer)};
 		}
 		const ContextButton* focused = m_focused;
 		m_focused = nullptr;
@@ -81,7 +71,6 @@ namespace AVPE
 	void NativeMouseButtons::Reset()
 	{
 		m_focused = nullptr;
-		m_command_pressed = false;
 	}
 
 	NativeMouseButtons& NativeMouseButtons::Process()

@@ -4,9 +4,6 @@
 
 #include "AVPE/GuestObjects.h"
 #include "AVPE/NativeMenuItems.h"
-#include "AVPE/NativeStanceKeys.h"
-#include "AVPE/NativeUnitCommands.h"
-#include "AVPE/NativeUplinkButton.h"
 #include "MTGS.h"
 
 #include <algorithm>
@@ -177,15 +174,12 @@ namespace AVPE
 					static_cast<float>(pending.xmin) + offset->x,
 					static_cast<float>(pending.ymin) + offset->y, static_cast<float>(pending.xmax) + offset->x,
 					static_cast<float>(pending.ymax) + offset->y});
+				frame.prompts.back().button = pending.button;
 				const auto label = std::ranges::find(
 					drawn, pending.item + NativeDrawnItems::LabelNodeOffset, &NativeDrawnItems::Part::node);
 				if (label != drawn.end())
 					KeepOffLabel(label->rect, &frame.prompts.back());
-				const char armed = NativeUnitCommands::Process().Armed();
-				frame.prompts.back().active = armed != 0 && frame.prompts.back().key.letter == armed;
 			}
-			NativeStanceKeys::Add(drawn, read, &keys, &frame);
-			NativeUplinkButton::Add(drawn, read, &frame);
 		}
 		m_pending.clear();
 		// The glyph meshes live in MASTER.TBD, which a load can replace between frames.

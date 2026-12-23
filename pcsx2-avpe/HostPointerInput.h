@@ -5,6 +5,7 @@
 #include "AVPE/NativeInput.h"
 #include "AVPE/NativeItemPointer.h"
 #include "AVPE/NativeMenuInput.h"
+#include "AVPE/PresentedDisplay.h"
 
 #include <cstdint>
 #include <functional>
@@ -34,10 +35,12 @@ namespace AVPE
 			std::function<NativeItemPointer::Result(u32, float, float)> point_item;
 			// Fires the mission HUD's item drawn at a point.
 			std::function<NativeItemPointer::Result(float, float)> click_hud;
-			// Gives the armed order at the pointer; false when none is armed.
-			std::function<bool()> place_order;
-			// Drops the armed order; false when none is armed.
-			std::function<bool()> drop_order;
+			// Tells the PC mission HUD where the cursor is; empty outside the window.
+			std::function<void(std::optional<NormalizedPoint>)> point_mission_hud;
+			// Gives the mission HUD a primary or secondary press; false when it is not for it.
+			std::function<bool(bool, NativeInput::SelectionMode)> press_mission_hud;
+			// The cursor is on the mission HUD, not on the world.
+			std::function<bool()> on_mission_hud;
 			std::function<NativeInput::Result(float, float)> move_pointer;
 			std::function<NativeInput::ButtonResult(NativeInput::MouseButton, NativeInput::ButtonEdge, NativeInput::SelectionMode)>
 				button_edge;
@@ -50,10 +53,11 @@ namespace AVPE
 
 		// Coordinates are normalized to the presented guest image.
 		bool Move(float normalized_x, float normalized_y);
-		bool Press(Button button);
-		// Shift toggles and Ctrl selects the type; the mode reaches only a mission primary release.
+		// Shift toggles and Ctrl selects the type: a unit's picture on the mission HUD takes the mode
+		// of the press, the world that of the release.
+		bool Press(Button button, NativeInput::SelectionMode selection = NativeInput::SelectionMode::Replace);
 		bool Release(Button button, NativeInput::SelectionMode selection);
-		bool DoubleClick(Button button);
+		bool DoubleClick(Button button, NativeInput::SelectionMode selection = NativeInput::SelectionMode::Replace);
 		bool Wheel(float steps);
 		// The cursor left the window; edge scrolling stops until it returns.
 		void Leave();
@@ -62,10 +66,15 @@ namespace AVPE
 
 		// Fraction of the presented image at each edge that scrolls.
 		static inline constexpr float EdgeBand = 0.02f;
+		// Over the mission HUD only the very edge does.
+		static inline constexpr float HudEdgeBand = 0.002f;
 		static inline constexpr int MenuClickTicks = 30;
+		// The guest needs a frame to tell what the cursor is on now.
+		static inline constexpr int ContextTicks = 2;
 
 	private:
 		void ApplyMenuAction(NativeMenuInput::Action action);
+		bool PressWorld(Button button);
 		void ClickMenu(const NativeMenuInput::Result& menu);
 		// Activates the clicked menu item once the guest has focused it.
 		// False when the pointer is on no item.
@@ -89,6 +98,9 @@ namespace AVPE
 		float m_menu_wheel = 0.0f;
 		// Input ticks left for a clicked menu item to take the focus.
 		int m_menu_click_ticks = 0;
+		// Input ticks until a right press reaches the guest, and whether it was let go meanwhile.
+		int m_context_ticks = 0;
+		bool m_context_released = false;
 		std::unordered_set<Button> m_menu_buttons;
 		// Pressed on a key cap or a HUD item: the ground must not see the click.
 		std::unordered_set<Button> m_item_buttons;

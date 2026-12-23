@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -40,8 +41,9 @@ namespace
 		// The guest gives a pointed item the focus a little later.
 		bool focused = true;
 		int hud_clicks = 0;
-		bool armed = false;
-		int orders_placed = 0;
+		bool on_hud = false;
+		std::optional<AVPE::NormalizedPoint> hud_point;
+		std::vector<std::pair<bool, SelectionMode>> hud_presses;
 		int prompt_activations = 0;
 		std::vector<NativeMenuInput::Action> menu_actions;
 		std::vector<Edge> edges;
@@ -69,10 +71,12 @@ namespace
 				.click_hud = [this](float, float) {
 					hud_clicks += on_item ? 1 : 0;
 					return Item(); },
-				.place_order = [this] {
-					orders_placed += armed ? 1 : 0;
-					return std::exchange(armed, false); },
-				.drop_order = [this] { return std::exchange(armed, false); },
+				.point_mission_hud = [this](const std::optional<AVPE::NormalizedPoint> point) { hud_point = point; },
+				.press_mission_hud = [this](const bool primary, const SelectionMode mode) {
+					if (on_hud)
+						hud_presses.emplace_back(primary, mode);
+					return on_hud; },
+				.on_mission_hud = [this] { return on_hud; },
 				.move_pointer = [this](const float x, const float y) {
 					pointer_moves.emplace_back(x, y);
 					NativeInput::Result result;
@@ -99,6 +103,12 @@ namespace
 			};
 		}
 
+		void WaitForContext()
+		{
+			for (int tick = 0; tick < HostPointerInput::ContextTicks; tick++)
+				input.Tick();
+		}
+
 		NativeItemPointer::Result Item() const
 		{
 			return on_item ? NativeItemPointer::Result{NativeItemPointer::Status::Success, 0x01300000, focused} :
@@ -114,20 +124,34 @@ namespace
 		}
 	};
 
-	TEST_F(HostPointerInputTest, AnArmedOrderTakesTheNextGroundClick)
+	TEST_F(HostPointerInputTest, TheMissionHudTakesItsClicksWithTheirMode)
 	{
-		input.Move(0.5f, 0.5f);
-		armed = true;
-		input.Press(HostPointerInput::Button::Primary);
-		input.Release(HostPointerInput::Button::Primary, SelectionMode::Replace);
-		EXPECT_EQ(orders_placed, 1);
-		armed = true;
+		input.Move(0.5f, 0.95f);
+		ASSERT_TRUE(hud_point.has_value());
+		on_hud = true;
+		input.Press(HostPointerInput::Button::Primary, SelectionMode::Toggle);
+		input.Release(HostPointerInput::Button::Primary, SelectionMode::Toggle);
 		input.Press(HostPointerInput::Button::Secondary);
 		input.Release(HostPointerInput::Button::Secondary, SelectionMode::Replace);
-		EXPECT_EQ(orders_placed, 1);
+		const std::vector<std::pair<bool, SelectionMode>> expected{{true, SelectionMode::Toggle}, {false, SelectionMode::Replace}};
+		EXPECT_EQ(hud_presses, expected);
 		EXPECT_TRUE(edges.empty());
+		on_hud = false;
 		input.Press(HostPointerInput::Button::Primary);
 		EXPECT_EQ(edges.size(), 1u);
+		input.Leave();
+		EXPECT_FALSE(hud_point.has_value());
+	}
+
+	TEST_F(HostPointerInputTest, OnTheMissionHudOnlyTheVeryEdgeScrolls)
+	{
+		on_hud = true;
+		input.Move(0.01f, 0.95f);
+		input.Tick();
+		EXPECT_TRUE(camera_moves.empty());
+		input.Move(0.0f, 0.95f);
+		input.Tick();
+		EXPECT_EQ(camera_moves.size(), 1u);
 	}
 
 	TEST_F(HostPointerInputTest, MissionClicksReachTheGuestPointer)
@@ -136,6 +160,9 @@ namespace
 		EXPECT_TRUE(input.Release(HostPointerInput::Button::Primary, Replace));
 		EXPECT_TRUE(input.Press(HostPointerInput::Button::Secondary));
 		EXPECT_TRUE(input.Release(HostPointerInput::Button::Secondary, Replace));
+		// The guest first sees what is under the cursor.
+		EXPECT_EQ(edges.size(), 2u);
+		WaitForContext();
 		const std::vector<Edge> expected{
 			{MouseButton::Primary, ButtonEdge::Press},
 			{MouseButton::Primary, ButtonEdge::Release},
@@ -206,6 +233,7 @@ namespace
 		input.Release(HostPointerInput::Button::Primary, SelectionMode::Toggle);
 		input.Press(HostPointerInput::Button::Secondary);
 		input.Release(HostPointerInput::Button::Secondary, SelectionMode::SameType);
+		WaitForContext();
 		const std::vector<Edge> expected{
 			{MouseButton::Primary, ButtonEdge::Press},
 			{MouseButton::Primary, ButtonEdge::Release, SelectionMode::Toggle},

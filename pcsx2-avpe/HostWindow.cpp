@@ -1,7 +1,7 @@
 // AVPE-owned product window. Fork-local; independent of the PCSX2 GUI.
 #include "pcsx2-avpe/HostWindow.h"
 
-#include "AVPE/NativeUnitCommands.h"
+#include "AVPE/InputLayout.h"
 #include "AVPE/PresentedDisplay.h"
 
 #include "pcsx2-avpe/HostBackend.h"
@@ -180,7 +180,7 @@ namespace AVPE
 			if (watched == m_surface && event->type() == QEvent::MouseMove)
 			{
 				const QMouseEvent* const mouse_event = static_cast<QMouseEvent*>(event);
-				NativeUnitCommands::Process().SeeKeyboardOrMouse();
+				InputLayout::Process().SeeKeyboardOrMouse();
 				// The guest image is letterboxed inside the surface, in device pixels.
 				const std::optional<DisplayRect> display = PresentedDisplay::Process().Load();
 				const float scale = static_cast<float>(m_surface->devicePixelRatio());
@@ -208,15 +208,16 @@ namespace AVPE
 					button = HostPointerInput::Button::Secondary;
 				if (button.has_value())
 				{
-					if (event->type() == QEvent::MouseButtonDblClick)
-						return m_pointer_input.DoubleClick(*button);
-					if (event->type() == QEvent::MouseButtonPress)
-						return m_pointer_input.Press(*button);
+					InputLayout::Process().SeeKeyboardOrMouse();
 					NativeInput::SelectionMode selection = NativeInput::SelectionMode::Replace;
 					if (mouse_event->modifiers().testFlag(Qt::ShiftModifier))
 						selection = NativeInput::SelectionMode::Toggle;
 					else if (mouse_event->modifiers().testFlag(Qt::ControlModifier))
 						selection = NativeInput::SelectionMode::SameType;
+					if (event->type() == QEvent::MouseButtonDblClick)
+						return m_pointer_input.DoubleClick(*button, selection);
+					if (event->type() == QEvent::MouseButtonPress)
+						return m_pointer_input.Press(*button, selection);
 					return m_pointer_input.Release(*button, selection);
 				}
 			}

@@ -87,22 +87,6 @@ namespace AVPE::NativeItemPointer
 		return result;
 	}
 
-	bool ArmPlacedOrder(const u32 item)
-	{
-		u32 vtable = 0;
-		if (!GuestObjects::ReadWord(item, &vtable) ||
-			(vtable != Symbol::__vt__19GWaypointMoveButton && vtable != Symbol::__vt__12GGuardButton))
-		{
-			return false;
-		}
-		const PromptFrame frame = NativePromptPlacement::Process().Capture();
-		const auto prompt = std::ranges::find(frame.prompts, item, &PromptRect::item);
-		if (prompt == frame.prompts.end())
-			return false;
-		NativeUnitCommands::Process().Arm(prompt->key.letter);
-		return true;
-	}
-
 	Result ClickHud(const float normalized_x, const float normalized_y)
 	{
 		Result result;
@@ -128,11 +112,10 @@ namespace AVPE::NativeItemPointer
 			result.item = NativeDrawnItems::Process().ItemAt(orders, normalized_x, normalized_y);
 			if (result.item == 0)
 				return result;
-			ArmPlacedOrder(result.item);
 			result.status = Status::Success;
 			return result;
 		}
-		if (result.status != Status::Success || ArmPlacedOrder(result.item))
+		if (result.status != Status::Success)
 			return result;
 		const NativeMenuInput::Result activation = NativeMenuInput::ActivateItem(result.item);
 		return activation.Succeeded() ? result : Fail(result, Status::ShuttleFailure, activation.error);

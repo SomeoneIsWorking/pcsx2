@@ -1,0 +1,172 @@
+// What the PC mission HUD shows, read from AVP:E's own objects. Fork-local.
+
+#include "AVPE/MissionHudModel.h"
+
+#include "AVPE/NativeDrawnItems.h"
+#include "AVPE/NativeMenuItems.h"
+#include "AVPE/NativeMinimap.h"
+#include "AVPE/NativePromptPlacement.h"
+#include "AVPE/NativeUnitCommands.h"
+
+#include <bit>
+#include <cmath>
+
+namespace AVPE
+{
+	namespace
+	{
+		constexpr u32 FirstChildOffset = 0x08;
+		constexpr u32 NextSiblingOffset = 0x10;
+		constexpr u32 FocusFrameNodeOffset = 0x23C;
+
+		using Access = NativeInputCallbacks::Access;
+
+		bool ReadFloat(const Access& read, const u32 address, float* const value)
+		{
+			u32 bits = 0;
+			if (!read.word(address, &bits))
+				return false;
+			*value = std::bit_cast<float>(bits);
+			return std::isfinite(*value);
+		}
+
+		std::string ReadText(const Access& read, const u32 address)
+		{
+			constexpr u32 MaxLength = 40;
+			std::string text;
+			for (u32 index = 0; read.is_address(address & ~3u) && index < MaxLength; index++)
+			{
+				u32 word = 0;
+				if (!read.word((address + index) & ~3u, &word))
+					break;
+				const char character = static_cast<char>(word >> (((address + index) & 3) * 8));
+				if (character == 0)
+					break;
+				text.push_back(character);
+			}
+			return text;
+		}
+
+		void ReadUnits(const Access& read, std::vector<MissionHudUnit>* const units)
+		{
+			u32 pointer = 0;
+			u32 selection = 0;
+			u32 data = 0;
+			u32 count = 0;
+			if (!read.word(MissionHudModel::PointerInstance, &pointer) || !read.is_object(pointer) ||
+				!read.word(pointer + MissionHudModel::SelectionOffset, &selection) || selection == 0 ||
+				!read.word(selection, &data) || !read.word(selection + 4, &count) || count > MissionHudModel::MaxUnits)
+			{
+				return;
+			}
+			for (u32 index = 0; index < count; index++)
+			{
+				u32 mark = 0;
+				MissionHudUnit unit;
+				if (read.word(data + index * sizeof(u32), &mark) && mark != 0 &&
+					read.word(mark + MissionHudModel::MarkObjectOffset, &unit.object) && read.is_object(unit.object) &&
+					read.word(unit.object, &unit.vtable) &&
+					read.word(unit.object + MissionHudModel::ObjectHandleOffset, &unit.handle) &&
+					ReadFloat(read, unit.object + MissionHudModel::HealthOffset, &unit.health) &&
+					ReadFloat(read, unit.object + MissionHudModel::MaxHealthOffset, &unit.max_health) &&
+					read.word(unit.object + MissionHudModel::StanceOffset, &unit.stance))
+				{
+					units->push_back(unit);
+				}
+			}
+		}
+
+		// Every item under the current menu, the menu itself included.
+		void ReadItems(const Access& read, const u32 menu, MissionHudModel* const model)
+		{
+			std::vector<u32> pending{menu};
+			for (u32 seen = 0; !pending.empty() && seen < MissionHudModel::MaxItems; seen++)
+			{
+				const u32 item = pending.back();
+				pending.pop_back();
+				u32 vtable = 0;
+				u32 child = 0;
+				u32 next = 0;
+				if (!read.is_object(item) || !read.word(item, &vtable) || !read.word(item + FirstChildOffset, &child) ||
+					!read.word(item + NextSiblingOffset, &next))
+				{
+					continue;
+				}
+				if (next != 0 && item != menu)
+					pending.push_back(next);
+				// The mission's messages stay the game's own.
+				if (vtable == Symbol::__vt__21GScrollingTextDisplay)
+					continue;
+				if (child != 0)
+					pending.push_back(child);
+				for (const u32 node : {NativeDrawnItems::PictureNodeOffset, NativeDrawnItems::LabelNodeOffset, FocusFrameNodeOffset})
+					model->replaced_nodes.insert(item + node);
+
+				u32 word = 0;
+				if (vtable == Symbol::__vt__12GStatSubMenu && read.word(item + NativePromptPlacement::ItemTextOffset, &word))
+				{
+					model->lead_name = ReadText(read, word);
+				}
+				else if (vtable == Symbol::__vt__20GDropShipTimerButton)
+				{
+					u32 world = 0;
+					u32 player = 0;
+					float start = 0.0f;
+					float duration = 0.0f;
+					float now = 0.0f;
+					if (read.word(MissionHudModel::WorldInstance, &world) && read.word(world + MissionHudModel::PlayerOffset, &player) &&
+						ReadFloat(read, player + MissionHudModel::DropshipStartOffset, &start) && start > 0.0f &&
+						ReadFloat(read, item + MissionHudModel::DropshipDurationOffset, &duration) &&
+						ReadFloat(read, MissionHudModel::GameTimeAddress, &now))
+					{
+						model->dropship_seconds = std::max(0.0f, start + duration - now);
+					}
+				}
+				else if (read.word(item + NativeMenuItems::ItemHotkeyOffset, &word) && word == NativeUnitCommands::SpecialHotkey)
+				{
+					model->special_item = item;
+					read.word(item + MissionHudModel::ItemNameOffset, &model->special_name);
+				}
+			}
+		}
+	} // namespace
+
+	MissionHudModel MissionHudModel::Read(const NativeInputCallbacks::Access& read)
+	{
+		MissionHudModel model;
+		u32 hud = 0;
+		u32 menu = 0;
+		u32 vtable = 0;
+		u32 map_menu = 0;
+		u32 paused = 0;
+		u32 world = 0;
+		u32 player = 0;
+		u32 input_device = 0;
+		// Stays 0 until the briefing is over.
+		float time = 0.0f;
+		NativeInputCallbacks::Registry registry;
+		NativeInputCallbacks::Target intro;
+		if (!read.word(HudInstance, &hud) || !read.is_object(hud) || !read.word(hud + CurrentMenuOffset, &menu) ||
+			!read.is_object(menu) || !read.word(menu, &vtable) || vtable == Symbol::__vt__13GOrderingMenu ||
+			!read.word(NativeMinimap::MinimapMenuInstance, &map_menu) || map_menu == 0 ||
+			!ReadFloat(read, GameTimeAddress, &time) || time <= 0.0f ||
+			!read.word(PausedAddress, &paused) || (paused & 0xFF) != 0 || !read.word(WorldInstance, &world) ||
+			!read.is_object(world) || !read.word(world + PlayerOffset, &player) || !read.is_object(player) ||
+			!read.word(NativeInputCallbacks::InputDeviceSingleton, &input_device) ||
+			!NativeInputCallbacks::ReadRegistry(input_device, read, &registry) ||
+			NativeInputCallbacks::FindRegistered(registry.entries, registry.count, Symbol::__vt__15GSkipLevelIntro,
+				NativeInputCallbacks::MenuItemHotKeyActivate, &intro, read))
+		{
+			return model;
+		}
+		model.shown = true;
+		ReadUnits(read, &model.units);
+		ReadItems(read, menu, &model);
+		ReadFloat(read, player + CreditsOffset, &model.credits);
+		read.word(player + UnitCountOffset, &model.unit_count);
+		read.word(player + UnitCapOffset, &model.unit_cap);
+		for (u32 group = 0; group < model.groups.size(); group++)
+			read.word(player + GroupsOffset + group * GroupStride + 4, &model.groups[group]);
+		return model;
+	}
+} // namespace AVPE

@@ -4,6 +4,8 @@
 
 #include "pcsx2-avpe/HostMenuBindings.h"
 
+#include "AVPE/InputLayout.h"
+#include "AVPE/MissionHud.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeCameraInput.h"
 #include "AVPE/NativeMenuInput.h"
@@ -46,12 +48,17 @@ namespace AVPE
 
 	bool HostInputRouter::HandleKeyPress(const QKeyEvent& event)
 	{
-		NativeUnitCommands::Process().SeeKeyboardOrMouse();
+		InputLayout::Process().SeeKeyboardOrMouse();
 		const std::optional<NativeMenuInput::Action> action = HostMenuBindings::ActionForKey(event.key());
 		if (!action.has_value())
 			return HandleCommandKey(event);
 		if (m_camera_keys.contains(event.key()))
 			return true;
+		if (*action == NativeMenuInput::Action::Cancel && MissionHud::Process().Cancel())
+		{
+			m_consumed_keys.insert(event.key());
+			return true;
+		}
 		if (event.isAutoRepeat() &&
 			(*action == NativeMenuInput::Action::Activate || *action == NativeMenuInput::Action::Cancel))
 			return m_consumed_keys.contains(event.key());
@@ -87,6 +94,12 @@ namespace AVPE
 		if (event.isAutoRepeat())
 			return m_consumed_keys.contains(key);
 		// Qt::Key_A..Key_Z are the ASCII capitals.
+		if (NativeMenuInput::Inspect().status == NativeMenuInput::Status::MenuUnavailable &&
+			MissionHud::Process().Key(static_cast<char>(key)))
+		{
+			m_consumed_keys.insert(key);
+			return true;
+		}
 		const std::optional<u32> item =
 			NativePromptPlacement::Process().Capture().ItemForLetter(static_cast<char>(key));
 		if (!item.has_value())
@@ -94,10 +107,7 @@ namespace AVPE
 			if (key == SpecialKey)
 				return NativeMenuInput::Inspect().status == NativeMenuInput::Status::MenuUnavailable &&
 				       HandleUnitKey(event);
-			if (!NativeUnitCommands::Process().CardOrder(static_cast<char>(key)))
-				return false;
-			m_consumed_keys.insert(key);
-			return true;
+			return false;
 		}
 		m_consumed_keys.insert(key);
 		const NativeMenuInput::Result result = NativeMenuInput::ActivateItem(*item);

@@ -27,8 +27,6 @@ namespace AVPE::NativeItemPointer
 	// Points are normalized to the presented image.
 	// Focuses the item of this menu under the point, as moving to it with the pad does.
 	Result Point(u32 menu, float normalized_x, float normalized_y);
-	// Arms the order of a card item that needs a place on the ground; false for any other.
-	bool ArmPlacedOrder(u32 item);
 	// Fires the item of the shown HUD menu under the point, as its pad button does. A greyed
 	// order there takes the click and does nothing.
 	Result ClickHud(float normalized_x, float normalized_y);

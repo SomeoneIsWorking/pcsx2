@@ -3,8 +3,8 @@
 #include "pcsx2-avpe/HostPointerInput.h"
 
 #include "AVPE/GuestSymbols.h"
+#include "AVPE/MissionHud.h"
 #include "AVPE/NativePromptPlacement.h"
-#include "AVPE/NativeUnitCommands.h"
 
 #include <lucent/log.h>
 
@@ -30,14 +30,6 @@ namespace AVPE
 					return NativeMenuInput::Apply(NativeMenuInput::Action::Activate);
 				case PromptKey::Kind::Back:
 					return NativeMenuInput::Apply(NativeMenuInput::Action::Cancel);
-				case PromptKey::Kind::Special:
-				{
-					NativeMenuInput::Result result;
-					// Refused only while an earlier command still runs.
-					NativeUnitCommands::Process().UseSpecial();
-					result.status = NativeMenuInput::Status::Success;
-					return result;
-				}
 				case PromptKey::Kind::Command:
 					break;
 			}
@@ -51,8 +43,6 @@ namespace AVPE
 			{
 				return false;
 			}
-			if (NativeItemPointer::ArmPlacedOrder(prompt->item))
-				return true;
 			const NativeMenuInput::Result result = ActivatePrompt(*prompt);
 			if (!result.Succeeded())
 			{
@@ -70,8 +60,9 @@ namespace AVPE
 			.activate_prompt = &ActivatePromptAt,
 			.point_item = &NativeItemPointer::Point,
 			.click_hud = &NativeItemPointer::ClickHud,
-			.place_order = [] { return NativeUnitCommands::Process().PlaceArmed(); },
-			.drop_order = [] { return NativeUnitCommands::Process().Disarm(); },
+			.point_mission_hud = [](const std::optional<NormalizedPoint> point) { MissionHud::Process().Point(point); },
+			.press_mission_hud = [](const bool primary, const NativeInput::SelectionMode mode) { return MissionHud::Process().Press(primary, mode); },
+			.on_mission_hud = [] { return MissionHud::Process().IsUnderPointer(); },
 			.move_pointer = [](const float x, const float y) { return NativeInput::MoveAbsolute(x, y); },
 			.button_edge = [](const NativeInput::MouseButton button, const NativeInput::ButtonEdge edge, const NativeInput::SelectionMode selection) { return NativeInput::ApplyButtonEdge(button, edge, selection); },
 			.camera = [](const NativeCameraInput::Action action, const float x, const float y) { return NativeCameraInput::Apply(action, x, y); },
@@ -86,6 +77,7 @@ namespace AVPE
 	bool HostPointerInput::Move(const float normalized_x, const float normalized_y)
 	{
 		m_position = Position{normalized_x, normalized_y};
+		m_guest.point_mission_hud(NormalizedPoint{normalized_x, normalized_y});
 		m_mission_position.reset();
 		const NativeMenuInput::Result menu = m_guest.inspect_menu();
 		if (menu.Succeeded())
@@ -120,7 +112,7 @@ namespace AVPE
 		return true;
 	}
 
-	bool HostPointerInput::Press(const Button button)
+	bool HostPointerInput::Press(const Button button, const NativeInput::SelectionMode selection)
 	{
 		if (m_menu_buttons.contains(button) || m_item_buttons.contains(button) ||
 			m_gameplay_buttons.contains(button) || m_minimap_buttons.contains(button))
@@ -150,6 +142,11 @@ namespace AVPE
 			return true;
 		}
 
+		if (m_guest.press_mission_hud(button == Button::Primary, selection))
+		{
+			m_item_buttons.insert(button);
+			return true;
+		}
 		if (button == Button::Primary && JumpToMinimapPointer())
 		{
 			m_minimap_buttons.insert(button);
@@ -160,11 +157,19 @@ namespace AVPE
 			m_item_buttons.insert(button);
 			return true;
 		}
-		if (button == Button::Primary ? m_guest.place_order() : m_guest.drop_order())
+		if (button == Button::Secondary)
 		{
-			m_item_buttons.insert(button);
+			m_context_ticks = ContextTicks;
+			m_context_released = false;
+			m_gameplay_buttons.insert(button);
 			return true;
 		}
+		return PressWorld(button);
+	}
+
+	bool HostPointerInput::PressWorld(const Button button)
+	{
+		m_gameplay_buttons.erase(button);
 		const NativeInput::ButtonResult result = m_guest.button_edge(NativeButtonFor(button), NativeInput::ButtonEdge::Press, NativeInput::SelectionMode::Replace);
 		if (result.Succeeded())
 		{
@@ -247,6 +252,11 @@ namespace AVPE
 		{
 			return false;
 		}
+		if (button == Button::Secondary && m_context_ticks > 0)
+		{
+			m_context_released = true;
+			return true;
+		}
 		const NativeInput::ButtonResult result =
 			m_guest.button_edge(NativeButtonFor(button), NativeInput::ButtonEdge::Release,
 				button == Button::Primary ? selection : NativeInput::SelectionMode::Replace);
@@ -261,13 +271,13 @@ namespace AVPE
 		return true;
 	}
 
-	bool HostPointerInput::DoubleClick(const Button button)
+	bool HostPointerInput::DoubleClick(const Button button, const NativeInput::SelectionMode selection)
 	{
 		// A menu item already activated on the first click; in a mission the guest times the
 		// second click itself.
 		if (m_guest.inspect_menu().status == NativeMenuInput::Status::MenuUnavailable)
 		{
-			return Press(button);
+			return Press(button, selection);
 		}
 		m_suppressed_double_click_releases.insert(button);
 		return true;
@@ -321,10 +331,17 @@ namespace AVPE
 	{
 		m_position.reset();
 		m_mission_position.reset();
+		m_guest.point_mission_hud(std::nullopt);
 	}
 
 	void HostPointerInput::Tick()
 	{
+		if (m_context_ticks > 0 && --m_context_ticks == 0)
+		{
+			PressWorld(Button::Secondary);
+			if (std::exchange(m_context_released, false))
+				Release(Button::Secondary, NativeInput::SelectionMode::Replace);
+		}
 		if (m_menu_click_ticks > 0)
 		{
 			const NativeMenuInput::Result menu = m_guest.inspect_menu();
@@ -342,9 +359,10 @@ namespace AVPE
 		{
 			return;
 		}
-		const auto axis = [](const float value) {
-			return value <= EdgeBand ? -1.0f : value >= 1.0f - EdgeBand ? 1.0f :
-			                                                              0.0f;
+		const float band = m_guest.on_mission_hud() ? HudEdgeBand : EdgeBand;
+		const auto axis = [band](const float value) {
+			return value <= band ? -1.0f : value >= 1.0f - band ? 1.0f :
+			                                                      0.0f;
 		};
 		const float x = axis(m_mission_position->x);
 		const float y = axis(m_mission_position->y);

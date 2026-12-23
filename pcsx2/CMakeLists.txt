@@ -111,8 +111,6 @@ set(pcsx2Sources
 	AVPE/NativeKeyLabels.cpp
 	AVPE/NativePromptGap.cpp
 	AVPE/NativeSaveCard.cpp
-	AVPE/NativeStanceKeys.cpp
-	AVPE/NativeUplinkButton.cpp
 	AVPE/NativeTbdText.cpp
 	AVPE/NativePromptKeys.cpp
 	AVPE/NativePromptOverlay.cpp
@@ -150,6 +148,11 @@ set(pcsx2Sources
 	AVPE/HttpJson.cpp
 	AVPE/NativeMenuInput.cpp
 	AVPE/NativeMenuItems.cpp
+	AVPE/InputLayout.cpp
+	AVPE/MissionHud.cpp
+	AVPE/MissionHudLayout.cpp
+	AVPE/MissionHudModel.cpp
+	AVPE/MissionHudView.cpp
 	AVPE/NativeUnitCommands.cpp
 	AVPE/NativeMouseButtons.cpp
 	AVPE/NativeStatPanel.cpp

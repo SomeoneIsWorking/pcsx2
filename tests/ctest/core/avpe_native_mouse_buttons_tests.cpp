@@ -139,14 +139,6 @@ namespace
 		EXPECT_EQ(Click(MouseButton::Secondary), expected);
 	}
 
-	TEST_F(NativeMouseButtonsTest, WithTheOrderCardUpARightClickRunsThePointersCommand)
-	{
-		frame.context_command = 0x001B2D60;
-		EXPECT_TRUE(Edge(MouseButton::Secondary, ButtonEdge::Press).empty());
-		EXPECT_EQ(Edge(MouseButton::Secondary, ButtonEdge::Release), (Calls{{0x001B2D60, {pointer, 0, 0, 0}}}));
-		EXPECT_TRUE(Edge(MouseButton::Secondary, ButtonEdge::Release).empty());
-	}
-
 	TEST_F(NativeMouseButtonsTest, RightClickWithoutAContextButtonDoesNothing)
 	{
 		EXPECT_TRUE(Click(MouseButton::Secondary).empty());

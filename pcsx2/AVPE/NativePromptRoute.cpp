@@ -39,8 +39,6 @@ namespace AVPE::NativePromptRoute
 					return "back";
 				case PromptKey::Kind::Command:
 					return std::string(1, key.letter);
-				case PromptKey::Kind::Special:
-					return "special";
 			}
 			return {};
 		}

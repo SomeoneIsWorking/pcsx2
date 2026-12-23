@@ -18,8 +18,6 @@ namespace AVPE
 			Confirm,
 			Back,
 			Command,
-			// The selected unit type's own action.
-			Special,
 		};
 
 		Kind kind = Kind::Confirm;
