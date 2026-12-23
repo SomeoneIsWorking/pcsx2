@@ -15,6 +15,8 @@ namespace AVPE
 		void Tick();
 
 	private:
+		// A letter of a new profile's name, while the screen for it is there.
+		bool TypeName(const QKeyEvent& event);
 		// A letter triggers the prompted item it names this frame.
 		bool HandleCommandKey(const QKeyEvent& event);
 		// Control groups, the event and base jumps; only when no navigation menu is active.

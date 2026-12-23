@@ -9,6 +9,7 @@
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeCameraInput.h"
 #include "AVPE/NativeMenuInput.h"
+#include "AVPE/NativeProfileName.h"
 #include "AVPE/NativePromptPlacement.h"
 
 #include <lucent/log.h>
@@ -46,9 +47,33 @@ namespace AVPE
 		}
 	}
 
+	// The game's font has no accents.
+	static char PlainLetter(const QString& text)
+	{
+		if (text.isEmpty())
+			return 0;
+		if (text[0] == QChar(0x131))
+			return 'i';
+		const QChar letter = text.normalized(QString::NormalizationForm_KD)[0];
+		return letter.unicode() >= 0x20 && letter.unicode() < 0x7F ? letter.toLatin1() : 0;
+	}
+
+	bool HostInputRouter::TypeName(const QKeyEvent& event)
+	{
+		if ((event.modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) != 0)
+			return false;
+		const char letter = event.key() == Qt::Key_Backspace ? NativeProfileName::Backspace : PlainLetter(event.text());
+		if (letter == 0 || !NativeProfileName::Process().Type(letter))
+			return false;
+		m_consumed_keys.insert(event.key());
+		return true;
+	}
+
 	bool HostInputRouter::HandleKeyPress(const QKeyEvent& event)
 	{
 		InputLayout::Process().SeeKeyboardOrMouse();
+		if (TypeName(event))
+			return true;
 		const std::optional<NativeMenuInput::Action> action = HostMenuBindings::ActionForKey(event.key());
 		if (!action.has_value())
 			return HandleCommandKey(event);

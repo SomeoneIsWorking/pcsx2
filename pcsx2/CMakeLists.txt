@@ -94,6 +94,7 @@ set(pcsx2Sources
 	AVPE/EECallShuttle.cpp
 	AVPE/GuestObjects.cpp
 	AVPE/NativeProfileContract.cpp
+	AVPE/NativeProfileName.cpp
 	AVPE/NativeSaveCalls.cpp
 	AVPE/NativeSaveFolder.cpp
 	AVPE/NativeSaveImport.cpp

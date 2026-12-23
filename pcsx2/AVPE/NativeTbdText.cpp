@@ -42,6 +42,8 @@ namespace AVPE
 			// In this font 0xAC is the Cross button.
 			{"Press  \xac  to Skip Intro",
 				"Press {key} to Skip"},
+			{"Create Profile?",
+				"Profile Name:"},
 			{"Press START button",
 				"Press {key}"},
 			{"    The controller in controller port 1\n      has been removed. Reinsert the\n    controller into controller port 1\n        and press the START button\n         to continue with the game.",

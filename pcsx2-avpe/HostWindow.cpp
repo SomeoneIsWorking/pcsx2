@@ -3,6 +3,7 @@
 
 #include "AVPE/InputLayout.h"
 #include "AVPE/MissionPortraits.h"
+#include "AVPE/NativeProfileName.h"
 #include "AVPE/PresentedDisplay.h"
 
 #include "pcsx2-avpe/HostBackend.h"
@@ -51,6 +52,7 @@ namespace AVPE
 			m_input_router.Tick();
 			m_pointer_input.Tick();
 			MissionPortraits::Process().Tick();
+			NativeProfileName::Process().Tick();
 		});
 		m_input_timer.start();
 		m_backend.ConnectWindow(*this);
