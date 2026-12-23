@@ -25,6 +25,16 @@ namespace AVPE
 		u32 stance = 0;
 	};
 
+	// A kind of unit the player may order, from the guest's tech tree.
+	struct MissionHudOffer
+	{
+		// The CRC of the class's name.
+		u32 name = 0;
+		bool upgradable = false;
+
+		bool operator==(const MissionHudOffer&) const = default;
+	};
+
 	struct MissionHudModel
 	{
 		static inline constexpr u32 HudInstance = Symbol::pThe__11GInGameMenu;
@@ -46,11 +56,15 @@ namespace AVPE
 		static inline constexpr u32 WorldInstance = Symbol::pThe__9GAvPWorld;
 		// GAvPWorld's GPlayerManager of the human player.
 		static inline constexpr u32 PlayerOffset = 0x78;
+		static inline constexpr u32 SupplyUnderwayOffset = 0xEC;
+		static inline constexpr u32 DropshipUnderwayOffset = 0xF0;
 		static inline constexpr u32 DropshipStartOffset = 0xF4;
 		static inline constexpr u32 CreditsOffset = 0x190;
 		// Four ZArrays of handles.
 		static inline constexpr u32 GroupsOffset = 0x2E4;
 		static inline constexpr u32 GroupStride = 0x10;
+		// A ZArray of the handles of the units that can call for more: Comm Techs, shrines or Queens.
+		static inline constexpr u32 BasesOffset = 0x3C0;
 		static inline constexpr u32 UnitCountOffset = 0x508;
 		static inline constexpr u32 UnitCapOffset = 0x50C;
 		static inline constexpr u32 DropshipDurationOffset = 0x24C;
@@ -59,6 +73,10 @@ namespace AVPE
 		static inline constexpr u32 ItemNameOffset = 0x1C;
 		static inline constexpr u32 MaxUnits = 64;
 		static inline constexpr u32 MaxItems = 256;
+		static inline constexpr u32 TechTreeInstance = Symbol::pThe__10GxTechTree;
+		static inline constexpr u32 TechEntriesOffset = 0x38;
+		static inline constexpr u32 TechEntrySize = 8;
+		static inline constexpr u32 MaxTechEntries = 128;
 
 		// A mission is on and the player may give orders.
 		bool shown = false;
@@ -74,6 +92,11 @@ namespace AVPE
 		u32 unit_cap = 0;
 		// Seconds until the dropship lands; negative when none is under way.
 		float dropship_seconds = -1.0f;
+		bool dropship_underway = false;
+		u32 supply_underway = 0;
+		// The unit that would call the dropship, a selected one first; 0 when there is none.
+		u32 base = 0;
+		std::vector<MissionHudOffer> offers;
 		std::array<u32, 4> groups{};
 		// Where the guest draws the minimap, normalized to the picture; empty when unknown.
 		DisplayRect map;
@@ -84,6 +107,8 @@ namespace AVPE
 		// The CRender nodes of the original HUD's pictures and labels, which the PC HUD replaces.
 		std::unordered_set<u32> replaced_nodes;
 
+		// The text at this address, up to its end or this many letters.
+		static std::string ReadText(const NativeInputCallbacks::Access& read, u32 address, u32 max_length = 40);
 		static MissionHudModel Read(const NativeInputCallbacks::Access& read);
 
 		// CCRC32::GetCRC: CRC-32 without the final inversion.

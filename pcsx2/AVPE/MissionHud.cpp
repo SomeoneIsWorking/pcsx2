@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <utility>
 
 namespace AVPE
@@ -26,10 +27,17 @@ namespace AVPE
 		constexpr float GuestHeight = 448.0f;
 		// The window GMiniMap is drawn in.
 		constexpr u32 MapWindow = 0;
+		constexpr u32 HumanPlayer = 1;
+
+		// The guest compares whole registers, where a 32-bit value is sign-extended.
+		u64 Argument(const u32 value)
+		{
+			return static_cast<u64>(static_cast<s64>(static_cast<s32>(value)));
+		}
 
 		EECallShuttle::Request Call(const u32 function, const u32 a0, const u32 a1 = 0)
 		{
-			return {.function = function, .arguments = {a0, a1, 0, 0}};
+			return {.function = function, .arguments = {Argument(a0), Argument(a1), 0, 0}};
 		}
 
 		bool ControllerMoved(const u32 input_device, const NativeInputCallbacks::Access& read)
@@ -149,6 +157,13 @@ namespace AVPE
 			std::lock_guard lock(m_mutex);
 			if (model.units.empty())
 				m_view.armed.reset();
+			// Another selection wants its own orders.
+			const bool selected_anew = std::ranges::any_of(model.units, [this](const MissionHudUnit& unit) {
+				return std::ranges::find(m_view.model.units, unit.handle, &MissionHudUnit::handle) == m_view.model.units.end();
+			});
+			if (selected_anew || !MissionHudShop::Offered(model))
+				m_view.shop = {};
+			m_view.shop.Follow(model);
 			m_view.model = std::move(model);
 		}
 		return m_replaced.contains(node);
@@ -177,7 +192,7 @@ namespace AVPE
 		const std::optional<DisplayRect> display = PresentedDisplay::Process().Load();
 		if (!view.model.shown || !view.cursor.has_value() || !display.has_value())
 			return {};
-		return MissionHudLayout::Make(*display, view.model)
+		return MissionHudLayout::Make(*display, view.model, view.shop)
 		    .At(std::lerp(display->left, display->right, view.cursor->x), std::lerp(display->top, display->bottom, view.cursor->y),
 				view.model);
 	}
@@ -200,6 +215,12 @@ namespace AVPE
 				SendRoute();
 				return true;
 			}
+			if (view.shop.open)
+			{
+				// The world still takes its right click.
+				ActInShop(target, false, view);
+				return target.kind != HudTarget::Kind::None;
+			}
 			return Cancel() || target.kind != HudTarget::Kind::None;
 		}
 		switch (target.kind)
@@ -220,6 +241,13 @@ namespace AVPE
 			case HudTarget::Kind::Group:
 				if (!NativeUnitCommands::Process().RecallGroup(target.index))
 					lucent::info("avpe-mission-hud", "group {} not selected: an earlier command still runs", target.index + 1);
+				return true;
+			case HudTarget::Kind::Offer:
+			case HudTarget::Kind::Upgrade:
+			case HudTarget::Kind::Chosen:
+			case HudTarget::Kind::Send:
+			case HudTarget::Kind::Close:
+				ActInShop(target, true, view);
 				return true;
 			case HudTarget::Kind::Unit:
 			{
@@ -245,9 +273,16 @@ namespace AVPE
 	bool MissionHud::Key(const char letter)
 	{
 		const View view = Capture();
-		const HudCommandInfo* const info = MissionHudLayout::ForKey(letter);
 		if (!view.model.shown)
 			return false;
+		if (view.shop.open)
+		{
+			// Only which cell holds what matters, so any window does.
+			constexpr DisplayRect AnyWindow{0.0f, 0.0f, 1280.0f, 720.0f};
+			ActInShop(MissionHudLayout::Make(AnyWindow, view.model, view.shop).ForShopKey(letter), true, view);
+			return true;
+		}
+		const HudCommandInfo* const info = MissionHudLayout::ForKey(letter);
 		if (info != nullptr && MissionHudLayout::Offers(view.model, info->command))
 			Choose(info->command, view);
 		// No letter does anything else while this HUD is up.
@@ -258,7 +293,17 @@ namespace AVPE
 	{
 		std::lock_guard lock(m_mutex);
 		m_view.places = 0;
-		return std::exchange(m_view.armed, std::nullopt).has_value();
+		const bool was_open = std::exchange(m_view.shop, {}).open;
+		return std::exchange(m_view.armed, std::nullopt).has_value() || was_open;
+	}
+
+	bool MissionHud::Confirm()
+	{
+		const View view = Capture();
+		if (!view.model.shown || !view.shop.open)
+			return false;
+		ActInShop({HudTarget::Kind::Send, 0}, true, view);
+		return true;
 	}
 
 	void MissionHud::Choose(const HudCommand command, const View& view)
@@ -269,6 +314,12 @@ namespace AVPE
 			const NativeMenuInput::Result result = NativeMenuInput::ActivateItem(view.model.special_item);
 			if (!result.Succeeded())
 				lucent::warn("avpe-mission-hud", "the special order was refused: {}", result.error);
+			return;
+		}
+		if (command == HudCommand::Reinforce)
+		{
+			Cancel();
+			OpenShop(view.model);
 			return;
 		}
 		if (!MissionHudLayout::Info(command).placed)
@@ -323,6 +374,7 @@ namespace AVPE
 				return {Call(Symbol::CommandChangeAttitude__11GAvPPointerFQ25GUnit19AttitudeSettingEnum, pointer,
 					static_cast<u32>(command) - static_cast<u32>(HudCommand::Aggressive))};
 			case HudCommand::Special:
+			case HudCommand::Reinforce:
 				break;
 		}
 		return {};
@@ -385,6 +437,160 @@ namespace AVPE
 		});
 	}
 
+	EECallShuttle::Request MissionHud::PurchaseCall(const u32 cost, const u32 supply, const u32 base)
+	{
+		return {.function = Symbol::SendGoods__24GMarineOrderingInterfaceFiiiP5GUnit, .arguments = {HumanPlayer, cost, supply, base}};
+	}
+
+	std::vector<EECallShuttle::Request> MissionHud::UpgradeCalls(
+		const std::vector<EECallShuttle::Request>& units, const u32 name, const u32 cost, const u32 player)
+	{
+		std::vector<EECallShuttle::Request> calls = units;
+		calls.push_back(Call(Symbol::Upgrade__10GxTechTreeFUib, name, HumanPlayer));
+		calls.push_back({.function = Symbol::DecResources__14GPlayerManagerFf, .arguments = {player}, .float_argument = static_cast<float>(cost)});
+		return calls;
+	}
+
+	void MissionHud::OpenShop(const MissionHudModel& model)
+	{
+		MissionHudShop shop{.open = true};
+		EECallShuttle::RunTransaction([&shop, &model](EECallShuttle::Transaction& transaction) {
+			const auto price = [&transaction](const u32 function, const u32 name, u32* const value) {
+				const EECallShuttle::Result result = transaction.Call(Call(function, name));
+				*value = static_cast<u32>(result.v0);
+				if (!result.Succeeded())
+					lucent::warn("avpe-mission-hud", "no price for class {:08x}: {}", name, result.error);
+				return result.Succeeded();
+			};
+			std::map<u32, MissionHudText> texts = MissionHudTexts::Read({}, model.base);
+			for (const MissionHudOffer& offer : model.offers)
+			{
+				MissionHudShop::Item item{.name = offer.name, .upgradable = offer.upgradable, .text = std::move(texts[offer.name])};
+				if (price(Symbol::GetCost__24GMarineOrderingInterfaceFUi, offer.name, &item.cost) &&
+					price(Symbol::GetSupply__24GMarineOrderingInterfaceFUi, offer.name, &item.supply) &&
+					price(Symbol::GetUpgradeCost__24GMarineOrderingInterfaceFUi, offer.name, &item.upgrade_cost))
+				{
+					shop.items.push_back(item);
+				}
+			}
+		});
+		if (shop.items.empty())
+			return;
+		std::lock_guard lock(m_mutex);
+		m_view.shop = std::move(shop);
+	}
+
+	void MissionHud::ActInShop(const HudTarget target, const bool add, const View& view)
+	{
+		using Refusal = MissionHudShop::Refusal;
+		const auto drop = [this](const auto place) {
+			std::lock_guard lock(m_mutex);
+			if (static_cast<size_t>(place) < m_view.shop.chosen.size())
+				m_view.shop.chosen.erase(m_view.shop.chosen.begin() + place);
+		};
+		switch (target.kind)
+		{
+			case HudTarget::Kind::Offer:
+				if (!add)
+				{
+					const auto last = std::ranges::find(view.shop.chosen.rbegin(), view.shop.chosen.rend(), target.index);
+					if (last != view.shop.chosen.rend())
+						drop(std::distance(last, view.shop.chosen.rend()) - 1);
+				}
+				else if (view.shop.CanChoose(view.model, target.index) == Refusal::None)
+				{
+					std::lock_guard lock(m_mutex);
+					if (m_view.shop.open)
+						m_view.shop.chosen.push_back(target.index);
+				}
+				return;
+			case HudTarget::Kind::Chosen:
+				drop(target.index);
+				return;
+			case HudTarget::Kind::Upgrade:
+				if (add && view.shop.CanUpgrade(view.model, target.index) == Refusal::None)
+				{
+					Upgrade(view.shop.items[target.index]);
+					std::lock_guard lock(m_mutex);
+					if (m_view.shop.open)
+						m_view.shop.items[target.index].upgraded = true;
+				}
+				return;
+			case HudTarget::Kind::Send:
+				if (add && view.shop.CanSend(view.model) == Refusal::None)
+				{
+					Purchase(view);
+					Cancel();
+				}
+				return;
+			case HudTarget::Kind::Close:
+				Cancel();
+				return;
+			default:
+				return;
+		}
+	}
+
+	void MissionHud::Purchase(const View& view)
+	{
+		EECallShuttle::RunTransaction([&view](EECallShuttle::Transaction& transaction) {
+			constexpr u32 Places = Symbol::SelectedCRC__24GMarineOrderingInterface_size / sizeof(u32);
+			static_assert(MissionHudShop::MostUnits <= Places);
+			const Guest guest = Guest::Live();
+			for (u32 place = 0; place < Places; place++)
+			{
+				const u32 name = place < view.shop.chosen.size() ? view.shop.items[view.shop.chosen[place]].name : 0;
+				if (!guest.write(Symbol::SelectedCRC__24GMarineOrderingInterface + place * sizeof(u32), name))
+				{
+					lucent::warn("avpe-mission-hud", "the units to order were not written");
+					return;
+				}
+			}
+			Queue(transaction, {PurchaseCall(view.shop.Cost(), view.shop.Supply(), view.model.base)});
+		});
+	}
+
+	void MissionHud::Upgrade(const MissionHudShop::Item& item)
+	{
+		EECallShuttle::RunTransaction([&item](EECallShuttle::Transaction& transaction) {
+			u32 world = 0;
+			u32 player = 0;
+			u32 node = 0;
+			if (!GuestObjects::ReadWord(MissionHudModel::WorldInstance, &world) || !GuestObjects::IsPlausibleObject(world) ||
+				!GuestObjects::ReadWord(world + MissionHudModel::PlayerOffset, &player) || !GuestObjects::IsPlausibleObject(player) ||
+				!GuestObjects::ReadWord(player + PlayerUnitsOffset, &node))
+			{
+				return;
+			}
+			std::vector<EECallShuttle::Request> units;
+			for (u32 seen = 0; node != 0 && seen < MissionHudModel::MaxItems; seen++)
+			{
+				u32 unit = 0;
+				u32 next = 0;
+				u32 vtable = 0;
+				u32 is_derived = 0;
+				u32 upgrade = 0;
+				u32 marks = 0;
+				u32 other_marks = 0;
+				if (!GuestObjects::ReadWord(node + 4, &unit) || !GuestObjects::ReadWord(node + 0xC, &next) ||
+					!GuestObjects::IsPlausibleObject(unit) || !GuestObjects::ReadWord(unit, &vtable) ||
+					!GuestObjects::ReadWord(vtable + IsDerivedVirtual, &is_derived) ||
+					!GuestObjects::ReadWord(vtable + UpgradeVirtual, &upgrade) ||
+					!GuestObjects::ReadWord(unit + UpgradeMarksOffset, &marks) ||
+					!GuestObjects::ReadWord(unit + UpgradeMarksOffset + 4, &other_marks))
+				{
+					break;
+				}
+				node = next;
+				// Bytes +0x26A and +0x26D.
+				const bool excluded = (marks & 0x00FF'0000) != 0 || (other_marks & 0x0000'FF00) != 0;
+				if (!excluded && (transaction.Call(Call(is_derived, unit, item.name)).v0 & 0xFF) != 0)
+					units.push_back(Call(upgrade, unit));
+			}
+			Queue(transaction, UpgradeCalls(units, item.name, item.upgrade_cost, player));
+		});
+	}
+
 	void MissionHud::Render(const DisplayRect& display) const
 	{
 		const View view = Capture();
@@ -402,7 +608,7 @@ namespace AVPE
 			state.drag = DisplayRect{std::lerp(display.left, display.right, drag.left), std::lerp(display.top, display.bottom, drag.top),
 				std::lerp(display.left, display.right, drag.right), std::lerp(display.top, display.bottom, drag.bottom)};
 		}
-		MissionHudView::Render(MissionHudLayout::Make(display, view.model), view.model, state);
+		MissionHudView::Render(MissionHudLayout::Make(display, view.model, view.shop), view.model, view.shop, state);
 	}
 
 	void MissionHud::Reset()

@@ -9,9 +9,8 @@
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeWideView.h"
-#include "AVPE/NativePromptPlacement.h"
-#include "AVPE/NativeUnitCommands.h"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 
@@ -30,23 +29,6 @@ namespace AVPE
 				return false;
 			*value = std::bit_cast<float>(bits);
 			return std::isfinite(*value);
-		}
-
-		std::string ReadText(const Access& read, const u32 address)
-		{
-			constexpr u32 MaxLength = 40;
-			std::string text;
-			for (u32 index = 0; read.is_address(address & ~3u) && index < MaxLength; index++)
-			{
-				u32 word = 0;
-				if (!read.word((address + index) & ~3u, &word))
-					break;
-				const char character = static_cast<char>(word >> (((address + index) & 3) * 8));
-				if (character == 0)
-					break;
-				text.push_back(character);
-			}
-			return text;
 		}
 
 		void ReadUnits(const Access& read, std::vector<MissionHudUnit>* const units)
@@ -107,7 +89,7 @@ namespace AVPE
 				u32 word = 0;
 				if (vtable == Symbol::__vt__12GStatSubMenu && read.word(item + NativePromptPlacement::ItemTextOffset, &word))
 				{
-					model->lead_name = ReadText(read, word);
+					model->lead_name = MissionHudModel::ReadText(read, word);
 				}
 				else if (vtable == Symbol::__vt__20GDropShipTimerButton)
 				{
@@ -129,6 +111,49 @@ namespace AVPE
 					model->special_item = item;
 					read.word(item + MissionHudModel::ItemNameOffset, &model->special_name);
 				}
+			}
+		}
+
+		// The Comm Tech or Predator shrine to order with and the units it may order.
+		void ReadOffers(const Access& read, const u32 player, MissionHudModel* const model)
+		{
+			u32 bases = 0;
+			u32 count = 0;
+			if (!read.word(player + MissionHudModel::BasesOffset, &bases) || !read.word(player + MissionHudModel::BasesOffset + 4, &count))
+				return;
+			for (u32 index = 0; index < count && index < MissionHudModel::MaxUnits; index++)
+			{
+				u32 handle = 0;
+				u32 object = 0;
+				u32 vtable = 0;
+				if (!read.word(bases + index * sizeof(u32), &handle) ||
+					!read.handle(handle, &object) || !read.word(object, &vtable) ||
+					(vtable != Symbol::__vt__15GMarineCommTech && vtable != Symbol::__vt__12GSkullKeeper))
+				{
+					continue;
+				}
+				if (std::ranges::find(model->units, object, &MissionHudUnit::object) != model->units.end())
+				{
+					model->base = object;
+					break;
+				}
+				if (model->base == 0)
+					model->base = object;
+			}
+			u32 tree = 0;
+			if (!read.word(MissionHudModel::TechTreeInstance, &tree) || !read.is_object(tree))
+				return;
+			for (u32 index = 0; index < MissionHudModel::MaxTechEntries; index++)
+			{
+				constexpr u32 HumanSide = 1;
+				const u32 entry = tree + MissionHudModel::TechEntriesOffset + index * MissionHudModel::TechEntrySize;
+				u32 name = 0;
+				u32 state = 0;
+				if (!read.word(entry, &name) || name == 0 || !read.word(entry + 4, &state))
+					return;
+				// Bytes: enabled, upgradable, upgraded, side.
+				if ((state >> 24) == HumanSide && (state & 0xFF) != 0)
+					model->offers.push_back({.name = name, .upgradable = (state & 0xFF00) != 0});
 			}
 		}
 
@@ -159,6 +184,22 @@ namespace AVPE
 				(std::max(box.top, box.bottom) + offset.y) / NativeWideView::FrameHeight};
 		}
 	} // namespace
+
+	std::string MissionHudModel::ReadText(const Access& read, const u32 address, const u32 max_length)
+	{
+		std::string text;
+		for (u32 index = 0; read.is_address(address & ~3u) && index < max_length; index++)
+		{
+			u32 word = 0;
+			if (!read.word((address + index) & ~3u, &word))
+				break;
+			const char character = static_cast<char>(word >> (((address + index) & 3) * 8));
+			if (character == 0)
+				break;
+			text.push_back(character);
+		}
+		return text;
+	}
 
 	MissionHudModel MissionHudModel::Read(const NativeInputCallbacks::Access& read)
 	{
@@ -192,6 +233,10 @@ namespace AVPE
 		ReadUnits(read, &model.units);
 		ReadPointer(read, &model);
 		ReadItems(read, menu, &model);
+		ReadOffers(read, player, &model);
+		u32 underway = 0;
+		model.dropship_underway = read.word(player + DropshipUnderwayOffset, &underway) && (underway & 0xFF) != 0;
+		read.word(player + SupplyUnderwayOffset, &model.supply_underway);
 		ReadFloat(read, player + CreditsOffset, &model.credits);
 		read.word(player + UnitCountOffset, &model.unit_count);
 		read.word(player + UnitCapOffset, &model.unit_cap);

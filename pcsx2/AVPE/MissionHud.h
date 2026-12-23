@@ -6,6 +6,7 @@
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/MissionHudLayout.h"
 #include "AVPE/MissionHudModel.h"
+#include "AVPE/MissionHudShop.h"
 #include "AVPE/NativeInput.h"
 #include "AVPE/PresentedDisplay.h"
 
@@ -42,6 +43,12 @@ namespace AVPE
 		// GfsPointer's virtuals to select nothing and to add one unit.
 		static inline constexpr u32 DeselectVirtual = 0xB8;
 		static inline constexpr u32 AddSelectVirtual = 0xFC;
+		// GUnit's virtuals to tell its class and to take an upgrade, its two marks that exclude it, and
+		// the player's list of units.
+		static inline constexpr u32 IsDerivedVirtual = 0x24;
+		static inline constexpr u32 UpgradeVirtual = 0x118;
+		static inline constexpr u32 UpgradeMarksOffset = 0x268;
+		static inline constexpr u32 PlayerUnitsOffset = 0x4E4;
 
 		struct Guest
 		{
@@ -62,8 +69,10 @@ namespace AVPE
 		void Point(std::optional<NormalizedPoint> point);
 		bool Press(bool primary, NativeInput::SelectionMode mode);
 		bool Key(char letter);
-		// Esc: drops an order that waits for its place.
+		// Esc: drops an order that waits for its place, or closes the shop.
 		bool Cancel();
+		// Enter: sends the dropship that is being filled.
+		bool Confirm();
 		bool IsShown() const;
 		bool IsUnderPointer() const;
 
@@ -77,6 +86,12 @@ namespace AVPE
 		static std::vector<EECallShuttle::Request> SelectCalls(
 			const std::vector<u32>& handles, u32 hud, u32 pointer, u32 deselect, u32 add_select);
 
+		// The guest call that buys the units already written to SelectedCRC.
+		static EECallShuttle::Request PurchaseCall(u32 cost, u32 supply, u32 base);
+		// The guest calls that upgrade a class and these units of it.
+		static std::vector<EECallShuttle::Request> UpgradeCalls(
+			const std::vector<EECallShuttle::Request>& units, u32 name, u32 cost, u32 player);
+
 		static MissionHud& Process();
 
 	private:
@@ -87,6 +102,7 @@ namespace AVPE
 			std::optional<HudCommand> armed;
 			// Waypoints given so far for the armed route.
 			u32 places = 0;
+			MissionHudShop shop;
 		};
 
 		View Capture() const;
@@ -95,6 +111,10 @@ namespace AVPE
 		void Place(HudCommand command, bool first_place);
 		void SendRoute();
 		void Select(std::vector<u32> handles);
+		void OpenShop(const MissionHudModel& model);
+		void ActInShop(HudTarget target, bool add, const View& view);
+		void Purchase(const View& view);
+		void Upgrade(const MissionHudShop::Item& item);
 
 		mutable std::mutex m_mutex;
 		View m_view;

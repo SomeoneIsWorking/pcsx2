@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <map>
 #include <set>
 
 namespace
@@ -114,5 +115,138 @@ namespace
 		EXPECT_EQ(calls[0].function, 0x001B4B10u);
 		EXPECT_EQ(calls[2].arguments[1], 9u);
 		EXPECT_EQ(calls[3].function, Symbol::Refresh__11GInGameMenuFv);
+	}
+
+	using AVPE::MissionHudShop;
+	using Refusal = MissionHudShop::Refusal;
+
+	MissionHudModel WithBase()
+	{
+		MissionHudModel model;
+		model.shown = true;
+		model.base = 0x01300000;
+		model.credits = 100.0f;
+		model.unit_count = 10;
+		model.unit_cap = 16;
+		model.offers = {{.name = MissionHudModel::NameCrc("GMarineMedic")}, {.name = MissionHudModel::NameCrc("GMarineInfantry"), .upgradable = true}};
+		return model;
+	}
+
+	MissionHudShop Opened(const MissionHudModel& model, const u32 count = 2)
+	{
+		MissionHudShop shop{.open = true};
+		for (u32 item = 0; item < count; item++)
+			shop.items.push_back({.name = model.offers[item % 2].name, .cost = 30, .supply = 2, .upgrade_cost = 50, .upgradable = item % 2 == 1});
+		return shop;
+	}
+
+	TEST(MissionHudTest, ReinforcementsNeedACommTechButNoSelection)
+	{
+		MissionHudModel model = WithBase();
+		EXPECT_TRUE(MissionHudLayout::Offers(model, HudCommand::Reinforce));
+		EXPECT_FALSE(MissionHudLayout::Offers(model, HudCommand::Move));
+		model.base = 0;
+		EXPECT_FALSE(MissionHudLayout::Offers(model, HudCommand::Reinforce));
+	}
+
+	TEST(MissionHudTest, TheShopKeepsTheUplinksRules)
+	{
+		MissionHudModel model = WithBase();
+		MissionHudShop shop = Opened(model);
+		EXPECT_EQ(shop.CanSend(model), Refusal::Empty);
+		shop.chosen = {0, 1};
+		EXPECT_EQ(shop.Cost(), 60u);
+		EXPECT_EQ(shop.Supply(), 4u);
+		EXPECT_EQ(shop.CanSend(model), Refusal::None);
+		EXPECT_EQ(shop.CanChoose(model, 0), Refusal::None);
+		EXPECT_EQ(shop.CanUpgrade(model, 1), Refusal::Credits);
+		model.supply_underway = 1;
+		EXPECT_EQ(shop.CanChoose(model, 0), Refusal::Supply);
+		model.credits = 80.0f;
+		EXPECT_EQ(shop.CanChoose(model, 0), Refusal::Credits);
+		model.dropship_underway = true;
+		EXPECT_EQ(shop.CanSend(model), Refusal::Underway);
+		shop.chosen.assign(MissionHudShop::MostUnits, 0);
+		EXPECT_EQ(shop.CanChoose(model, 0), Refusal::Full);
+	}
+
+	TEST(MissionHudTest, EveryShopTileAnswersToItsPlaceAndKey)
+	{
+		const MissionHudModel model = WithBase();
+		for (const u32 count : {1u, 2u, 10u, 12u})
+		{
+			const MissionHudShop shop = Opened(model, count);
+			const MissionHudLayout layout = MissionHudLayout::Make(Window, model, shop);
+			ASSERT_EQ(layout.offers.size(), count);
+			const auto at = [&](const AVPE::DisplayRect& place) {
+				return layout.At((place.left + place.right) * 0.5f, (place.top + place.bottom) * 0.5f, model);
+			};
+			for (u32 item = 0; item < count; item++)
+				EXPECT_EQ(at(layout.offers[item]), (HudTarget{HudTarget::Kind::Offer, item}));
+			for (u32 place = 0; place < layout.chosen.size(); place++)
+			{
+				EXPECT_TRUE(Inside(layout.chosen[place], layout.selection));
+				EXPECT_EQ(at(layout.chosen[place]), (HudTarget{HudTarget::Kind::Chosen, place}));
+			}
+			EXPECT_EQ(at(layout.send).kind, HudTarget::Kind::Send);
+			EXPECT_EQ(at(layout.close).kind, HudTarget::Kind::Close);
+			EXPECT_TRUE(Inside(layout.close, layout.selection));
+			EXPECT_EQ(layout.ForShopKey('Q'), (HudTarget{HudTarget::Kind::Offer, 0}));
+			if (count >= 2)
+				EXPECT_EQ(at(layout.upgrades[1]), (HudTarget{HudTarget::Kind::Upgrade, 1}));
+			if (count == 2)
+				EXPECT_EQ(layout.ForShopKey('Z'), (HudTarget{HudTarget::Kind::Upgrade, 1}));
+		}
+	}
+
+	TEST(MissionHudTest, TheUplinksWordsAreFoundUnderTheUnitsMenu)
+	{
+		constexpr u32 Unit = 0x01000000, Menu = 0x01001000, Button = 0x01002000, Inner = 0x01003000, Words = 0x01004000;
+		const auto crc = MissionHudModel::NameCrc;
+		std::map<u32, u32> memory{{Unit + AVPE::MissionHudTexts::UnitMenuOffset, Menu}};
+		const auto object = [&memory](const u32 at, const u32 type, const std::vector<std::pair<u32, u32>>& fields) {
+			memory[at] = Symbol::__vt__17CEmbeddedFillData;
+			memory[at + 4] = type;
+			memory[at + 12] = at + 0x20;
+			u32 field = at + 0x20;
+			for (const auto& [name, value] : fields)
+			{
+				memory[field] = name;
+				memory[field + 4] = 0x01000004;
+				memory[field + 8] = value;
+				field += 12;
+			}
+			memory[field] = 0;
+		};
+		object(Menu, crc("GOrderingMenu"), {{0x1234, 7}, {crc(""), Button}});
+		object(Button, crc("GOrderingButton"), {{crc(""), Inner}, {crc("pTipHeading"), Words}, {crc("CreateId"), crc("GMarineMedic")}});
+		object(Inner, crc("GUpgradeButton"), {{crc("pTipHeading"), Words + 8}});
+		memory[Words] = 0x6964654D; // "Medi"
+		memory[Words + 4] = 0x00000063; // "c"
+		memory[Words + 8] = 0x0074694B; // "Kit"
+		const AVPE::NativeInputCallbacks::Access read{
+			.word = [&memory](const u32 address, u32* const value) {
+				const auto found = memory.find(address);
+				*value = found == memory.end() ? 0 : found->second;
+				return found != memory.end();
+			},
+			.is_address = [](const u32 address) { return address >= 0x00100000 && address < 0x02000000; },
+		};
+		const auto texts = AVPE::MissionHudTexts::Read(read, Unit);
+		ASSERT_TRUE(texts.contains(crc("GMarineMedic")));
+		EXPECT_EQ(texts.at(crc("GMarineMedic")).name, "Medic");
+		EXPECT_EQ(texts.at(crc("GMarineMedic")).upgrade_name, "Kit");
+	}
+
+	TEST(MissionHudTest, AnUpgradeIsPaidAfterEveryUnitHasIt)
+	{
+		const auto calls = MissionHud::UpgradeCalls({{.function = 0x0020E060}}, 7, 50, 0x01400000);
+		ASSERT_EQ(calls.size(), 3u);
+		EXPECT_EQ(calls[1].function, Symbol::Upgrade__10GxTechTreeFUib);
+		EXPECT_EQ(calls[1].arguments[1], 1u);
+		// A class id with its top bit set, as the guest holds it in a register.
+		EXPECT_EQ(MissionHud::UpgradeCalls({}, 0xF2A8BDE2, 50, 0x01400000)[0].arguments[0], 0xFFFFFFFFF2A8BDE2u);
+		EXPECT_EQ(calls[2].function, Symbol::DecResources__14GPlayerManagerFf);
+		EXPECT_EQ(calls[2].float_argument, 50.0f);
 	}
 } // namespace

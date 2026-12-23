@@ -14,6 +14,8 @@ namespace AVPE
 		float top = 0.0f;
 		float right = 0.0f;
 		float bottom = 0.0f;
+
+		bool operator==(const DisplayRect&) const = default;
 	};
 
 	struct NormalizedPoint

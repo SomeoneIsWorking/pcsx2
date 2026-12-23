@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 #include <utility>
 
 namespace AVPE
@@ -11,7 +12,7 @@ namespace AVPE
 	namespace
 	{
 		// The left of the grid's rows lies under the left hand, as in a grid-hotkey RTS.
-		constexpr std::array<HudCommandInfo, 10> CommandTable{{
+		constexpr std::array<HudCommandInfo, 11> CommandTable{{
 			{HudCommand::Move, 'M', 0, 0, true, "Move", "Click a place. A right click does the same."},
 			{HudCommand::Attack, 'A', 1, 0, true, "Attack", "Click an enemy, or a place to fight on the way to."},
 			{HudCommand::Patrol, 'P', 2, 0, true, "Patrol", "Click a place. The units walk between it and here."},
@@ -22,10 +23,10 @@ namespace AVPE
 			{HudCommand::StandGround, 'C', 2, 1, false, "Stand Ground", "Attack without leaving this place."},
 			{HudCommand::NoAttack, 'V', 3, 1, false, "No Attack", "Hold fire."},
 			{HudCommand::Special, 'Q', 0, 2, false, "", ""},
+			{HudCommand::Reinforce, 'R', 4, 2, false, "Reinforcements", "Order units and upgrades for credits."},
 		}};
 
-		constexpr std::array<HudSpecialInfo, 17> SpecialTable{{
-			{MissionHudModel::NameCrc("MarineCommTech_SpecialButton"), "Reinforcements", "Call a dropship with new units."},
+		constexpr std::array<HudSpecialInfo, 16> SpecialTable{{
 			{MissionHudModel::NameCrc("MarineSynthetic_SpecialButton"), "Drop", "Put down what the unit carries."},
 			{MissionHudModel::NameCrc("MarineAtmos_SpecialButton"), "Set Up", "Set the machine up here."},
 			{MissionHudModel::NameCrc("MarineDemoKit_SpecialButton"), "Trigger", "Set off the charge."},
@@ -43,6 +44,7 @@ namespace AVPE
 			{MissionHudModel::NameCrc("PredatorBasic_SpecialButton"), "Cloak", "Turn the cloak on or off."},
 			{MissionHudModel::NameCrc("PredatorHydra_SpecialButton"), "Frenzy", "Fire everything at once."},
 		}};
+		constexpr u32 CommTechOrder = MissionHudModel::NameCrc("MarineCommTech_SpecialButton");
 		constexpr HudSpecialInfo OtherSpecial{0, "Special", "The unit's own order."};
 
 		constexpr std::array<std::pair<u32, const char*>, 66> UnitNames{{
@@ -114,13 +116,16 @@ namespace AVPE
 			{Symbol::__vt__10GStructure, "Structure"},
 		}};
 
+		constexpr std::string_view CellKeys = "QWERTASDFGZXCVB";
+		static_assert(CellKeys.size() == MissionHudLayout::Columns * MissionHudLayout::Rows);
+
 		bool Contains(const DisplayRect& rect, const float x, const float y)
 		{
 			return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
 		}
 	} // namespace
 
-	MissionHudLayout MissionHudLayout::Make(const DisplayRect& display, const MissionHudModel& model)
+	MissionHudLayout MissionHudLayout::Make(const DisplayRect& display, const MissionHudModel& model, const MissionHudShop& shop)
 	{
 		constexpr float BarHeight = 172.0f;
 		constexpr float Margin = 10.0f;
@@ -157,7 +162,7 @@ namespace AVPE
 
 		const float width = layout.selection.right - layout.selection.left;
 		const float height = layout.selection.bottom - layout.selection.top - HeaderHeight * s;
-		const u32 count = static_cast<u32>(model.units.size());
+		const u32 count = shop.open ? 0 : static_cast<u32>(model.units.size());
 		if (count > 1 && width > 0.0f)
 		{
 			// The fewest rows whose tiles all fit.
@@ -183,6 +188,9 @@ namespace AVPE
 			}
 		}
 
+		if (shop.open)
+			layout.PlaceShop(shop);
+
 		float tab = layout.selection.left;
 		for (size_t group = 0; group < model.groups.size(); group++)
 		{
@@ -192,6 +200,45 @@ namespace AVPE
 			tab += (TabWidth + CellGap) * s;
 		}
 		return layout;
+	}
+
+	void MissionHudLayout::PlaceShop(const MissionHudShop& shop)
+	{
+		constexpr float HeaderHeight = 26.0f;
+		constexpr float ButtonHeight = 36.0f;
+		constexpr float SendWidth = 190.0f;
+		constexpr float CloseWidth = 96.0f;
+		constexpr float LargestSlot = 74.0f;
+		constexpr float Gap = 6.0f;
+		// Units from the top; upgrades in the last row, then wherever there is room.
+		constexpr u32 UpgradeCell = (Rows - 1) * Columns;
+
+		offers.assign(shop.items.size(), {});
+		upgrades.assign(shop.items.size(), {});
+		const u32 units_end = static_cast<u32>(std::min(shop.items.size(), cells.size()));
+		std::copy_n(cells.begin(), units_end, offers.begin());
+		std::vector<u32> free;
+		for (u32 cell = std::max(units_end, UpgradeCell); cell < cells.size(); cell++)
+			free.push_back(cell);
+		for (u32 cell = units_end; cell < UpgradeCell; cell++)
+			free.push_back(cell);
+		for (u32 item = 0, used = 0; item < shop.items.size() && used < free.size(); item++)
+		{
+			if (shop.items[item].OffersUpgrade())
+				upgrades[item] = cells[free[used++]];
+		}
+
+		const float s = scale;
+		const float slot = std::min({LargestSlot * s,
+			(selection.right - selection.left - static_cast<float>(chosen.size() - 1) * Gap * s) / static_cast<float>(chosen.size()),
+			selection.bottom - selection.top - (HeaderHeight + ButtonHeight + 2.0f * Gap) * s});
+		for (u32 index = 0; index < chosen.size(); index++)
+		{
+			const float left = selection.left + static_cast<float>(index) * (slot + Gap * s);
+			chosen[index] = {left, selection.top + HeaderHeight * s, left + slot, selection.top + HeaderHeight * s + slot};
+		}
+		send = {selection.left, selection.bottom - ButtonHeight * s, selection.left + SendWidth * s, selection.bottom};
+		close = {send.right + Gap * s, send.top, send.right + (Gap + CloseWidth) * s, send.bottom};
 	}
 
 	HudTarget MissionHudLayout::At(const float x, const float y, const MissionHudModel& model) const
@@ -205,6 +252,24 @@ namespace AVPE
 			return {};
 		if (Contains(minimap, x, y))
 			return {HudTarget::Kind::Minimap, 0};
+		if (!offers.empty())
+		{
+			for (u32 item = 0; item < offers.size(); item++)
+			{
+				if (Contains(offers[item], x, y))
+					return {HudTarget::Kind::Offer, item};
+				if (Contains(upgrades[item], x, y))
+					return {HudTarget::Kind::Upgrade, item};
+			}
+			for (u32 place = 0; place < chosen.size(); place++)
+			{
+				if (Contains(chosen[place], x, y))
+					return {HudTarget::Kind::Chosen, place};
+			}
+			return {Contains(send, x, y) ? HudTarget::Kind::Send : Contains(close, x, y) ? HudTarget::Kind::Close :
+																							HudTarget::Kind::Bar,
+				0};
+		}
 		for (u32 unit = 0; unit < units.size(); unit++)
 		{
 			if (Contains(units[unit], x, y))
@@ -234,9 +299,34 @@ namespace AVPE
 		return info == CommandTable.end() ? nullptr : &*info;
 	}
 
+	char MissionHudLayout::CellKey(const u32 cell)
+	{
+		return CellKeys[cell];
+	}
+
+	HudTarget MissionHudLayout::ForShopKey(const char key) const
+	{
+		const size_t cell = CellKeys.find(key);
+		if (offers.empty() || cell == std::string_view::npos)
+			return {};
+		for (u32 item = 0; item < offers.size(); item++)
+		{
+			if (offers[item] == cells[cell])
+				return {HudTarget::Kind::Offer, item};
+			if (upgrades[item] == cells[cell])
+				return {HudTarget::Kind::Upgrade, item};
+		}
+		return {};
+	}
+
 	bool MissionHudLayout::Offers(const MissionHudModel& model, const HudCommand command)
 	{
-		return !model.units.empty() && (command != HudCommand::Special || model.special_item != 0);
+		if (command == HudCommand::Reinforce)
+			return MissionHudShop::Offered(model);
+		// The Comm Tech's own order is the same shop, on the controller's screen.
+		if (command == HudCommand::Special)
+			return model.special_item != 0 && !model.units.empty() && model.special_name != CommTechOrder;
+		return !model.units.empty();
 	}
 
 	const HudSpecialInfo& MissionHudLayout::Special(const u32 name)

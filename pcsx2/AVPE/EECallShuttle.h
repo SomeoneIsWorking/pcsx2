@@ -38,6 +38,8 @@ namespace AVPE::EECallShuttle
 	{
 		u32 function = 0;
 		std::array<u64, 4> arguments{};
+		// $f12, the first floating-point argument.
+		float float_argument = 0.0f;
 		u64 cycle_budget = 3'000'000;
 		// Optional caller-function interval for calls whose lifetime must remain
 		// on a particular guest owner (for example, a movie's reader thread).

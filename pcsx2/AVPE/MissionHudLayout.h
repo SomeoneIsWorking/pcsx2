@@ -3,6 +3,7 @@
 #pragma once
 
 #include "AVPE/MissionHudModel.h"
+#include "AVPE/MissionHudShop.h"
 #include "AVPE/PresentedDisplay.h"
 
 #include <array>
@@ -23,6 +24,7 @@ namespace AVPE
 		StandGround,
 		NoAttack,
 		Special,
+		Reinforce,
 	};
 
 	struct HudCommandInfo
@@ -57,9 +59,15 @@ namespace AVPE
 			Unit,
 			Order,
 			Group,
+			// Of the shop: a unit to buy, its upgrade, a chosen unit and the two buttons.
+			Offer,
+			Upgrade,
+			Chosen,
+			Send,
+			Close,
 		};
 		Kind kind = Kind::None;
-		// The unit's or group's index, or the order's in Commands().
+		// The unit's, group's or shop item's index, or the order's in Commands().
 		u32 index = 0;
 
 		bool operator==(const HudTarget&) const = default;
@@ -86,18 +94,32 @@ namespace AVPE
 		// Empty for a group nobody is in.
 		std::array<DisplayRect, 4> groups{};
 
-		static MissionHudLayout Make(const DisplayRect& display, const MissionHudModel& model);
+		// While the shop is open: the units and upgrades in the order grid, by the shop's items, and the
+		// chosen units with the two buttons in place of the selection. Empty for what is not offered.
+		std::vector<DisplayRect> offers;
+		std::vector<DisplayRect> upgrades;
+		std::array<DisplayRect, MissionHudShop::MostUnits> chosen{};
+		DisplayRect send;
+		DisplayRect close;
+
+		static MissionHudLayout Make(const DisplayRect& display, const MissionHudModel& model, const MissionHudShop& shop = {});
 		HudTarget At(float x, float y, const MissionHudModel& model) const;
 
 		static std::span<const HudCommandInfo> Commands();
 		static const HudCommandInfo& Info(HudCommand command);
 		static const HudCommandInfo* ForKey(char key);
-		// Whether the selection takes this order now.
+		// The shop's keys lie on the keyboard as the grid does on the screen.
+		static char CellKey(u32 cell);
+		HudTarget ForShopKey(char key) const;
+		// Whether this order can be given now.
 		static bool Offers(const MissionHudModel& model, HudCommand command);
 		static const HudSpecialInfo& Special(u32 name);
 		const DisplayRect& Cell(const HudCommandInfo& info) const { return cells[info.row * Columns + info.column]; }
 
 		// A short name for the unit's class.
 		static const char* UnitName(u32 vtable);
+
+	private:
+		void PlaceShop(const MissionHudShop& shop);
 	};
 } // namespace AVPE

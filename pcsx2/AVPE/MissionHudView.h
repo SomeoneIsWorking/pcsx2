@@ -18,5 +18,5 @@ namespace AVPE::MissionHudView
 	};
 
 	// Into the current ImGui frame; GS thread only.
-	void Render(const MissionHudLayout& layout, const MissionHudModel& model, const State& state);
+	void Render(const MissionHudLayout& layout, const MissionHudModel& model, const MissionHudShop& shop, const State& state);
 } // namespace AVPE::MissionHudView

@@ -59,6 +59,11 @@ namespace AVPE
 			m_consumed_keys.insert(event.key());
 			return true;
 		}
+		if (*action == NativeMenuInput::Action::Activate && !event.isAutoRepeat() && MissionHud::Process().Confirm())
+		{
+			m_consumed_keys.insert(event.key());
+			return true;
+		}
 		if (event.isAutoRepeat() &&
 			(*action == NativeMenuInput::Action::Activate || *action == NativeMenuInput::Action::Cancel))
 			return m_consumed_keys.contains(event.key());

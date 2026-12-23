@@ -244,6 +244,7 @@ namespace AVPE::EECallShuttle
 			cpuRegs.GPR.r[4 + i].UD[1] = 0;
 			cpuRegs.GPR.r[4 + i].UD[0] = request.arguments[i];
 		}
+		fpuRegs.fpr[12].f = request.float_argument;
 		if (stack_argument.has_value())
 			cpuRegs.GPR.r[4 + *stack_argument].UD[0] = stack_frame.DataAddress();
 		cpuRegs.GPR.n.ra.UD[1] = 0;
@@ -404,6 +405,7 @@ namespace AVPE::EECallShuttle
 			cpuRegs.GPR.r[4 + i].UD[1] = 0;
 			cpuRegs.GPR.r[4 + i].UD[0] = request.arguments[i];
 		}
+		fpuRegs.fpr[12].f = request.float_argument;
 		cpuRegs.GPR.n.sp.UD[1] = 0;
 		cpuRegs.GPR.n.sp.UL[0] = stack_address;
 		cpuRegs.GPR.n.ra.UD[1] = 0;
