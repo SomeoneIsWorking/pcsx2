@@ -133,7 +133,7 @@ namespace AVPE
 		constexpr float HeaderHeight = 28.0f;
 		constexpr float TileAspect = 1.12f;
 		constexpr float TileGap = 5.0f;
-		constexpr float LargestTile = 58.0f;
+		constexpr float LargestTile = 84.0f;
 
 		MissionHudLayout layout;
 		const float s = layout.scale = (display.bottom - display.top) / DesignHeight;

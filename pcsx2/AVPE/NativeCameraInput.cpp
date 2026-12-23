@@ -6,6 +6,7 @@
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputData.h"
 #include "AVPE/NativeMinimap.h"
+#include "AVPE/NativeWideView.h"
 #include "AVPE/NativePointerMotion.h"
 
 #include <array>
@@ -151,7 +152,8 @@ namespace AVPE::NativeCameraInput
 			{
 				return Fail(action, Status::OffMinimap, "no minimap or pointer is live");
 			}
-			const std::optional<NativeMinimap::WorldPoint> target = NativeMinimap::WorldAt(view, pointer_x, pointer_y);
+			const std::optional<NativeMinimap::WorldPoint> target = NativeMinimap::WorldAt(
+				view, NativeWideView::ToFlat(pointer_x, NativeWideView::Process().Narrowing()), pointer_y);
 			float z = 0.0f;
 			if (!target.has_value())
 			{

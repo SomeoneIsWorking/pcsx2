@@ -7,6 +7,7 @@
 #include "AVPE/PresentedDisplay.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -30,6 +31,9 @@ namespace AVPE
 		static inline constexpr u32 CurrentMenuOffset = 0x27C;
 		static inline constexpr u32 PointerInstance = Symbol::pThe__11GAvPPointer;
 		static inline constexpr u32 SelectionOffset = 0x1B0;
+		// CRender nodes of the guest's round cursor, a flat sprite, and of its selection disk.
+		static inline constexpr u32 PointerSpriteNode = 0x70;
+		static inline constexpr u32 PointerDiskNode = 0x10C;
 		static inline constexpr u32 MarkObjectOffset = 0xA8;
 		static inline constexpr u32 ObjectHandleOffset = 0x18;
 		// GPhysical::GetHealth and the maximum GStatHealthDisplay::Update divides by.
@@ -70,6 +74,10 @@ namespace AVPE
 		std::array<u32, 4> groups{};
 		// Where the guest draws the minimap, normalized to the picture; empty when unknown.
 		DisplayRect map;
+		// What an order would go to is an enemy.
+		bool on_enemy = false;
+		// The selection being dragged, normalized to the picture.
+		std::optional<DisplayRect> drag;
 		// The CRender nodes of the original HUD's pictures and labels, which the PC HUD replaces.
 		std::unordered_set<u32> replaced_nodes;
 

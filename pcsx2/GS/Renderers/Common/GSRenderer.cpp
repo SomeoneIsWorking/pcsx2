@@ -3,6 +3,7 @@
 
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativePromptOverlay.h"
+#include "AVPE/NativeWideView.h"
 #include "AVPE/PresentedDisplay.h"
 #include "ImGui/FullscreenUI.h"
 #include "ImGui/ImGuiManager.h"
@@ -330,6 +331,7 @@ static GSVector4 CalculateDrawDstRect(s32 window_width, s32 window_height, const
 		// Fall back on the custom aspect ratio set by patches (e.g. 16:9, 21:9)
 		if (EmuConfig.CurrentCustomAspectRatio > 0.f)
 			targetAr = EmuConfig.CurrentCustomAspectRatio;
+		targetAr = AVPE::NativeWideView::Process().Present(clientAr);
 	}
 	else if (EmuConfig.CurrentAspectRatio == AspectRatioType::R4_3)
 	{
@@ -577,7 +579,7 @@ void GSRenderer::EndPresentFrame()
 	FullscreenUI::Render();
 	if (const std::optional<AVPE::DisplayRect> display = AVPE::PresentedDisplay::Process().Load())
 	{
-		AVPE::NativePromptOverlay::Process().Render(*display);
+		AVPE::NativePromptOverlay::Process().Render(AVPE::PresentedDisplay::Flat(*display));
 		AVPE::MissionHud::Process().Render(*display);
 	}
 	ImGuiManager::RenderOSD();

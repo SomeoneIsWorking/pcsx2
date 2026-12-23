@@ -4,7 +4,11 @@
 
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativeMenuItems.h"
+#include "AVPE/NativeDragSelect.h"
 #include "AVPE/NativeMinimap.h"
+#include "AVPE/NativePromptPlacement.h"
+#include "AVPE/NativeUnitCommands.h"
+#include "AVPE/NativeWideView.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeUnitCommands.h"
 
@@ -129,6 +133,33 @@ namespace AVPE
 				}
 			}
 		}
+
+		void ReadPointer(const NativeInputCallbacks::Access& read, MissionHudModel* const model)
+		{
+			u32 pointer = 0;
+			if (!read.word(MissionHudModel::PointerInstance, &pointer) || !read.is_object(pointer))
+				return;
+			model->replaced_nodes.insert(pointer + MissionHudModel::PointerSpriteNode);
+			model->replaced_nodes.insert(pointer + MissionHudModel::PointerDiskNode);
+			model->on_enemy = NativeUnitCommands::IsOnEnemy(read);
+			u32 growing = 0;
+			DisplayRect box;
+			if (!read.word(pointer + NativeDragSelect::GrowingOffset, &growing) || (growing & 0xFF) == 0 ||
+				!ReadFloat(read, pointer + NativeDragSelect::BoxMinOffset, &box.left) ||
+				!ReadFloat(read, pointer + NativeDragSelect::BoxMinOffset + 4, &box.top) ||
+				!ReadFloat(read, pointer + NativeDragSelect::BoxMaxOffset, &box.right) ||
+				!ReadFloat(read, pointer + NativeDragSelect::BoxMaxOffset + 4, &box.bottom))
+			{
+				return;
+			}
+			constexpr u32 PointerWindow = 0;
+			const NativePromptPlacement::DrawOffset offset =
+				NativePromptPlacement::ReadDrawOffset(PointerWindow, NativeWideView::FrameWidth, NativeWideView::FrameHeight, GuestObjects::ReadBytes).value_or(NativePromptPlacement::DrawOffset{});
+			model->drag = DisplayRect{(std::min(box.left, box.right) + offset.x) / NativeWideView::FrameWidth,
+				(std::min(box.top, box.bottom) + offset.y) / NativeWideView::FrameHeight,
+				(std::max(box.left, box.right) + offset.x) / NativeWideView::FrameWidth,
+				(std::max(box.top, box.bottom) + offset.y) / NativeWideView::FrameHeight};
+		}
 	} // namespace
 
 	MissionHudModel MissionHudModel::Read(const NativeInputCallbacks::Access& read)
@@ -161,6 +192,7 @@ namespace AVPE
 		}
 		model.shown = true;
 		ReadUnits(read, &model.units);
+		ReadPointer(read, &model);
 		ReadItems(read, menu, &model);
 		ReadFloat(read, player + CreditsOffset, &model.credits);
 		read.word(player + UnitCountOffset, &model.unit_count);

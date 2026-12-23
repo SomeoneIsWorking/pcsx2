@@ -2,6 +2,8 @@
 
 #include "AVPE/PresentedDisplay.h"
 
+#include "AVPE/NativeWideView.h"
+
 #include <algorithm>
 
 namespace AVPE
@@ -31,6 +33,18 @@ namespace AVPE
 			std::clamp((window_x - display.left) / width, 0.0f, 1.0f),
 			std::clamp((window_y - display.top) / height, 0.0f, 1.0f),
 		};
+	}
+
+	DisplayRect PresentedDisplay::Flat(const DisplayRect& display)
+	{
+		const float middle = (display.left + display.right) * 0.5f;
+		const float half = std::min((display.bottom - display.top) * NativeWideView::GuestShape, display.right - display.left) * 0.5f;
+		return {middle - half, display.top, middle + half, display.bottom};
+	}
+
+	NormalizedPoint PresentedDisplay::Flat(const NormalizedPoint point, const float narrowing)
+	{
+		return {std::clamp(0.5f + (point.x - 0.5f) / narrowing, 0.0f, 1.0f), point.y};
 	}
 
 	void PresentedDisplay::Store(const DisplayRect& display)

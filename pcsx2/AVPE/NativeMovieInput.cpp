@@ -2,6 +2,8 @@
 
 #include "AVPE/NativeMovieInput.h"
 
+#include "AVPE/NativeWideView.h"
+
 #include "AVPE/GuestSymbols.h"
 
 #include "R5900.h"
@@ -191,15 +193,22 @@ namespace AVPE::NativeMovieInput
 		if (!IsSupportedTarget())
 			return;
 		if (pc == MovieLoopPc)
+		{
+			NativeWideView::Process().SetFilm(true);
 			s_cancellation.ObserveLoop(cpuRegs.GPR.n.s2.UL[0]);
+		}
 		else if (pc == MovieFlushPc)
 			s_cancellation.EndPlayback(EECallShuttle::CancelQueuedCall(s_cancellation.Inspect().deferred_call_id));
 		else if (pc == PlayerConstructorPc || pc == PlayerDestructorPc)
+		{
+			NativeWideView::Process().SetFilm(false);
 			s_cancellation.EndPlayer(EECallShuttle::CancelQueuedCall(s_cancellation.Inspect().deferred_call_id));
+		}
 	}
 
 	void Reset()
 	{
+		NativeWideView::Process().SetFilm(false);
 		s_cancellation.Reset();
 	}
 

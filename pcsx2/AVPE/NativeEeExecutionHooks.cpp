@@ -27,6 +27,7 @@
 #include "AVPE/NativeSaveBackend.h"
 #include "AVPE/NativeTbdText.h"
 #include "AVPE/NativeTitleTransition.h"
+#include "AVPE/NativeWideView.h"
 #include "R5900.h"
 
 #include <array>
@@ -85,6 +86,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeInputDispatch::ShouldInstrumentEePc(pc) || NativeMenuInput::ShouldObserveEePc(pc) ||
 		       NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
+		       NativeWideView::ShouldInstrumentEePc(pc) ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
@@ -148,6 +150,8 @@ namespace AVPE::NativeEeExecutionHooks
 					GuestObjects::ReadBytes);
 			}
 		}
+		if (pc == MissionHud::RenderNodePc)
+			NativeWideView::Process().BeginNode(cpuRegs.GPR.n.s0.UL[0], NativeWideView::Guest::Live());
 		if (pc == MissionHud::RenderNodePc && MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()))
 		{
 			cpuRegs.GPR.n.t9.UD[0] = MissionHud::RenderNothing;
@@ -187,8 +191,19 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		else if (pc == NativePromptPlacement::FrameKickPc)
 		{
+			// They read the window slots as the guest wrote them, so before the wide view.
 			NativeDrawnItems::Process().FinishFrame(GuestObjects::ReadBytes);
 			NativePromptPlacement::Process().ObserveFrameKick(GuestObjects::ReadBytes);
+			NativeWideView::Process().EndFrame(NativeWideView::Guest::Live());
+		}
+		else if (pc == NativeWideView::SpritePacketPc)
+		{
+			NativeWideView::Process().NarrowSprites(
+				cpuRegs.GPR.n.s2.UL[0], cpuRegs.GPR.n.s4.UL[0], NativeWideView::Guest::Live());
+		}
+		else if (pc == NativeWideView::ShapePc)
+		{
+			NativeWideView::Process().NarrowShape(cpuRegs.GPR.n.sp.UL[0], NativeWideView::Guest::Live());
 		}
 	}
 } // namespace AVPE::NativeEeExecutionHooks

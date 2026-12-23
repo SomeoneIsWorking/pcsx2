@@ -23,6 +23,8 @@ add_executable(avpe
 	EmulationThread.cpp
 	EmulationThread.h
 	HostBackend.h
+	HostControllers.cpp
+	HostControllers.h
 	HostServices.cpp
 	HostInputRouter.cpp
 	HostInputRouter.h

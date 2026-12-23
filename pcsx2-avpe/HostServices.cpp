@@ -1,5 +1,6 @@
 // PCSX2 core callbacks implemented by the standalone AVPE frontend.
 #include "pcsx2-avpe/EmulationThread.h"
+#include "pcsx2-avpe/HostControllers.h"
 #include "pcsx2-avpe/Runtime.h"
 #include "pcsx2-avpe/Settings.h"
 
@@ -134,6 +135,7 @@ std::optional<WindowInfo> Host::GetTopLevelWindowInfo()
 void Host::OnInputDeviceConnected(const std::string_view identifier, const std::string_view device_name)
 {
 	lucent::info("avpe-input", "device connected: {} ({})", identifier, device_name);
+	AVPE::HostControllers::Bind(identifier);
 }
 
 void Host::OnInputDeviceDisconnected(const InputBindingKey key, const std::string_view identifier)

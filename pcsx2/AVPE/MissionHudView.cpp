@@ -233,7 +233,7 @@ namespace AVPE::MissionHudView
 				p.Box(tile, lit ? HotFill : CellFill, lit ? Lit : Line, 5.0f, 1.5f);
 				const Icon icon{p, {(tile.left + tile.right) * 0.5f, tile.top + width * 0.42f}};
 				icon.Person(0.0f, 0.0f, width * 0.26f / s, lit ? Lit : TextColour);
-				p.FitText(icon.middle.x, tile.top + width * 0.68f, MissionHudLayout::UnitName(unit.vtable), 13.0f, width * 0.9f, TextColour);
+				p.FitText(icon.middle.x, tile.top + width * 0.68f, MissionHudLayout::UnitName(unit.vtable), 15.0f, width * 0.92f, TextColour);
 				p.Bar({tile.left + 4.0f * s, tile.bottom - 8.0f * s, tile.right - 4.0f * s, tile.bottom - 4.0f * s},
 					unit.max_health > 0.0f ? unit.health / unit.max_health : 0.0f);
 			}
@@ -335,21 +335,34 @@ namespace AVPE::MissionHudView
 			p.Text(box.left + 12.0f * s, box.top + 30.0f * s, hint, 14.0f, TextColour);
 		}
 
-		void DrawCursor(const Painter& p, const NormalizedPoint& at, const HudTarget& hot, const State& state)
+		void DrawDrag(const Painter& p, const DisplayRect& drag, const MissionHudLayout& layout)
+		{
+			const float smallest = 6.0f * p.s;
+			if (drag.right - drag.left < smallest && drag.bottom - drag.top < smallest)
+				return;
+			const ImVec2 corner(drag.right, std::min(drag.bottom, layout.bar.top));
+			p.draw->AddRectFilled({drag.left, drag.top}, corner, IM_COL32(70, 190, 90, 36));
+			p.draw->AddRect({drag.left, drag.top}, corner, IM_COL32(110, 240, 130, 255), 0.0f, 1.5f * p.s);
+		}
+
+		// The guest's own cursor is not drawn.
+		void DrawCursor(const Painter& p, const NormalizedPoint& at, const HudTarget& hot, const MissionHudModel& model, const State& state)
 		{
 			const float s = p.s;
-			if (hot.kind != HudTarget::Kind::None)
+			const bool on_world = hot.kind == HudTarget::Kind::None;
+			const bool attacks = on_world && !model.units.empty() &&
+			                     (state.armed == HudCommand::Attack || (!state.armed.has_value() && model.on_enemy));
+			if (attacks)
 			{
-				// The guest's own cursor is behind the bar.
-				const auto point = [&at, s](const float x, const float y) { return ImVec2(at.x + x * s, at.y + y * s); };
-				const std::array<ImVec2, 4> outline{{point(0.0f, 0.0f), point(15.0f, 14.0f), point(6.5f, 14.5f), point(0.0f, 21.0f)}};
-				p.draw->AddConcavePolyFilled(outline.data(), static_cast<int>(outline.size()), TextColour);
-				p.draw->AddPolyline(outline.data(), static_cast<int>(outline.size()), Panel, 1.5f * s, ImDrawFlags_Closed);
+				Icon{p, {at.x, at.y}}.Aim(0.0f, 0.0f, 11.0f, Red);
+				return;
 			}
-			else if (state.armed.has_value())
-			{
-				Icon{p, {at.x + 26.0f * s, at.y + 24.0f * s}}.Draw(*state.armed, 0);
-			}
+			const auto point = [&at, s](const float x, const float y) { return ImVec2(at.x + x * s, at.y + y * s); };
+			const std::array<ImVec2, 4> outline{{point(0.0f, 0.0f), point(17.0f, 16.0f), point(7.5f, 16.5f), point(0.0f, 24.0f)}};
+			p.draw->AddConcavePolyFilled(outline.data(), static_cast<int>(outline.size()), TextColour);
+			p.draw->AddPolyline(outline.data(), static_cast<int>(outline.size()), Panel, 1.8f * s, ImDrawFlags_Closed);
+			if (on_world && state.armed.has_value())
+				Icon{p, {at.x + 30.0f * s, at.y + 28.0f * s}}.Draw(*state.armed, 0);
 		}
 	} // namespace
 
@@ -357,6 +370,8 @@ namespace AVPE::MissionHudView
 	{
 		const Painter p{ImGui::GetBackgroundDrawList(), ImGuiManager::GetStandardFont(), layout.scale};
 		const HudTarget hot = state.cursor.has_value() ? layout.At(state.cursor->x, state.cursor->y, model) : HudTarget{};
+		if (state.drag.has_value())
+			DrawDrag(p, *state.drag, layout);
 		DrawPanel(p, layout);
 		DrawGroups(p, layout, model, hot);
 		DrawSelection(p, layout, model, hot);
@@ -364,6 +379,6 @@ namespace AVPE::MissionHudView
 		DrawResources(p, layout, model);
 		DrawHint(p, layout, model, hot);
 		if (state.cursor.has_value())
-			DrawCursor(p, *state.cursor, hot, state);
+			DrawCursor(p, *state.cursor, hot, model, state);
 	}
 } // namespace AVPE::MissionHudView

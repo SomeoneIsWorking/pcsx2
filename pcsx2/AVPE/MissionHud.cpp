@@ -6,6 +6,7 @@
 #include "AVPE/MissionHudView.h"
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/NativeMinimap.h"
+#include "AVPE/NativeWideView.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "vtlb.h"
@@ -116,13 +117,15 @@ namespace AVPE
 				NativePromptPlacement::ReadDrawOffset(MapWindow, GuestWidth, GuestHeight, GuestObjects::ReadBytes).value_or(NativePromptPlacement::DrawOffset{});
 			const float x_scale = GuestWidth / (display->right - display->left);
 			const float y_scale = GuestHeight / (display->bottom - display->top);
-			const std::array<float, 4> place{(room.left - display->left) * x_scale - offset.x, (room.top - display->top) * y_scale - offset.y,
-				(room.right - display->left) * x_scale - offset.x, (room.bottom - display->top) * y_scale - offset.y};
+			const float narrowing = NativeWideView::Process().Narrowing();
+			const auto across = [&](const float x) { return NativeWideView::ToFlat((x - display->left) * x_scale, narrowing) - offset.x; };
+			const std::array<float, 4> place{across(room.left), (room.top - display->top) * y_scale - offset.y,
+				across(room.right), (room.bottom - display->top) * y_scale - offset.y};
 			NativeMinimap::View map;
 			if (NativeMinimap::ReadView(guest.read.word, &map))
 			{
-				m_map = {(map.left + offset.x) / GuestWidth, (map.top + offset.y) / GuestHeight,
-					(map.left + map.width + offset.x) / GuestWidth, (map.top + map.height + offset.y) / GuestHeight};
+				m_map = {NativeWideView::ToFrame(map.left + offset.x, narrowing) / GuestWidth, (map.top + offset.y) / GuestHeight,
+					NativeWideView::ToFrame(map.left + map.width + offset.x, narrowing) / GuestWidth, (map.top + map.height + offset.y) / GuestHeight};
 			}
 			for (u32 index = 0; index < corners.size(); index++)
 				m_placed_corners[index] = static_cast<u32>(std::lround(place[index % 4]));
@@ -392,6 +395,12 @@ namespace AVPE
 		{
 			state.cursor = NormalizedPoint{std::lerp(display.left, display.right, view.cursor->x),
 				std::lerp(display.top, display.bottom, view.cursor->y)};
+		}
+		if (view.model.drag.has_value())
+		{
+			const DisplayRect& drag = *view.model.drag;
+			state.drag = DisplayRect{std::lerp(display.left, display.right, drag.left), std::lerp(display.top, display.bottom, drag.top),
+				std::lerp(display.left, display.right, drag.right), std::lerp(display.top, display.bottom, drag.bottom)};
 		}
 		MissionHudView::Render(MissionHudLayout::Make(display, view.model), view.model, state);
 	}

@@ -31,6 +31,11 @@ namespace AVPE
 		// A window position as a 0..1 position in the guest image, clamped to its edges.
 		static NormalizedPoint Normalize(const DisplayRect& display, float window_x, float window_y);
 
+		// The 4:3 middle of the picture, where the guest draws everything flat.
+		static DisplayRect Flat(const DisplayRect& display);
+		// The same for a position in the picture, clamped to its edges.
+		static NormalizedPoint Flat(NormalizedPoint point, float narrowing);
+
 		void Store(const DisplayRect& display);
 		std::optional<DisplayRect> Load() const;
 

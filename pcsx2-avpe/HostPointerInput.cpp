@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/MissionHud.h"
+#include "AVPE/NativeWideView.h"
 #include "AVPE/NativePromptPlacement.h"
 
 #include <lucent/log.h>
@@ -50,6 +51,12 @@ namespace AVPE
 			}
 			return true;
 		}
+
+		// Menus, prompts and HUD items stand where the guest believes it drew them.
+		NormalizedPoint Flat(const float x, const float y)
+		{
+			return PresentedDisplay::Flat(NormalizedPoint{x, y}, NativeWideView::Process().Narrowing());
+		}
 	} // namespace
 
 	HostPointerInput::Guest HostPointerInput::Guest::Live()
@@ -57,9 +64,9 @@ namespace AVPE
 		return {
 			.inspect_menu = [] { return NativeMenuInput::Inspect(); },
 			.menu_action = [](const NativeMenuInput::Action action) { return NativeMenuInput::Apply(action); },
-			.activate_prompt = &ActivatePromptAt,
-			.point_item = &NativeItemPointer::Point,
-			.click_hud = &NativeItemPointer::ClickHud,
+			.activate_prompt = [](const float x, const float y) { const NormalizedPoint point = Flat(x, y); return ActivatePromptAt(point.x, point.y); },
+			.point_item = [](const u32 menu, const float x, const float y) { const NormalizedPoint point = Flat(x, y); return NativeItemPointer::Point(menu, point.x, point.y); },
+			.click_hud = [](const float x, const float y) { const NormalizedPoint point = Flat(x, y); return NativeItemPointer::ClickHud(point.x, point.y); },
 			.point_mission_hud = [](const std::optional<NormalizedPoint> point) { MissionHud::Process().Point(point); },
 			.press_mission_hud = [](const bool primary, const NativeInput::SelectionMode mode) { return MissionHud::Process().Press(primary, mode); },
 			.on_mission_hud = [] { return MissionHud::Process().IsUnderPointer(); },
