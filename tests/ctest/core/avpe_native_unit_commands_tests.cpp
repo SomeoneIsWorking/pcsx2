@@ -189,6 +189,23 @@ namespace
 		EXPECT_EQ(queued[2].function, NativeUnitCommands::GroupingReleaseFunction);
 	}
 
+	TEST_F(NativeUnitCommandsTest, EscapePausesThroughTheMissionsPauseHandler)
+	{
+		constexpr u32 handler = 0x01012000;
+		GuestShowsUnitMenu();
+		ASSERT_TRUE(commands.Pause());
+		Step();
+		EXPECT_TRUE(queued.empty());
+		words[handler] = NativeUnitCommands::PauseVtable;
+		handles[0x90000] = handler;
+		Register(handler, 0x90000, NativeUnitCommands::PauseFunction);
+		ASSERT_TRUE(commands.Pause());
+		Step();
+		ASSERT_EQ(queued.size(), 1u);
+		EXPECT_EQ(queued[0].object, handler);
+		EXPECT_EQ(queued[0].function, NativeUnitCommands::PauseFunction);
+	}
+
 	TEST_F(NativeUnitCommandsTest, SpaceAndQFireTheirUnitMenuItems)
 	{
 		GuestShowsUnitMenu();

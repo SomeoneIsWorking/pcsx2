@@ -39,6 +39,10 @@ namespace AVPE
 		// RightTopShoulderButton_Release (R1): the unit type's special (GMarineUI::ItemActivated).
 		static inline constexpr u32 SpecialHotkey = 0x6A2E2A46;
 
+		// Start: opens the pause menu, unless the mission is over or another menu holds the player.
+		static inline constexpr u32 PauseVtable = Symbol::__vt__13GPauseHandler;
+		static inline constexpr u32 PauseFunction = Symbol::Input_Pause__13GPauseHandlerFP10CInputData;
+
 		using Guest = NativeInputDispatch::CallbackQueue;
 
 		// Host thread. Each returns false while an earlier command is still running.
@@ -48,6 +52,7 @@ namespace AVPE
 		bool JumpToEvent();
 		bool JumpToBase();
 		bool UseSpecial();
+		bool Pause();
 		// EE thread, at InputProcessPc.
 		void Step(u32 input_device, const Guest& guest);
 		// The pointer is on something the selected units would attack.
@@ -62,6 +67,7 @@ namespace AVPE
 			PressGrouping,
 			FireMenuItem,
 			ReleaseGrouping,
+			Pause,
 		};
 
 		struct Frame

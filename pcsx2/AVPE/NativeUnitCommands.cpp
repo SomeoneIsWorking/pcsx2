@@ -66,6 +66,12 @@ namespace AVPE
 		return Begin({Action::FireMenuItem}, SpecialHotkey);
 	}
 
+	bool NativeUnitCommands::Pause()
+	{
+		std::lock_guard lock(m_mutex);
+		return Begin({Action::Pause}, 0);
+	}
+
 	bool NativeUnitCommands::IsOnEnemy(const NativeInputCallbacks::Access& read)
 	{
 		u32 hud = 0;
@@ -145,6 +151,17 @@ namespace AVPE
 					!guest.queue(target))
 				{
 					lucent::warn("avpe-unit-commands", "the grouping button is not registered once");
+					return false;
+				}
+				*queued = true;
+				return true;
+			}
+			case Action::Pause:
+			{
+				if (!FindRegistered(frame.entries, frame.count, PauseVtable, PauseFunction, &target, guest.read) ||
+					!guest.queue(target))
+				{
+					lucent::info("avpe-unit-commands", "the mission can't be paused now");
 					return false;
 				}
 				*queued = true;

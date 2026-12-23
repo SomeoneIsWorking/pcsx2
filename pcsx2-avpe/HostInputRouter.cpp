@@ -143,6 +143,8 @@ namespace AVPE
 			accepted = commands.JumpToBase();
 		else if (key == SpecialKey)
 			accepted = commands.UseSpecial();
+		else if (key == Qt::Key_Escape)
+			accepted = commands.Pause();
 		else
 			return false;
 		if (!accepted)
