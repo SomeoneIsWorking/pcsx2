@@ -3,6 +3,7 @@
 #include "AVPE/NativeMenuInput.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/ControlsPage.h"
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/MissionHudModel.h"
@@ -704,6 +705,13 @@ namespace AVPE::NativeMenuInput
 		QueueRegisteredAction(result, target);
 	}
 
+	u32 ActiveMenuObject()
+	{
+		ActiveMenu active;
+		const char* error = "";
+		return FindActiveMenu(&active, &error) == Status::Success ? active.object : 0;
+	}
+
 	Result Inspect()
 	{
 		Result result;
@@ -732,7 +740,7 @@ namespace AVPE::NativeMenuInput
 				return;
 			ActiveMenu active;
 			InspectOnCPUThread(&result, &active);
-			action = EffectiveAction(result.source, requested, result.menu_vtable);
+			action = ControlsPage::Process().ActionFor(EffectiveAction(result.source, requested, result.menu_vtable));
 			if (leaves && result.source != Source::MissionGoalsLoad &&
 				(TryAttractCancellation(&result) || TryLoadErrorConfirmation(&result, transaction)))
 				return;

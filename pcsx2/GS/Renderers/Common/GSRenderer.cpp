@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/ControlsPage.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativePromptOverlay.h"
@@ -581,8 +582,10 @@ void GSRenderer::EndPresentFrame()
 	FullscreenUI::Render();
 	if (const std::optional<AVPE::DisplayRect> display = AVPE::PresentedDisplay::Process().Load())
 	{
+		AVPE::NativeWideView::Process().CoverSides(*display);
 		AVPE::NativePromptOverlay::Process().Render(AVPE::PresentedDisplay::Flat(*display));
 		AVPE::MissionHud::Process().Render(*display);
+		AVPE::ControlsPage::Process().Render(*display);
 	}
 	ImGuiManager::RenderOSD();
 	g_gs_device->EndPresent();

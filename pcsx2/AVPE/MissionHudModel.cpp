@@ -23,7 +23,6 @@ namespace AVPE
 	{
 		constexpr u32 AlienSpecies = 1;
 		constexpr u32 PredatorSpecies = 4;
-		constexpr u32 FocusFrameNodeOffset = 0x23C;
 
 		using Access = NativeInputCallbacks::Access;
 
@@ -89,10 +88,13 @@ namespace AVPE
 					continue;
 				if (child != 0)
 					pending.push_back(child);
-				for (const u32 node : {NativeDrawnItems::PictureNodeOffset, NativeDrawnItems::LabelNodeOffset, FocusFrameNodeOffset})
+				for (const u32 node : {NativeDrawnItems::PictureNodeOffset, NativeDrawnItems::LabelNodeOffset})
 					model->replaced_nodes.insert(item + node);
-
 				u32 word = 0;
+				if (read.word(item + NativeDrawnItems::FocusFramePointerOffset, &word) && word != 0)
+					model->replaced_nodes.insert(word);
+
+				word = 0;
 				if (vtable == Symbol::__vt__20GDropShipTimerButton)
 				{
 					u32 world = 0;

@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/HudAnchors.h"
+#include "AVPE/PresentedDisplay.h"
 
 #include "common/Pcsx2Defs.h"
 
@@ -76,6 +77,10 @@ namespace AVPE
 		void EndFrame(const Guest& guest);
 		// The node drawn next.
 		void BeginNode(u32 node, const Guest& guest);
+		// The title's picture was made for 4:3 and stays so, before black instead of the scene behind it.
+		bool ShowsTitle() const { return m_title.load(std::memory_order_relaxed); }
+		// GS thread, into the current ImGui frame.
+		void CoverSides(const DisplayRect& display) const;
 		void SetBriefingPicture(const bool drawing) { m_briefing_picture = drawing; }
 		void NarrowSprites(u32 packet, u32 end, const Guest& guest);
 		void NarrowShape(u32 stack, const Guest& guest) const;
@@ -152,6 +157,8 @@ namespace AVPE
 		// The guest's cursor is a flat sprite at a place in the world's picture.
 		bool m_cursor = false;
 		u32 m_node = 0;
+		bool m_title_drawn = false;
+		std::atomic<bool> m_title{false};
 		HudAnchors m_anchors;
 		bool m_briefing_picture = false;
 		// The briefing's letters drawn in this frame, and those of the line below, one by one, in this and the last.

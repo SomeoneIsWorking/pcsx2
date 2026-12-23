@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
+#include "AVPE/ControlsPage.h"
 #include "AVPE/InputLayout.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
@@ -158,6 +159,8 @@ namespace AVPE::NativeEeExecutionHooks
 			NativeCameraZoom::Process().Step(NativeCameraZoom::Guest::Live());
 		if (pc == MissionHud::FramePc)
 			NativeProfileName::Process().Step(NativeProfileName::Guest::Live(), !InputLayout::Process().IsController());
+		if (pc == MissionHud::FramePc)
+			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
 		if (pc == NativeMissionEnd::FirstFocusPc)
 			NativeMissionEnd::ChooseFirst(NativeProfileName::Guest::Live(), cpuRegs.GPR.n.s1.UL[0]);
 		if (pc == NativeUnitCommands::InputProcessPc)
@@ -193,7 +196,7 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		if (pc == MissionHud::RenderNodePc)
 			NativeWideView::Process().BeginNode(cpuRegs.GPR.n.s0.UL[0], NativeWideView::Guest::Live());
-		if (pc == MissionHud::RenderNodePc && MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()))
+		if (pc == MissionHud::RenderNodePc && (MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()) || ControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0])))
 		{
 			cpuRegs.GPR.n.t9.UD[0] = MissionHud::RenderNothing;
 		}

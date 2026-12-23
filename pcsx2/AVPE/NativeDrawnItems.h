@@ -31,6 +31,8 @@ namespace AVPE
 		// A GMenuItem embeds the CRender nodes of its picture and of its label.
 		static inline constexpr u32 PictureNodeOffset = 0x70;
 		static inline constexpr u32 LabelNodeOffset = 0x1D0;
+		// The frame of the focused item is a node of its own, made when first focused.
+		static inline constexpr u32 FocusFramePointerOffset = 0x23C;
 		static inline constexpr size_t MaxParts = 1024;
 
 		using GuestReader = bool (*)(u32 address, void* destination, u32 size);

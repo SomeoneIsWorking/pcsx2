@@ -137,6 +137,8 @@ namespace AVPE::NativeMenuInput
 	};
 
 	Result Inspect();
+	// EE thread: the menu that takes the input now, 0 when there is none or it is not clear.
+	u32 ActiveMenuObject();
 	Result Apply(Action action);
 	// Activates one live menu item through its own registered hotkey callback, focused or
 	// not, whether or not a navigation menu is active.

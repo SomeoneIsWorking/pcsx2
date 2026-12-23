@@ -5,8 +5,11 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/InputLayout.h"
 #include "AVPE/MissionHudModel.h"
+#include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "vtlb.h"
+
+#include "imgui.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +26,7 @@ namespace AVPE
 		using Placement = NativePromptPlacement;
 
 		constexpr u32 WindowSlots = 8;
+		constexpr u32 ItemParentOffset = 0x0C;
 		// A window's own projection, before the camera's place is worked in.
 		constexpr u32 WindowProjection = 0x40;
 		constexpr u32 WindowClip = 0xC0;
@@ -192,8 +196,19 @@ namespace AVPE
 		return beside - ToFrame(piece.Centre(), narrowing);
 	}
 
+	void NativeWideView::CoverSides(const DisplayRect& display) const
+	{
+		const DisplayRect flat = PresentedDisplay::Flat(display);
+		if (!ShowsTitle() || flat.left <= display.left)
+			return;
+		ImDrawList* const draw = ImGui::GetBackgroundDrawList();
+		draw->AddRectFilled({display.left, display.top}, {flat.left, display.bottom}, IM_COL32_BLACK);
+		draw->AddRectFilled({flat.right, display.top}, {display.right, display.bottom}, IM_COL32_BLACK);
+	}
+
 	void NativeWideView::EndFrame(const Guest& guest)
 	{
+		m_title.store(std::exchange(m_title_drawn, false), std::memory_order_relaxed);
 		const float drawn = Narrowing();
 		const float next = GuestShape / m_shape.load(std::memory_order_relaxed);
 		for (u32 window = 0; window < WindowSlots; window++)
@@ -280,6 +295,16 @@ namespace AVPE
 		u32 pointer = 0;
 		m_node = node;
 		m_cursor = Read(guest, MissionHudModel::PointerInstance, &pointer) && node == pointer + MissionHudModel::PointerSpriteNode;
+		for (const u32 offset : {NativeDrawnItems::PictureNodeOffset, NativeDrawnItems::LabelNodeOffset})
+		{
+			u32 parent = 0;
+			u32 vtable = 0;
+			u32 parent_vtable = 0;
+			Read(guest, node - offset, &vtable);
+			if (Read(guest, node - offset + ItemParentOffset, &parent) && GuestObjects::IsPlausibleAddress(parent))
+				Read(guest, parent, &parent_vtable);
+			m_title_drawn |= vtable == Symbol::__vt__15GPressStartMenu || parent_vtable == Symbol::__vt__15GPressStartMenu;
+		}
 	}
 
 	float NativeWideView::PlaceBriefingPiece(const u32 packet, const u32 end, const float place, const bool full_width, const Guest& guest)

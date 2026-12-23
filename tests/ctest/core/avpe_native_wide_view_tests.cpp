@@ -417,4 +417,24 @@ namespace
 		EXPECT_NEAR(AVPE::PresentedDisplay::Flat(AVPE::NormalizedPoint{0.125f, 0.25f}, 0.75f).x, 0.0f, 1e-6f);
 		EXPECT_FLOAT_EQ(AVPE::PresentedDisplay::Flat(AVPE::NormalizedPoint{1.0f, 0.25f}, 0.75f).x, 7.0f / 6.0f);
 	}
+
+	TEST(AVPENativeWideView, TheTitleIsKnownWhileItIsDrawn)
+	{
+		Memory memory;
+		NativeWideView view;
+		constexpr u32 title = 0x01000000;
+		constexpr u32 picture = 0x01001000;
+		memory.Put<u32>(title, Symbol::__vt__15GPressStartMenu);
+		memory.Put<u32>(picture, Symbol::__vt__9GMenuItem);
+		memory.Put<u32>(picture + 0x0C, title);
+		for (const u32 node : {title + 0x1D0, picture + 0x70})
+		{
+			view.BeginNode(node, memory.Guest());
+			EXPECT_FALSE(view.ShowsTitle());
+			view.EndFrame(memory.Guest());
+			EXPECT_TRUE(view.ShowsTitle());
+			view.EndFrame(memory.Guest());
+			EXPECT_FALSE(view.ShowsTitle());
+		}
+	}
 } // namespace
