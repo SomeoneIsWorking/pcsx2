@@ -3,6 +3,7 @@
 
 #include "Achievements.h"
 #include "AVPE/MissionHud.h"
+#include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeMeshBoundsTrace.h"
 #include "AVPE/NativeMouseButtons.h"
 #include "AVPE/NativeUnitCommands.h"
@@ -67,6 +68,7 @@ static void PreLoadPrep()
 	AVPE::NativeDrawnItems::Process().Reset();
 	AVPE::NativeUnitCommands::Process().Reset();
 	AVPE::MissionHud::Process().Reset();
+	AVPE::MissionPortraits::Process().Reset();
 	AVPE::NativeMouseButtons::Process().Reset();
 	AVPE::NativeDragSelect::Process().Reset();
 	AVPE::EECallShuttle::ResetAfterStateLoad();

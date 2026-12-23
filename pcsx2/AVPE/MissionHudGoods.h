@@ -20,6 +20,9 @@ namespace AVPE
 		std::string upgrade_description;
 		// The menu's own price for the upgrade; 0 leaves it to the class.
 		u32 upgrade_cost = 0;
+		// CRendStaticSkeletons, for its picture before and after the upgrade.
+		u32 model = 0;
+		u32 upgrade_model = 0;
 
 		bool IsUnit() const { return !name.empty(); }
 	};

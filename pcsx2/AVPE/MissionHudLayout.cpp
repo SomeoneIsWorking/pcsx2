@@ -131,8 +131,11 @@ namespace AVPE
 		constexpr float BarHeight = 172.0f;
 		constexpr float Margin = 10.0f;
 		constexpr float MapSize = 152.0f;
-		constexpr float CellSize = 48.0f;
 		constexpr float CellGap = 4.0f;
+		// Three rows, or two of larger ones when the shop's items leave the room.
+		const bool large = shop.open && shop.items.size() <= Columns * LargeRows;
+		const u32 rows = large ? LargeRows : Rows;
+		const float cell_size = (MapSize - static_cast<float>(rows - 1) * CellGap) / static_cast<float>(rows);
 		constexpr float ResourcesWidth = 92.0f;
 		constexpr float TabWidth = 74.0f;
 		constexpr float TabHeight = 24.0f;
@@ -151,13 +154,13 @@ namespace AVPE
 		layout.minimap = model.map.right <= model.map.left ? layout.map_room : DisplayRect{display.left + model.map.left * picture_width, display.top + model.map.top * picture_height, display.left + model.map.right * picture_width, display.top + model.map.bottom * picture_height};
 		layout.resources = {display.right - (Margin + ResourcesWidth) * s, top, display.right - Margin * s, top + MapSize * s};
 
-		const float grid_width = Columns * CellSize + (Columns - 1) * CellGap;
+		const float grid_width = Columns * cell_size + (Columns - 1) * CellGap;
 		const float grid_left = layout.resources.left - (Margin + grid_width) * s;
-		for (u32 cell = 0; cell < layout.cells.size(); cell++)
+		for (u32 cell = 0; cell < Columns * rows; cell++)
 		{
-			const float left = grid_left + static_cast<float>(cell % Columns) * (CellSize + CellGap) * s;
-			const float cell_top = top + static_cast<float>(cell / Columns) * (CellSize + CellGap) * s;
-			layout.cells[cell] = {left, cell_top, left + CellSize * s, cell_top + CellSize * s};
+			const float left = grid_left + static_cast<float>(cell % Columns) * (cell_size + CellGap) * s;
+			const float cell_top = top + static_cast<float>(cell / Columns) * (cell_size + CellGap) * s;
+			layout.cells[cell] = {left, cell_top, left + cell_size * s, cell_top + cell_size * s};
 		}
 		layout.selection = {layout.map_room.right + Margin * s, top, grid_left - Margin * s, top + MapSize * s};
 

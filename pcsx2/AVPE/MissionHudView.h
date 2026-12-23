@@ -4,6 +4,9 @@
 
 #include "AVPE/MissionHudLayout.h"
 
+#include "imgui.h"
+
+#include <functional>
 #include <optional>
 
 namespace AVPE::MissionHudView
@@ -15,6 +18,8 @@ namespace AVPE::MissionHudView
 		std::optional<HudCommand> armed;
 		// The selection being dragged, in window pixels.
 		std::optional<DisplayRect> drag;
+		// The picture of a model, or of this unit of it as it moves; ImTextureID_Invalid without one.
+		std::function<ImTextureID(u32 model, u32 unit)> portrait;
 	};
 
 	// Into the current ImGui frame; GS thread only.

@@ -9,6 +9,7 @@ add_pcsx2_test(core_test
 	avpe_native_drawn_items_tests.cpp
 	avpe_native_save_card_tests.cpp
 	avpe_mission_hud_tests.cpp
+	avpe_mission_portraits_tests.cpp
 	avpe_native_wide_view_tests.cpp
 	avpe_native_minimap_tests.cpp
 	avpe_native_mouse_buttons_tests.cpp

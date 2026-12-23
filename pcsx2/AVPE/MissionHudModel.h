@@ -14,6 +14,13 @@
 
 namespace AVPE
 {
+	enum class HudFaction : u8
+	{
+		Marines,
+		Predators,
+		Aliens,
+	};
+
 	struct MissionHudUnit
 	{
 		u32 object = 0;
@@ -23,6 +30,8 @@ namespace AVPE
 		float max_health = 0.0f;
 		// GUnit::AttitudeSettingEnum.
 		u32 stance = 0;
+		// Its CRendStaticSkeleton, another one after an upgrade.
+		u32 model = 0;
 	};
 
 	// One of the human player's entries in the guest's tech tree: a kind of unit or a vision mode.
@@ -32,6 +41,7 @@ namespace AVPE
 		u32 id = 0;
 		bool enabled = false;
 		bool upgradable = false;
+		bool upgraded = false;
 
 		bool operator==(const MissionHudTech&) const = default;
 	};
@@ -57,6 +67,7 @@ namespace AVPE
 		static inline constexpr u32 WorldInstance = Symbol::pThe__9GAvPWorld;
 		// GAvPWorld's GPlayerManager of the human player.
 		static inline constexpr u32 PlayerOffset = 0x78;
+		static inline constexpr u32 SpeciesOffset = 0x114;
 		static inline constexpr u32 SupplyUnderwayOffset = 0xEC;
 		static inline constexpr u32 DropshipUnderwayOffset = 0xF0;
 		static inline constexpr u32 DropshipStartOffset = 0xF4;
@@ -81,6 +92,7 @@ namespace AVPE
 
 		// A mission is on and the player may give orders.
 		bool shown = false;
+		HudFaction faction = HudFaction::Marines;
 		std::vector<MissionHudUnit> units;
 		// The game's own name of the unit its status panel shows.
 		std::string lead_name;

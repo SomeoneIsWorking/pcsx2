@@ -26,7 +26,7 @@ namespace AVPE::EECallShuttle
 	static constexpr u32 TARGET_TEXT_BEGIN = 0x00100000; // The load address.
 	static constexpr u32 TARGET_TEXT_END = Symbol::MapTopEdge; // The first uninitialised object.
 	static constexpr u64 MAX_CYCLE_BUDGET = 30'000'000;
-	static constexpr u32 GUEST_CALL_FRAME_SIZE = 0x40;
+	static constexpr u32 GUEST_CALL_FRAME_SIZE = 0x100;
 	static constexpr u32 GUEST_ARGUMENT_HOME_SIZE = 0x10;
 	static constexpr u32 GUEST_STACK_BUFFER_SIZE = GUEST_CALL_FRAME_SIZE - GUEST_ARGUMENT_HOME_SIZE;
 	static std::atomic_bool s_faulted{false};
@@ -166,6 +166,9 @@ namespace AVPE::EECallShuttle
 			(request.caller_begin < TARGET_TEXT_BEGIN || request.caller_end > TARGET_TEXT_END ||
 				request.caller_begin >= request.caller_end || ((request.caller_begin | request.caller_end) & 3) != 0))
 			return Fail(Status::InvalidRequest, "deferred caller interval must be aligned AVP:E executable text");
+		if (!request.buffer.empty() &&
+			(request.buffer_argument >= request.arguments.size() || request.buffer.size() > GUEST_STACK_BUFFER_SIZE))
+			return Fail(Status::InvalidRequest, "guest stack argument must name a0..a3 and contain at most 240 bytes");
 		if (s_faulted.load(std::memory_order_acquire))
 			return Fail(Status::Faulted, "EE call shuttle is faulted; load a known state before another call");
 		if (!VMManager::HasValidVM())
@@ -196,8 +199,7 @@ namespace AVPE::EECallShuttle
 		cpuRegs.CP0.n.Cause = completed.CP0.n.Cause;
 	}
 
-	static Result CallOnCPUThread(
-		const Request& request, const std::optional<u32> stack_argument, const std::span<const u8> stack_bytes)
+	static Result CallOnCPUThread(const Request& request)
 	{
 		const Result validation = ValidateRequest(request);
 		if (!validation.Succeeded())
@@ -206,16 +208,6 @@ namespace AVPE::EECallShuttle
 			return Fail(Status::InvalidRequest, "caller-scoped requests require deferred execution");
 		if (s_deferred.state == DeferredState::Running || s_deferred.state == DeferredState::Queued)
 			return Fail(Status::Busy, "a deferred EE call is still running");
-		if (stack_argument.has_value() &&
-			(*stack_argument >= request.arguments.size() || stack_bytes.empty() ||
-				stack_bytes.size() > GUEST_STACK_BUFFER_SIZE))
-		{
-			return Fail(Status::InvalidRequest,
-				"guest stack argument must name a0..a3 and contain at most 48 bytes");
-		}
-		if (!stack_argument.has_value() && !stack_bytes.empty())
-			return Fail(Status::InvalidRequest, "guest stack bytes require an argument index");
-
 		ActiveCallGuard active_call;
 		if (!active_call.Acquired())
 			return Fail(Status::InvalidRequest, "nested EE calls are not supported");
@@ -225,7 +217,7 @@ namespace AVPE::EECallShuttle
 		const VURegs saved_vu0 = VU0;
 		const u32 return_pc = saved_cpu.pc;
 		GuestStackFrame stack_frame;
-		if (stack_argument.has_value() && !stack_frame.Stage(stack_bytes))
+		if (!request.buffer.empty() && !stack_frame.Stage(request.buffer))
 		{
 			const bool restored = stack_frame.Restore();
 			if (!restored)
@@ -245,8 +237,8 @@ namespace AVPE::EECallShuttle
 			cpuRegs.GPR.r[4 + i].UD[0] = request.arguments[i];
 		}
 		fpuRegs.fpr[12].f = request.float_argument;
-		if (stack_argument.has_value())
-			cpuRegs.GPR.r[4 + *stack_argument].UD[0] = stack_frame.DataAddress();
+		if (!request.buffer.empty())
+			cpuRegs.GPR.r[4 + request.buffer_argument].UD[0] = stack_frame.DataAddress();
 		cpuRegs.GPR.n.ra.UD[1] = 0;
 		cpuRegs.GPR.n.ra.UL[0] = return_pc;
 		cpuRegs.pc = request.function;
@@ -275,7 +267,7 @@ namespace AVPE::EECallShuttle
 			.return_pc = return_pc,
 			.stopped_pc = stopped_pc,
 			.last_avpe_text_pc = s_last_avpe_text_pc,
-			.staging_address = stack_argument.has_value() ? stack_frame.DataAddress() : 0,
+			.staging_address = request.buffer.empty() ? 0 : stack_frame.DataAddress(),
 			.elapsed_cycles = elapsed_cycles,
 			.stack_restored = stack_restored,
 		};
@@ -392,6 +384,11 @@ namespace AVPE::EECallShuttle
 		{
 			return {.status = Status::GuestMemoryError, .error = "guest call frame is not readable main RAM"};
 		}
+		if (!request.buffer.empty() &&
+			!vtlb_memSafeWriteBytes(stack_address + GUEST_ARGUMENT_HOME_SIZE, request.buffer.data(), static_cast<u32>(request.buffer.size())))
+		{
+			return {.status = Status::GuestMemoryError, .error = "guest call frame is not writable main RAM"};
+		}
 
 		s_deferred.saved_cpu = cpuRegs;
 		s_deferred.saved_fpu = fpuRegs;
@@ -406,6 +403,8 @@ namespace AVPE::EECallShuttle
 			cpuRegs.GPR.r[4 + i].UD[0] = request.arguments[i];
 		}
 		fpuRegs.fpr[12].f = request.float_argument;
+		if (!request.buffer.empty())
+			cpuRegs.GPR.r[4 + request.buffer_argument].UD[0] = stack_address + GUEST_ARGUMENT_HOME_SIZE;
 		cpuRegs.GPR.n.sp.UD[1] = 0;
 		cpuRegs.GPR.n.sp.UL[0] = stack_address;
 		cpuRegs.GPR.n.ra.UD[1] = 0;
@@ -534,13 +533,18 @@ namespace AVPE::EECallShuttle
 
 	Result Transaction::Call(const Request& request)
 	{
-		return CallOnCPUThread(request, std::nullopt, {});
+		return CallOnCPUThread(request);
 	}
 
 	Result Transaction::CallWithStackBuffer(
 		const Request& request, const u32 argument_index, const std::span<const u8> bytes)
 	{
-		return CallOnCPUThread(request, argument_index, bytes);
+		if (bytes.empty())
+			return Fail(Status::InvalidRequest, "a guest stack argument needs bytes");
+		Request with_buffer = request;
+		with_buffer.buffer.assign(bytes.begin(), bytes.end());
+		with_buffer.buffer_argument = argument_index;
+		return CallOnCPUThread(with_buffer);
 	}
 
 	DeferredTicket Transaction::QueueDeferred(const Request& request)

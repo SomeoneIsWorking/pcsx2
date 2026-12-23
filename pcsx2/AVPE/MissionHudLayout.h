@@ -81,6 +81,7 @@ namespace AVPE
 		static inline constexpr float DesignHeight = 720.0f;
 		static inline constexpr u32 Columns = 5;
 		static inline constexpr u32 Rows = 3;
+		static inline constexpr u32 LargeRows = 2;
 
 		float scale = 1.0f;
 		DisplayRect bar;
@@ -90,6 +91,7 @@ namespace AVPE
 		DisplayRect selection;
 		DisplayRect resources;
 		std::vector<DisplayRect> units;
+		// Empty for a row the larger ones leave no room for.
 		std::array<DisplayRect, Columns * Rows> cells{};
 		// Empty for a group nobody is in.
 		std::array<DisplayRect, 4> groups{};

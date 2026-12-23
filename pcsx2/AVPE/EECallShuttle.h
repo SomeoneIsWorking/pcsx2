@@ -48,6 +48,9 @@ namespace AVPE::EECallShuttle
 		// Read-only CPU-thread lifetime check, evaluated immediately before
 		// installing a queued call's context. Empty means no additional policy.
 		std::function<bool()> can_execute;
+		// Bytes for the callee to read, on its stack while the call lasts, and the argument that points at them.
+		std::vector<u8> buffer;
+		u32 buffer_argument = 0;
 	};
 
 	struct Result

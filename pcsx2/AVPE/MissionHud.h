@@ -109,6 +109,8 @@ namespace AVPE
 		};
 
 		View Capture() const;
+		// EE thread, with the mutex held.
+		void StepPortraits() const;
 		HudTarget TargetAt(const View& view) const;
 		void Choose(HudCommand command, const View& view);
 		void Place(HudCommand command, bool first_place);

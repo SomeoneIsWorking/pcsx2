@@ -25,6 +25,8 @@ namespace AVPE
 			// The order is given; the guest's own mark follows a frame later.
 			bool upgraded = false;
 
+			// The model of the unit as it would be sent now.
+			u32 Model() const { return upgraded && good.upgrade_model != 0 ? good.upgrade_model : good.model; }
 			bool OffersUpgrade() const { return upgradable && !upgraded; }
 		};
 

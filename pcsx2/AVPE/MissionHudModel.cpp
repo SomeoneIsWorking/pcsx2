@@ -2,6 +2,7 @@
 
 #include "AVPE/MissionHudModel.h"
 
+#include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativeMenuItems.h"
 #include "AVPE/NativeDragSelect.h"
@@ -18,6 +19,8 @@ namespace AVPE
 {
 	namespace
 	{
+		constexpr u32 AlienSpecies = 1;
+		constexpr u32 PredatorSpecies = 4;
 		constexpr u32 FocusFrameNodeOffset = 0x23C;
 
 		using Access = NativeInputCallbacks::Access;
@@ -53,7 +56,8 @@ namespace AVPE
 					read.word(unit.object + MissionHudModel::ObjectHandleOffset, &unit.handle) &&
 					ReadFloat(read, unit.object + MissionHudModel::HealthOffset, &unit.health) &&
 					ReadFloat(read, unit.object + MissionHudModel::MaxHealthOffset, &unit.max_health) &&
-					read.word(unit.object + MissionHudModel::StanceOffset, &unit.stance))
+					read.word(unit.object + MissionHudModel::StanceOffset, &unit.stance) &&
+					read.word(unit.object + MissionPortraits::ModelOffset, &unit.model))
 				{
 					units->push_back(unit);
 				}
@@ -90,6 +94,9 @@ namespace AVPE
 				if (vtable == Symbol::__vt__12GStatSubMenu && read.word(item + NativePromptPlacement::ItemTextOffset, &word))
 				{
 					model->lead_name = MissionHudModel::ReadText(read, word);
+					// Behind some names stands a picture of the game's own font.
+					std::erase_if(model->lead_name, [](const char letter) { return letter < ' ' || letter > '~'; });
+					model->lead_name.erase(model->lead_name.find_last_not_of(' ') + 1);
 				}
 				else if (vtable == Symbol::__vt__20GDropShipTimerButton)
 				{
@@ -153,7 +160,7 @@ namespace AVPE
 					return;
 				// Bytes: enabled, upgradable, upgraded, side.
 				if ((state >> 24) == HumanSide)
-					model->techs.push_back({.id = name, .enabled = (state & 0xFF) != 0, .upgradable = (state & 0xFF00) != 0});
+					model->techs.push_back({.id = name, .enabled = (state & 0xFF) != 0, .upgradable = (state & 0xFF00) != 0, .upgraded = (state & 0xFF0000) != 0});
 			}
 		}
 
@@ -234,6 +241,9 @@ namespace AVPE
 		ReadPointer(read, &model);
 		ReadItems(read, menu, &model);
 		ReadOffers(read, player, &model);
+		u32 species = 0;
+		if (read.word(player + SpeciesOffset, &species))
+			model.faction = species == AlienSpecies ? HudFaction::Aliens : species == PredatorSpecies ? HudFaction::Predators : HudFaction::Marines;
 		u32 underway = 0;
 		model.dropship_underway = read.word(player + DropshipUnderwayOffset, &underway) && (underway & 0xFF) != 0;
 		read.word(player + SupplyUnderwayOffset, &model.supply_underway);

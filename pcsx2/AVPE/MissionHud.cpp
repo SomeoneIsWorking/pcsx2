@@ -3,12 +3,15 @@
 #include "AVPE/MissionHud.h"
 
 #include "AVPE/InputLayout.h"
+#include "AVPE/MissionHudTheme.h"
 #include "AVPE/MissionHudView.h"
+#include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/NativeMinimap.h"
 #include "AVPE/NativeWideView.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeUnitCommands.h"
+#include "GS/Renderers/Common/GSTexture.h"
 #include "vtlb.h"
 
 #include <lucent/log.h>
@@ -164,8 +167,31 @@ namespace AVPE
 				m_view.shop = {};
 			m_view.shop.Follow(model);
 			m_view.model = std::move(model);
+			StepPortraits();
 		}
 		return m_replaced.contains(node);
+	}
+
+	void MissionHud::StepPortraits() const
+	{
+		std::vector<MissionPortraits::Subject> subjects;
+		for (const u32 item : m_view.shop.chosen)
+			subjects.push_back({.model = m_view.shop.items[item].Model()});
+		for (const MissionHudShop::Item& item : m_view.shop.items)
+		{
+			if (item.good.IsUnit())
+				subjects.push_back({.model = item.Model()});
+		}
+		for (const MissionHudUnit& unit : m_view.model.units)
+			subjects.push_back({unit.model, unit.object});
+		MissionPortraits::Subject filmed;
+		if (m_view.model.units.size() == 1 && !m_view.shop.open)
+			filmed = subjects.back();
+		const ImU32 background = MissionHudTheme::Of(m_view.model.faction).cell;
+		// A layer is cleared to a quarter of what it is told.
+		const auto part = [background](const int shift) { return 4.0f * static_cast<float>((background >> shift) & 0xFF); };
+		MissionPortraits::Process().Step(MissionPortraits::Guest::Live(), m_view.model.shown, subjects, filmed,
+			{part(IM_COL32_R_SHIFT), part(IM_COL32_G_SHIFT), part(IM_COL32_B_SHIFT)});
 	}
 
 	void MissionHud::Point(const std::optional<NormalizedPoint> point)
@@ -607,6 +633,10 @@ namespace AVPE
 		if (!view.model.shown)
 			return;
 		MissionHudView::State state{.cursor = view.cursor, .armed = view.armed};
+		state.portrait = [](const u32 model, const u32 unit) {
+			const GSTexture* const picture = MissionPortraits::Process().Find({model, unit});
+			return picture == nullptr ? ImTextureID_Invalid : reinterpret_cast<ImTextureID>(picture->GetNativeHandle());
+		};
 		if (state.cursor.has_value())
 		{
 			state.cursor = NormalizedPoint{std::lerp(display.left, display.right, view.cursor->x),

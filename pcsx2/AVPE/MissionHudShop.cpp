@@ -59,6 +59,7 @@ namespace AVPE
 		{
 			const auto tech = std::ranges::find(model.techs, item.good.id, &MissionHudTech::id);
 			item.upgradable = tech != model.techs.end() && tech->upgradable;
+			item.upgraded |= tech != model.techs.end() && tech->upgraded;
 		}
 	}
 

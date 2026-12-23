@@ -6,6 +6,7 @@
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/InputLayout.h"
 #include "AVPE/MissionHud.h"
+#include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeGameLoadBoundary.h"
@@ -88,7 +89,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
-		       pc == MissionHud::RenderNodePc ||
+		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
 	}
 
@@ -119,6 +120,8 @@ namespace AVPE::NativeEeExecutionHooks
 			NativeInputDispatch::ObserveEeExecution(pc);
 		if (pc == MissionHud::FramePc)
 			MissionHud::Process().BeginFrame(cpuRegs.GPR.n.a0.UL[0], MissionHud::Guest::Live());
+		if (pc == MissionHud::FramePc)
+			MissionPortraits::Process().BeginFrame(MissionPortraits::Guest::Live());
 		if (pc == NativeUnitCommands::InputProcessPc)
 			NativeUnitCommands::Process().Step(cpuRegs.GPR.n.a0.UL[0], NativeInputDispatch::LiveCallbackQueue());
 		if (NativeMenuInput::ShouldObserveEePc(pc))
@@ -156,6 +159,16 @@ namespace AVPE::NativeEeExecutionHooks
 		{
 			cpuRegs.GPR.n.t9.UD[0] = MissionHud::RenderNothing;
 		}
+		if (pc == MissionHud::RenderNodePc)
+		{
+			if (const auto drawn = MissionPortraits::Process().BeginRender(MissionPortraits::Guest::Live(), cpuRegs.GPR.n.s0.UL[0]))
+			{
+				cpuRegs.GPR.n.a0.UD[0] = drawn->instance;
+				cpuRegs.GPR.n.s0.UD[0] = drawn->node;
+			}
+		}
+		if (pc == MissionPortraits::RenderReturnPc)
+			MissionPortraits::Process().EndRender(MissionPortraits::Guest::Live());
 		if (pc == NativeDragSelect::GrowBoxReturnPc)
 		{
 			NativeDragSelect::Process().ObserveGrowBox(NativeDragSelect::Access::Guest());

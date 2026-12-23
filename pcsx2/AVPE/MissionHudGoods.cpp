@@ -21,6 +21,8 @@ namespace AVPE::MissionHudGoods
 			u32 type = 0;
 			u32 id = 0;
 			u32 cost = 0;
+			u32 model = 0;
+			u32 upgrade_model = 0;
 			std::string heading;
 			std::string text;
 			std::vector<u32> children;
@@ -44,6 +46,10 @@ namespace AVPE::MissionHudGoods
 					object.id = value;
 				else if (name == MissionHudModel::NameCrc("Cost"))
 					object.cost = value;
+				else if (name == MissionHudModel::NameCrc("p3dResource"))
+					object.model = value;
+				else if (name == MissionHudModel::NameCrc("p3dResourceUpgrade"))
+					object.upgrade_model = value;
 				else if (name == MissionHudModel::NameCrc("pTipHeading"))
 					object.heading = MissionHudModel::ReadText(read, value);
 				else if (name == MissionHudModel::NameCrc("pTipText"))
@@ -77,7 +83,7 @@ namespace AVPE::MissionHudGoods
 				pending.insert(pending.end(), object.children.rbegin(), object.children.rend());
 				continue;
 			}
-			MissionHudGood good{.id = object.id, .name = object.heading, .description = object.text};
+			MissionHudGood good{.id = object.id, .name = object.heading, .description = object.text, .model = object.model, .upgrade_model = object.upgrade_model};
 			for (const u32 child : object.children)
 			{
 				const Object upgrade = ReadObject(read, child);

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "AVPE/MissionHud.h"
+#include "AVPE/MissionPortraits.h"
 #include "AVPE/NativePromptOverlay.h"
 #include "AVPE/NativeWideView.h"
 #include "AVPE/PresentedDisplay.h"
@@ -77,6 +78,7 @@ void GSRenderer::Reset(bool hardware_reset)
 void GSRenderer::Destroy()
 {
 	GSCapture::EndCapture();
+	AVPE::MissionPortraits::Process().ReleasePictures();
 }
 
 void GSRenderer::UpdateRenderFixes()
@@ -677,6 +679,7 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
 			s_last_draw_rect = draw_rect;
 			AVPE::PresentedDisplay::Process().Store(AVPE::PresentedDisplay::TopOrigin({draw_rect.x, draw_rect.y, draw_rect.z, draw_rect.w},
 				g_gs_device->UsesLowerLeftOrigin(), static_cast<float>(g_gs_device->GetWindowHeight())));
+			AVPE::MissionPortraits::Process().Capture(*current, {src_uv.x, src_uv.y, src_uv.z, src_uv.w});
 
 			if (GSConfig.CASMode != GSCASMode::Disabled)
 			{
