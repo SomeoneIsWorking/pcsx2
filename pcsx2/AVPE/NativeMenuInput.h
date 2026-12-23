@@ -35,6 +35,8 @@ namespace AVPE::NativeMenuInput
 	// FrontEndSelect callback, Input_Exit, ends the modal.
 	inline constexpr u32 LoadErrorMenuVtable = Symbol::__vt__19GLevelLoadErrorMenu;
 	inline constexpr u32 LoadErrorExitFunction = Symbol::Input_Exit__19GLevelLoadErrorMenuFP10CInputData;
+	// "Press ... to Continue" over a mission that is won or lost.
+	inline constexpr u32 ContinueMessageVtable = Symbol::__vt__23GPressKeyToContinueMenu;
 	// GSkipLevelIntro, the mission intro's skip button: its registered hotkey,
 	// GMenuItem::HotKeyActivate, activates it and its Process stops the intro.
 	inline constexpr u32 IntroSkipButtonVtable = Symbol::__vt__15GSkipLevelIntro;
@@ -98,7 +100,7 @@ namespace AVPE::NativeMenuInput
 	};
 
 	// What the action means in a menu of this kind.
-	Action EffectiveAction(Source source, Action action);
+	Action EffectiveAction(Source source, Action action, u32 menu_vtable = 0);
 	Source IdentifyMenuSource(u32 callback_menu, u32 mission_goals_menu, u32 mission_goals_vtable);
 	const char* SourceName(Source source);
 

@@ -5,6 +5,7 @@
 #include "AVPE/AVPE.h"
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
+#include "AVPE/MissionHudModel.h"
 #include "AVPE/NativeAttractInput.h"
 #include "AVPE/NativeInputCallbacks.h"
 #include "AVPE/NativeInputDispatch.h"
@@ -167,6 +168,20 @@ namespace AVPE::NativeMenuInput
 		return Status::Success;
 	}
 
+	// "Press ... to Continue" at a mission's end has one button and takes no navigation, so its callbacks do not tell it.
+	static u32 FindContinueMessage()
+	{
+		u32 hud = 0;
+		u32 menu = 0;
+		u32 vtable = 0;
+		return GuestObjects::ReadWord(MissionHudModel::HudInstance, &hud) && GuestObjects::IsPlausibleObject(hud) &&
+		               GuestObjects::ReadWord(hud + MissionHudModel::CurrentMenuOffset, &menu) &&
+		               GuestObjects::IsPlausibleObject(menu) && GuestObjects::ReadWord(menu, &vtable) &&
+		               vtable == ContinueMessageVtable ?
+		           menu :
+		           0;
+	}
+
 	static Status FindActiveMenu(ActiveMenu* active, const char** error)
 	{
 		*active = {};
@@ -240,6 +255,12 @@ namespace AVPE::NativeMenuInput
 		{
 			*error = "mission-goals menu identity does not match the grounded class";
 			return Status::GuestMemoryError;
+		}
+		if (const u32 message = FindContinueMessage(); message != 0)
+		{
+			active->object = message;
+			active->source = Source::CallbackRegistry;
+			return Status::Success;
 		}
 		*error = "no active game menu owns navigation callbacks";
 		return Status::MenuUnavailable;
@@ -691,8 +712,11 @@ namespace AVPE::NativeMenuInput
 		return result;
 	}
 
-	Action EffectiveAction(const Source source, const Action action)
+	Action EffectiveAction(const Source source, const Action action, const u32 menu_vtable)
 	{
+		// There is no way back from it.
+		if (menu_vtable == ContinueMessageVtable && action == Action::Cancel)
+			return Action::Activate;
 		// The game waits in the briefing for its exit item alone; cancelling would only hide the menu, for good.
 		return source == Source::MissionGoalsLoad && action == Action::Cancel ? Action::Activate : action;
 	}
@@ -708,7 +732,7 @@ namespace AVPE::NativeMenuInput
 				return;
 			ActiveMenu active;
 			InspectOnCPUThread(&result, &active);
-			action = EffectiveAction(result.source, requested);
+			action = EffectiveAction(result.source, requested, result.menu_vtable);
 			if (leaves && result.source != Source::MissionGoalsLoad &&
 				(TryAttractCancellation(&result) || TryLoadErrorConfirmation(&result, transaction)))
 				return;

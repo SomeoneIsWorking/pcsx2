@@ -659,6 +659,7 @@ TEST(NativeMenuInputTest, CancelLeavesTheBriefingAsActivateDoes)
 	EXPECT_EQ(EffectiveAction(Source::MissionGoalsLoad, Action::Cancel), Action::Activate);
 	EXPECT_EQ(EffectiveAction(Source::MissionGoalsLoad, Action::Up), Action::Up);
 	EXPECT_EQ(EffectiveAction(Source::CallbackRegistry, Action::Cancel), Action::Cancel);
+	EXPECT_EQ(EffectiveAction(Source::CallbackRegistry, Action::Cancel, AVPE::NativeMenuInput::ContinueMessageVtable), Action::Activate);
 }
 
 TEST(NativeBiosTraceTest, MissionBoundaryReportsBoundedTbdChunkProgress)
