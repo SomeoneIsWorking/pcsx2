@@ -18,6 +18,7 @@ namespace AVPE
 		NativePromptOverlay s_process_overlay;
 
 		inline constexpr ImU32 KeyCapFill = IM_COL32(28, 30, 34, 255);
+		inline constexpr ImU32 CoverFill = IM_COL32(16, 20, 24, 255);
 		inline constexpr ImU32 KeyCapBorder = IM_COL32(200, 204, 210, 255);
 		inline constexpr ImU32 KeyCapText = IM_COL32(240, 242, 245, 255);
 		inline constexpr float KeyCapRounding = 0.2f;
@@ -33,6 +34,22 @@ namespace AVPE
 			if (prompt.key.kind == PromptKey::Kind::Command && prompt.key.letter == letter)
 			{
 				return prompt.item;
+			}
+		}
+		return std::nullopt;
+	}
+
+	std::optional<PromptRect> PromptFrame::PromptAt(const float normalized_x, const float normalized_y) const
+	{
+		constexpr float Margin = NativePromptOverlay::CoverMargin;
+		const float x = normalized_x * framebuffer_width;
+		const float y = normalized_y * framebuffer_height;
+		for (const PromptRect& prompt : prompts)
+		{
+			if (x >= prompt.left - Margin && x < prompt.right + Margin && y >= prompt.top - Margin &&
+				y < prompt.bottom + Margin)
+			{
+				return prompt;
 			}
 		}
 		return std::nullopt;
@@ -71,6 +88,8 @@ namespace AVPE
 				return NativeKeyLabels::Process().Get(NativeMenuInput::Action::Cancel);
 			case PromptKey::Kind::Command:
 				return std::string(1, key.letter);
+			case PromptKey::Kind::Special:
+				return "Q  Dropship";
 		}
 		return {};
 	}
@@ -83,21 +102,39 @@ namespace AVPE
 		}
 		ImDrawList* const draw = ImGui::GetBackgroundDrawList();
 		ImFont* const font = ImGuiManager::GetStandardFont();
+		for (const CoverRect& hidden : m_frame.covers)
+		{
+			const DisplayRect cover = MapToDisplay(
+				{.left = hidden.left, .top = hidden.top, .right = hidden.right, .bottom = hidden.bottom}, m_frame, display);
+			const float rounding = (cover.bottom - cover.top) * KeyCapRounding;
+			draw->AddRectFilled(ImVec2(cover.left, cover.top), ImVec2(cover.right, cover.bottom), CoverFill, rounding);
+		}
 		for (const PromptRect& prompt : m_frame.prompts)
 		{
 			const DisplayRect cover = MapToDisplay(prompt, m_frame, display);
 			const float height = cover.bottom - cover.top;
 			const std::string label = LabelFor(prompt.key);
-			const float text_size = height * LabelHeight;
-			const ImVec2 text = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, label.c_str());
+			float text_size = height * LabelHeight;
+			ImVec2 text = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, label.c_str());
+			const float room = cover.right - cover.left - height * LabelPadding;
+			if (prompt.beside_label && text.x > room && room > 0.0f)
+			{
+				text_size *= room / text.x;
+				text = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, label.c_str());
+			}
 			const float centre_x = (cover.left + cover.right) * 0.5f;
 			const float width = std::max(cover.right - cover.left, text.x + height * LabelPadding);
+			if (prompt.key.kind == PromptKey::Kind::Confirm)
+			{
+				m_confirm_cap_width.store(
+					width * m_frame.framebuffer_width / (display.right - display.left), std::memory_order_relaxed);
+			}
 			const ImVec2 top_left(centre_x - width * 0.5f, cover.top);
 			const ImVec2 bottom_right(centre_x + width * 0.5f, cover.bottom);
-			draw->AddRectFilled(top_left, bottom_right, KeyCapFill, height * KeyCapRounding);
+			draw->AddRectFilled(top_left, bottom_right, prompt.active ? KeyCapBorder : KeyCapFill, height * KeyCapRounding);
 			draw->AddRect(top_left, bottom_right, KeyCapBorder, height * KeyCapRounding, height * KeyCapBorderWidth);
 			draw->AddText(font, text_size, ImVec2(centre_x - text.x * 0.5f, cover.top + (height - text.y) * 0.5f),
-				KeyCapText, label.c_str());
+				prompt.active ? KeyCapFill : KeyCapText, label.c_str());
 		}
 	}
 

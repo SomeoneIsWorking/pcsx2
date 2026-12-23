@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <map>
 
 namespace
@@ -167,6 +168,38 @@ namespace
 		words[second + 0x118] = 0;
 		EXPECT_EQ(find(), Status::FocusUnavailable);
 		EXPECT_EQ(target.object, 0u);
+	}
+
+	TEST_F(NativeMenuItemsTest, ADecorationStandsForTheRowThatHoldsIt)
+	{
+		constexpr u32 frame = 0x01230000;
+		std::vector<AVPE::NativeMenuItems::PointTarget> items;
+		const auto drawn_for = [&items](const u32 drawn) {
+			const auto found = std::ranges::find(items, drawn, &AVPE::NativeMenuItems::PointTarget::drawn);
+			return found == items.end() ? 0 : found->item;
+		};
+		AddItem(frame, 3, 0);
+		words[first] = AVPE::Symbol::__vt__11GMenuButton;
+		words[first + 8] = frame;
+		words[frame + 0x0C] = first;
+		words[second + 0x0C] = menu;
+		for (const u32 item : {first, second, frame})
+		{
+			words[item + 0x10C] = 0x14;
+			words[item + 0x110] = 0;
+			words[item + 0x118] = 0;
+		}
+		words[second] = words[frame] = AVPE::Symbol::__vt__9GMenuItem;
+		ASSERT_EQ(AVPE::NativeMenuItems::ReadSelectableItems(menu, &items, &error, access), Status::Success);
+		EXPECT_EQ(drawn_for(first), first);
+		EXPECT_EQ(drawn_for(frame), first);
+		EXPECT_EQ(drawn_for(second), 0u);
+		// With a command it is an item of its own.
+		words[second + 0x110] = 0x1234;
+		words[first + 0x10C] = 0x2014;
+		ASSERT_EQ(AVPE::NativeMenuItems::ReadSelectableItems(menu, &items, &error, access), Status::Success);
+		EXPECT_EQ(drawn_for(second), second);
+		EXPECT_EQ(items.size(), 1u);
 	}
 
 	TEST_F(NativeMenuItemsTest, ActivatesANamedItemThroughItsOwnParent)

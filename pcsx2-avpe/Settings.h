@@ -8,6 +8,8 @@
 namespace AVPE::Settings
 {
 	bool Initialize(const std::string& data_path);
+	// The game finds a card it can save to from its first look.
+	void PrepareSaveCard();
 	void Shutdown();
 	void Save();
 

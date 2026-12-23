@@ -33,6 +33,17 @@ namespace
 		EXPECT_FLOAT_EQ(cover.bottom, 20.0f + (407.0f + margin) * 2.0f);
 	}
 
+	TEST(NativePromptOverlayTest, FindsThePromptUnderANormalizedPoint)
+	{
+		PromptFrame frame = PauseFrame();
+		frame.prompts.push_back({{PromptKey::Kind::Back, 0}, 7, 160.0f, 384.0f, 184.0f, 408.0f});
+
+		const std::optional<PromptRect> hit = frame.PromptAt(170.0f / 640.0f, 400.0f / 448.0f);
+		ASSERT_TRUE(hit.has_value());
+		EXPECT_EQ(hit->item, 7u);
+		EXPECT_FALSE(frame.PromptAt(190.0f / 640.0f, 400.0f / 448.0f).has_value());
+	}
+
 	TEST(NativePromptOverlayTest, StretchesRowsByTheFramebufferHeightNotTheDisplayHeight)
 	{
 		// /snap and a 4:3 present both stretch the 448-row framebuffer to 480 rows.

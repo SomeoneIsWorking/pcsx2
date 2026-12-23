@@ -35,6 +35,8 @@ namespace AVPE
 			u32 pointer = 0;
 			u32 in_game_menu = 0;
 			NativeInputCallbacks::Registry registry;
+			// NativeUnitCommands::ContextCommand, for when no context button is registered.
+			u32 context_command = 0;
 		};
 
 		// The calls this edge makes, in order; empty when it does nothing.
@@ -59,5 +61,7 @@ namespace AVPE
 
 		// The context button whose focus key the last right press ran; its hotkey ends the click.
 		const ContextButton* m_focused = nullptr;
+		// The last right press found only the order card's stand-in for one.
+		bool m_command_pressed = false;
 	};
 } // namespace AVPE

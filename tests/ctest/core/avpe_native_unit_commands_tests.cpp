@@ -47,11 +47,13 @@ namespace
 			words[in_game] = AVPE::Symbol::__vt__11GInGameMenu;
 			words[in_game + 0x290] = 0;
 			words[in_game + NativeUnitCommands::CurrentMenuOffset] = unit_menu;
+			words[unit_menu] = AVPE::Symbol::__vt__9GMarineUI;
 			words[toggle] = NativeUnitCommands::ToggleMenuButtonVtable;
 			handles[0x10000] = toggle;
 			words[NativeUnitCommands::PointerInstance] = pointer;
 			words[pointer] = AVPE::Symbol::__vt__10GAvPCamera;
 			words[pointer + NativeUnitCommands::SelectionOffset] = selection;
+			words[pointer + NativeUnitCommands::PointerSelectingOffset] = 0;
 			words[selection + 4] = 1;
 			words[device + AVPE::NativeInputCallbacks::RegistryOffset] = callbacks;
 			words[device + AVPE::NativeInputCallbacks::RegistryOffset + 8] = AVPE::NativeInputCallbacks::MaxCount;
@@ -74,6 +76,10 @@ namespace
 			guest.dispatch_idle = [this] { return idle; };
 			guest.queue = [this](const AVPE::NativeInputCallbacks::Target& target) {
 				queued.push_back(target);
+				return true;
+			};
+			guest.write_byte = [this](const u32 address, const u8 value) {
+				words[address] = value;
 				return true;
 			};
 		}
@@ -117,7 +123,6 @@ namespace
 		// R2's callback shows the card in place of the unit's menu and registers its items.
 		void GuestShowsCard()
 		{
-			words[in_game + 0x290] = 0x01000000;
 			words[in_game + NativeUnitCommands::CurrentMenuOffset] = card;
 			Register(aggressive, 0x20000, hotkey_activate);
 			Register(waypoint, 0x30000, hotkey_activate);
@@ -171,22 +176,138 @@ namespace
 		EXPECT_TRUE(commands.CardOrder('A'));
 	}
 
-	TEST_F(NativeUnitCommandsTest, AShownCardTakesTheOrderAndStaysShown)
+	TEST_F(NativeUnitCommandsTest, TheCardStaysUpForAKeyboardAndMousePlayer)
 	{
-		ASSERT_TRUE(commands.ShowCard(true));
+		GuestShowsUnitMenu();
+		Step();
+		EXPECT_TRUE(queued.empty());
+		commands.SeeKeyboardOrMouse();
 		Step();
 		ASSERT_EQ(queued.size(), 1u);
+		EXPECT_EQ(queued[0].function, NativeUnitCommands::ToggleOpenFunction);
 		GuestShowsCard();
+		Step();
+		EXPECT_EQ(queued.size(), 1u);
 		ASSERT_TRUE(commands.CardOrder('A'));
+		Step();
 		Step();
 		ASSERT_EQ(queued.size(), 2u);
 		EXPECT_EQ(queued[1].object, aggressive);
-		Step();
-		EXPECT_EQ(queued.size(), 2u);
-		ASSERT_TRUE(commands.ShowCard(false));
+
+		// A group key goes through the unit's menu; the card then comes back.
+		ASSERT_TRUE(commands.RecallGroup(1));
 		Step();
 		ASSERT_EQ(queued.size(), 3u);
 		EXPECT_EQ(queued[2].function, NativeUnitCommands::ToggleCloseFunction);
+		words[in_game + NativeUnitCommands::CurrentMenuOffset] = unit_menu;
+		Step();
+		ASSERT_EQ(queued.size(), 4u);
+		EXPECT_EQ(queued[3].object, group_two);
+		Step();
+		ASSERT_EQ(queued.size(), 5u);
+		EXPECT_EQ(queued[4].function, NativeUnitCommands::ToggleOpenFunction);
+	}
+
+	TEST_F(NativeUnitCommandsTest, AKeptCardClosesToSendItsOrder)
+	{
+		GuestShowsCard();
+		commands.SeeKeyboardOrMouse();
+		words[card + NativeUnitCommands::CardPendingOffset] = 0;
+		Step();
+		EXPECT_TRUE(queued.empty());
+		words[card + NativeUnitCommands::CardPendingOffset] = 4;
+		Step();
+		ASSERT_EQ(queued.size(), 1u);
+		EXPECT_EQ(queued[0].function, NativeUnitCommands::ToggleCloseFunction);
+	}
+
+	TEST_F(NativeUnitCommandsTest, TheCardStandsInForTheContextButton)
+	{
+		constexpr u32 items = 0x01010000;
+		constexpr u32 attack = 0x01011000;
+		GuestShowsUnitMenu();
+		words[unit_menu + NativeUnitCommands::ContextItemsOffset] = items;
+		words[unit_menu + NativeUnitCommands::ContextCountOffset] = 2;
+		words[items] = 0;
+		words[items + 4] = attack;
+		// Marine_AttackDwimButton, as read from the game.
+		words[attack + 0x110] = 0x87894C40;
+		words[pointer + NativeUnitCommands::PointerContextOffset] = 1;
+		commands.SeeKeyboardOrMouse();
+		Step();
+		// The unit's menu has its own button.
+		EXPECT_EQ(commands.ContextCommand(guest.read), 0u);
+		GuestShowsCard();
+		words[NativeUnitCommands::CursorHeldAddress] = 1;
+		Step();
+		EXPECT_EQ(words[NativeUnitCommands::CursorHeldAddress], 0u);
+		EXPECT_EQ(commands.ContextCommand(guest.read), AVPE::Symbol::CommandAttack__11GAvPPointerFb);
+		words[pointer + NativeUnitCommands::PointerContextOffset] = NativeUnitCommands::MoveContext;
+		EXPECT_EQ(commands.ContextCommand(guest.read), AVPE::Symbol::Input_ReleaseMouse2__11GAvPPointerFP10CInputData);
+		words[pointer + NativeUnitCommands::PointerContextOffset] = 0;
+		EXPECT_EQ(commands.ContextCommand(guest.read), 0u);
+		words[selection + 4] = 0;
+		words[pointer + NativeUnitCommands::PointerContextOffset] = 1;
+		EXPECT_EQ(commands.ContextCommand(guest.read), 0u);
+	}
+
+	TEST_F(NativeUnitCommandsTest, AnArmedOrderIsGivenOnce)
+	{
+		EXPECT_FALSE(commands.PlaceArmed());
+		commands.Arm('W');
+		EXPECT_TRUE(commands.PlaceArmed());
+		EXPECT_FALSE(commands.PlaceArmed());
+		Step();
+		ASSERT_EQ(queued.size(), 1u);
+		commands.Arm('P');
+		EXPECT_TRUE(commands.Disarm());
+		EXPECT_FALSE(commands.PlaceArmed());
+	}
+
+	TEST_F(NativeUnitCommandsTest, NothingRunsDuringTheIntro)
+	{
+		constexpr u32 intro = 0x0100F000;
+		GuestShowsUnitMenu();
+		words[intro] = AVPE::Symbol::__vt__15GSkipLevelIntro;
+		handles[0x80000] = intro;
+		Register(intro, 0x80000, hotkey_activate);
+		commands.SeeKeyboardOrMouse();
+		ASSERT_TRUE(commands.CardOrder('A'));
+		Step();
+		Step();
+		EXPECT_TRUE(queued.empty());
+		words[intro] = AVPE::Symbol::__vt__9GMenuItem;
+		Step();
+		ASSERT_EQ(queued.size(), 1u);
+		EXPECT_EQ(queued[0].function, NativeUnitCommands::ToggleOpenFunction);
+	}
+
+	TEST_F(NativeUnitCommandsTest, TheCardIsNotKeptWhileItCannotOpenOrForThePad)
+	{
+		GuestShowsUnitMenu();
+		commands.SeeKeyboardOrMouse();
+		words[selection + 4] = 0;
+		Step();
+		words[selection + 4] = 1;
+		words[pointer + NativeUnitCommands::PointerSelectingOffset] = 1;
+		Step();
+		words[pointer + NativeUnitCommands::PointerSelectingOffset] = 0;
+		words[in_game + NativeUnitCommands::ShiftOffset] = 0x0100;
+		Step();
+		words[in_game + NativeUnitCommands::ShiftOffset] = 0;
+		words[unit_menu] = NativeUnitCommands::OrderingMenuVtable;
+		Step();
+		words[unit_menu] = AVPE::Symbol::__vt__9GMarineUI;
+		constexpr u32 pad = 0x00902000;
+		words[device + NativeUnitCommands::PadOffset] = pad;
+		words[pad + NativeUnitCommands::PadButtonsWordOffset] = 0xFFEF7941;
+		Step();
+		words[pad + NativeUnitCommands::PadButtonsWordOffset] = 0xFFFF7941;
+		Step();
+		EXPECT_TRUE(queued.empty());
+		commands.SeeKeyboardOrMouse();
+		Step();
+		EXPECT_EQ(queued.size(), 1u);
 	}
 
 	TEST_F(NativeUnitCommandsTest, NoSelectionOrNoOrderLeavesTheCardAsItWas)
@@ -246,18 +367,6 @@ namespace
 		EXPECT_EQ(queued[0].function, NativeUnitCommands::GroupingPressFunction);
 		EXPECT_EQ(queued[1].object, group_two);
 		EXPECT_EQ(queued[2].function, NativeUnitCommands::GroupingReleaseFunction);
-	}
-
-	TEST_F(NativeUnitCommandsTest, UnitMenuKeysDoNothingWhileTheCardIsShown)
-	{
-		GuestShowsUnitMenu();
-		GuestShowsCard();
-		words[aggressive + 0x118] = NativeUnitCommands::GroupHotkeys[1];
-		ASSERT_TRUE(commands.RecallGroup(1));
-		Step();
-		ASSERT_TRUE(commands.AssignGroup(1));
-		Step();
-		EXPECT_TRUE(queued.empty());
 	}
 
 	TEST_F(NativeUnitCommandsTest, SpaceAndQFireTheirUnitMenuItems)

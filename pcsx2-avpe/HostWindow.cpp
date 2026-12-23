@@ -1,6 +1,7 @@
 // AVPE-owned product window. Fork-local; independent of the PCSX2 GUI.
 #include "pcsx2-avpe/HostWindow.h"
 
+#include "AVPE/NativeUnitCommands.h"
 #include "AVPE/PresentedDisplay.h"
 
 #include "pcsx2-avpe/HostBackend.h"
@@ -17,6 +18,7 @@
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
+#include <QtGui/QPalette>
 #include <QtGui/QWheelEvent>
 #include <QtWidgets/QWidget>
 
@@ -38,6 +40,10 @@ namespace AVPE
 		g_host_window = this;
 		setWindowTitle(QStringLiteral("Aliens Versus Predator: Extinction"));
 		resize(960, 672);
+		// Black until the first frame, not the desktop theme's colour.
+		QPalette black = palette();
+		black.setColor(QPalette::Window, Qt::black);
+		setPalette(black);
 		m_input_timer.setInterval(16);
 		m_input_timer.setTimerType(Qt::PreciseTimer);
 		connect(&m_input_timer, &QTimer::timeout, this, [this]() {
@@ -174,6 +180,7 @@ namespace AVPE
 			if (watched == m_surface && event->type() == QEvent::MouseMove)
 			{
 				const QMouseEvent* const mouse_event = static_cast<QMouseEvent*>(event);
+				NativeUnitCommands::Process().SeeKeyboardOrMouse();
 				// The guest image is letterboxed inside the surface, in device pixels.
 				const std::optional<DisplayRect> display = PresentedDisplay::Process().Load();
 				const float scale = static_cast<float>(m_surface->devicePixelRatio());

@@ -34,6 +34,9 @@ namespace AVPE
 			static Access Guest();
 		};
 
+		// The first selected unit and how many are; false when none is.
+		static bool ReadSelection(const std::function<bool(u32, u32*)>& read, u32* object, u32* count);
+
 		// True when the panel was given the selected unit.
 		static bool ObserveHoverResult(u32 sp, const Access& access);
 	};

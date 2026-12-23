@@ -6,6 +6,7 @@
 #include "AVPE/NativePromptKeys.h"
 #include "AVPE/PresentedDisplay.h"
 
+#include <atomic>
 #include <optional>
 #include <string>
 #include <vector>
@@ -22,6 +23,19 @@ namespace AVPE
 		float top = 0.0f;
 		float right = 0.0f;
 		float bottom = 0.0f;
+		// The order in force: its key cap is lit.
+		bool active = false;
+		// A label stands beside the cap, which therefore grows no wider for a long key name.
+		bool beside_label = false;
+	};
+
+	// A piece of the guest's picture that is hidden behind the key caps.
+	struct CoverRect
+	{
+		float left = 0.0f;
+		float top = 0.0f;
+		float right = 0.0f;
+		float bottom = 0.0f;
 	};
 
 	// Every prompt glyph one guest frame drew.
@@ -30,9 +44,12 @@ namespace AVPE
 		float framebuffer_width = 0.0f;
 		float framebuffer_height = 0.0f;
 		std::vector<PromptRect> prompts;
+		std::vector<CoverRect> covers;
 
 		// The item whose command key is `letter`.
 		std::optional<u32> ItemForLetter(char letter) const;
+		// The prompt whose key cap is drawn at a point normalized to the presented image.
+		std::optional<PromptRect> PromptAt(float normalized_x, float normalized_y) const;
 	};
 
 	// Covers each guest prompt glyph with an opaque key cap naming its PC key.
@@ -50,10 +67,14 @@ namespace AVPE
 		void Render(const DisplayRect& display) const;
 
 		static DisplayRect MapToDisplay(const PromptRect& prompt, const PromptFrame& frame, const DisplayRect& display);
+		// How wide the confirm key's cap was last drawn, in guest framebuffer pixels; any thread.
+		float ConfirmCapWidth() const { return m_confirm_cap_width.load(std::memory_order_relaxed); }
 		static NativePromptOverlay& Process();
 
 	private:
 		static std::string LabelFor(const PromptKey& key);
+
+		mutable std::atomic<float> m_confirm_cap_width{0.0f};
 
 		PromptFrame m_frame;
 	};

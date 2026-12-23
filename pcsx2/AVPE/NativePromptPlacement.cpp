@@ -3,8 +3,13 @@
 #include "AVPE/NativePromptPlacement.h"
 
 #include "AVPE/GuestObjects.h"
+#include "AVPE/NativeMenuItems.h"
+#include "AVPE/NativeStanceKeys.h"
+#include "AVPE/NativeUnitCommands.h"
+#include "AVPE/NativeUplinkButton.h"
 #include "MTGS.h"
 
+#include <algorithm>
 #include <cstring>
 #include <utility>
 
@@ -74,9 +79,10 @@ namespace AVPE
 		{
 			return;
 		}
-		Pending pending{*button, render - ItemRenderOffset, 0, {}, 0, 0, 0, 0, 0};
+		Pending pending{*button, render - ItemRenderOffset, 0, 0, {}, 0, 0, 0, 0, 0};
 		u32 text = 0;
 		if (!ReadValue(read, pending.item + ItemHotKeyOffset, &pending.hotkey) ||
+			!ReadValue(read, pending.item + NativeMenuItems::ItemActionOffset, &pending.action) ||
 			!ReadValue(read, pending.item + ItemTextOffset, &text) ||
 			!ReadValue(read, CurrentWindowAddress, &pending.window) ||
 			!ReadValue(read, sp + RectStackOffset + 0x00, &pending.xmin) ||
@@ -88,6 +94,22 @@ namespace AVPE
 		}
 		pending.label = ReadLabel(text, read);
 		m_pending.push_back(std::move(pending));
+	}
+
+	void NativePromptPlacement::KeepOffLabel(const NativeDrawnItems::Rect& label, PromptRect* const prompt)
+	{
+		constexpr float Margin = NativePromptOverlay::CoverMargin;
+		const float half = (prompt->right - prompt->left) * 0.5f;
+		const float centre = prompt->left + half;
+		const bool same_row = label.top < prompt->bottom && label.bottom > prompt->top;
+		// A cap inside its own sentence has its room made by NativePromptGap.
+		if (!same_row || (centre > label.left && centre < label.right))
+			return;
+		prompt->beside_label = true;
+		const float shift = centre <= label.left ? std::min(0.0f, label.left - Margin - prompt->right) :
+		                                           std::max(0.0f, label.right + Margin - prompt->left);
+		prompt->left += shift;
+		prompt->right += shift;
 	}
 
 	std::string NativePromptPlacement::ReadLabel(const u32 text, const GuestReader read)
@@ -110,7 +132,7 @@ namespace AVPE
 	}
 
 	std::optional<NativePromptPlacement::DrawOffset> NativePromptPlacement::ReadDrawOffset(const u32 window,
-		const float framebuffer_width, const float framebuffer_height, const GuestReader read) const
+		const float framebuffer_width, const float framebuffer_height, const GuestReader read)
 	{
 		if (window >= WindowCount || window == ScissorWindow)
 		{
@@ -142,6 +164,7 @@ namespace AVPE
 			frame.framebuffer_width = static_cast<float>(width);
 			frame.framebuffer_height = static_cast<float>(height);
 			NativePromptKeys keys;
+			const std::vector<NativeDrawnItems::Part> drawn = NativeDrawnItems::Process().Capture();
 			for (const Pending& pending : m_pending)
 			{
 				const std::optional<DrawOffset> offset =
@@ -150,11 +173,19 @@ namespace AVPE
 				{
 					continue;
 				}
-				frame.prompts.push_back({keys.Next(pending.hotkey, pending.button, pending.label), pending.item,
+				frame.prompts.push_back({keys.Next(pending.hotkey, pending.action, pending.button, pending.label), pending.item,
 					static_cast<float>(pending.xmin) + offset->x,
 					static_cast<float>(pending.ymin) + offset->y, static_cast<float>(pending.xmax) + offset->x,
 					static_cast<float>(pending.ymax) + offset->y});
+				const auto label = std::ranges::find(
+					drawn, pending.item + NativeDrawnItems::LabelNodeOffset, &NativeDrawnItems::Part::node);
+				if (label != drawn.end())
+					KeepOffLabel(label->rect, &frame.prompts.back());
+				const char armed = NativeUnitCommands::Process().Armed();
+				frame.prompts.back().active = armed != 0 && frame.prompts.back().key.letter == armed;
 			}
+			NativeStanceKeys::Add(drawn, read, &keys, &frame);
+			NativeUplinkButton::Add(drawn, read, &frame);
 		}
 		m_pending.clear();
 		// The glyph meshes live in MASTER.TBD, which a load can replace between frames.

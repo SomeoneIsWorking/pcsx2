@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <utility>
 #include <vector>
 
 namespace
@@ -12,6 +13,7 @@ namespace
 	namespace NativeMenuInput = AVPE::NativeMenuInput;
 	namespace NativeInput = AVPE::NativeInput;
 	namespace NativeCameraInput = AVPE::NativeCameraInput;
+	namespace NativeItemPointer = AVPE::NativeItemPointer;
 
 	using AVPE::NativeInput::SelectionMode;
 	constexpr SelectionMode Replace = SelectionMode::Replace;
@@ -28,9 +30,20 @@ namespace
 	{
 	protected:
 		bool menu_open = false;
+		bool mission = true;
+		NativeMenuInput::Source menu_source = NativeMenuInput::Source::CallbackRegistry;
+		bool item_has_focus = true;
 		bool on_minimap = false;
 		int jumps = 0;
-		int menu_activations = 0;
+		bool on_prompt = false;
+		bool on_item = false;
+		// The guest gives a pointed item the focus a little later.
+		bool focused = true;
+		int hud_clicks = 0;
+		bool armed = false;
+		int orders_placed = 0;
+		int prompt_activations = 0;
+		std::vector<NativeMenuInput::Action> menu_actions;
 		std::vector<Edge> edges;
 		std::vector<std::pair<float, float>> pointer_moves;
 		std::vector<std::pair<float, float>> camera_moves;
@@ -42,11 +55,24 @@ namespace
 				.inspect_menu = [this] {
 					NativeMenuInput::Result result;
 					result.status = menu_open ? NativeMenuInput::Status::Success : NativeMenuInput::Status::MenuUnavailable;
+					result.source = menu_source;
+					result.menu = 0x01234560;
+					result.before.object = item_has_focus ? 0x01300000 : 0;
 					return result; },
-				.move_menu_pointer = [](float, float) { return Succeeded<NativeMenuInput::PointerResult>(); },
-				.activate_menu_pointer = [this] {
-					++menu_activations;
-					return Succeeded<NativeMenuInput::PointerResult>(); },
+				.menu_action = [this](const NativeMenuInput::Action action) {
+					menu_actions.push_back(action);
+					return Succeeded<NativeMenuInput::Result>(); },
+				.activate_prompt = [this](float, float) {
+					prompt_activations += on_prompt ? 1 : 0;
+					return on_prompt; },
+				.point_item = [this](u32, float, float) { return Item(); },
+				.click_hud = [this](float, float) {
+					hud_clicks += on_item ? 1 : 0;
+					return Item(); },
+				.place_order = [this] {
+					orders_placed += armed ? 1 : 0;
+					return std::exchange(armed, false); },
+				.drop_order = [this] { return std::exchange(armed, false); },
 				.move_pointer = [this](const float x, const float y) {
 					pointer_moves.emplace_back(x, y);
 					NativeInput::Result result;
@@ -55,7 +81,7 @@ namespace
 				.button_edge = [this](const MouseButton button, const ButtonEdge edge, const SelectionMode selection) {
 					edges.push_back({button, edge, selection});
 					NativeInput::ButtonResult result;
-					result.status = NativeInput::Status::Success;
+					result.status = mission ? NativeInput::Status::Success : NativeInput::Status::PointerUnavailable;
 					return result; },
 				.camera = [this](const NativeCameraInput::Action action, const float x, const float y) {
 					if (action == NativeCameraInput::Action::Move)
@@ -73,6 +99,12 @@ namespace
 			};
 		}
 
+		NativeItemPointer::Result Item() const
+		{
+			return on_item ? NativeItemPointer::Result{NativeItemPointer::Status::Success, 0x01300000, focused} :
+			                 NativeItemPointer::Result{};
+		}
+
 		template <typename Result>
 		static Result Succeeded()
 		{
@@ -81,6 +113,22 @@ namespace
 			return result;
 		}
 	};
+
+	TEST_F(HostPointerInputTest, AnArmedOrderTakesTheNextGroundClick)
+	{
+		input.Move(0.5f, 0.5f);
+		armed = true;
+		input.Press(HostPointerInput::Button::Primary);
+		input.Release(HostPointerInput::Button::Primary, SelectionMode::Replace);
+		EXPECT_EQ(orders_placed, 1);
+		armed = true;
+		input.Press(HostPointerInput::Button::Secondary);
+		input.Release(HostPointerInput::Button::Secondary, SelectionMode::Replace);
+		EXPECT_EQ(orders_placed, 1);
+		EXPECT_TRUE(edges.empty());
+		input.Press(HostPointerInput::Button::Primary);
+		EXPECT_EQ(edges.size(), 1u);
+	}
 
 	TEST_F(HostPointerInputTest, MissionClicksReachTheGuestPointer)
 	{
@@ -170,11 +218,111 @@ namespace
 	TEST_F(HostPointerInputTest, MenuDoubleClickActivatesOnce)
 	{
 		menu_open = true;
+		on_item = true;
+		input.Move(0.5f, 0.5f);
 		input.Press(HostPointerInput::Button::Primary);
 		input.Release(HostPointerInput::Button::Primary, Replace);
 		input.DoubleClick(HostPointerInput::Button::Primary);
 		input.Release(HostPointerInput::Button::Primary, Replace);
-		EXPECT_EQ(menu_activations, 1);
+		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Activate});
+		EXPECT_TRUE(edges.empty());
+	}
+
+	TEST_F(HostPointerInputTest, ClickOnAMenuItemActivatesIt)
+	{
+		menu_open = true;
+		on_item = true;
+		input.Move(0.5f, 0.5f);
+		input.Press(HostPointerInput::Button::Primary);
+		input.Release(HostPointerInput::Button::Primary, Replace);
+		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Activate});
+	}
+
+	TEST_F(HostPointerInputTest, AMenuClickWaitsForTheItemToTakeTheFocus)
+	{
+		menu_open = true;
+		on_item = true;
+		focused = false;
+		input.Move(0.5f, 0.5f);
+		input.Press(HostPointerInput::Button::Primary);
+		input.Tick();
+		EXPECT_TRUE(menu_actions.empty());
+		focused = true;
+		input.Tick();
+		input.Tick();
+		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Activate});
+	}
+
+	TEST_F(HostPointerInputTest, AMenuClickOnNothingDoesNothing)
+	{
+		menu_open = true;
+		input.Move(0.5f, 0.5f);
+		input.Press(HostPointerInput::Button::Primary);
+		input.Tick();
+		EXPECT_TRUE(menu_actions.empty());
+		EXPECT_TRUE(edges.empty());
+	}
+
+	TEST_F(HostPointerInputTest, AClickAnywhereAnswersAMessageWithNothingToChoose)
+	{
+		menu_open = true;
+		item_has_focus = false;
+		input.Move(0.5f, 0.5f);
+		input.Press(HostPointerInput::Button::Primary);
+		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Activate});
+	}
+
+	TEST_F(HostPointerInputTest, ClickOnAHudItemDoesNotReachTheGround)
+	{
+		on_item = true;
+		input.Move(0.1f, 0.9f);
+		input.Press(HostPointerInput::Button::Primary);
+		input.Release(HostPointerInput::Button::Primary, Replace);
+		EXPECT_EQ(hud_clicks, 1);
+		EXPECT_TRUE(edges.empty());
+	}
+
+	TEST_F(HostPointerInputTest, ClickAnywhereLeavesAScreenThatOnlyWaits)
+	{
+		menu_open = true;
+		menu_source = NativeMenuInput::Source::MissionGoalsLoad;
+		input.Press(HostPointerInput::Button::Primary);
+		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Activate});
+	}
+
+	TEST_F(HostPointerInputTest, AClickSkipsAFilm)
+	{
+		mission = false;
+		input.Press(HostPointerInput::Button::Primary);
+		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Activate});
+	}
+
+	TEST_F(HostPointerInputTest, RightClickInAMenuGoesBack)
+	{
+		menu_open = true;
+		input.Press(HostPointerInput::Button::Secondary);
+		input.Release(HostPointerInput::Button::Secondary, Replace);
+		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Cancel});
+		EXPECT_TRUE(edges.empty());
+	}
+
+	TEST_F(HostPointerInputTest, WheelInAMenuMovesTheFocusOncePerWholeStep)
+	{
+		menu_open = true;
+		input.Wheel(1.0f);
+		input.Wheel(-0.5f);
+		input.Wheel(-0.5f);
+		const std::vector expected{NativeMenuInput::Action::Up, NativeMenuInput::Action::Down};
+		EXPECT_EQ(menu_actions, expected);
+	}
+
+	TEST_F(HostPointerInputTest, ClickOnAKeyCapDoesNotReachTheGround)
+	{
+		on_prompt = true;
+		input.Move(0.5f, 0.9f);
+		input.Press(HostPointerInput::Button::Primary);
+		input.Release(HostPointerInput::Button::Primary, Replace);
+		EXPECT_EQ(prompt_activations, 1);
 		EXPECT_TRUE(edges.empty());
 	}
 } // namespace

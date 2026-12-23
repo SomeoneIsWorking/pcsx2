@@ -3,6 +3,7 @@
 #pragma once
 
 #include "AVPE/GuestSymbols.h"
+#include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativePromptGlyphs.h"
 #include "AVPE/NativePromptOverlay.h"
 
@@ -38,6 +39,8 @@ namespace AVPE
 		static inline constexpr u32 CurrentWindowAddress = Symbol::WorkSpace + Symbol::VertexWorkSpace_pCurrentWindow;
 		static inline constexpr u32 WindowDataBase = Symbol::WorkSpace + Symbol::VertexWorkSpace_Windows;
 		static inline constexpr u32 WindowDataStride = 0x210;
+		// World to framebuffer pixels, a row vector's matrix.
+		static inline constexpr u32 WindowProjectionOffset = 0x140;
 		static inline constexpr u32 WindowCentreXOffset = 0x1D0;
 		static inline constexpr u32 WindowCentreYOffset = 0x1D8;
 		static inline constexpr u32 WindowCount = 9;
@@ -69,6 +72,14 @@ namespace AVPE
 		static DrawOffset ComputeDrawOffset(float origin_x, float origin_y, float centre_x, float centre_y,
 			float framebuffer_width, float framebuffer_height);
 
+		// The same from the live state of one window; none when it has no draw origin.
+		static std::optional<DrawOffset> ReadDrawOffset(
+			u32 window, float framebuffer_width, float framebuffer_height, GuestReader read);
+
+		static std::string ReadLabel(u32 text, GuestReader read);
+		// Moves a cap sideways off the label of its own item when that stands beside it.
+		static void KeepOffLabel(const NativeDrawnItems::Rect& label, PromptRect* prompt);
+
 		explicit NativePromptPlacement(Publisher publisher);
 
 		void ObserveGetMatrixRect(u32 workspace, u32 sp, GuestReader read);
@@ -85,6 +96,7 @@ namespace AVPE
 			PromptButton button;
 			u32 item;
 			u32 hotkey;
+			u32 action;
 			std::string label;
 			u32 window;
 			s32 xmin;
@@ -92,10 +104,6 @@ namespace AVPE
 			s32 xmax;
 			s32 ymax;
 		};
-
-		static std::string ReadLabel(u32 text, GuestReader read);
-		std::optional<DrawOffset> ReadDrawOffset(u32 window, float framebuffer_width, float framebuffer_height,
-			GuestReader read) const;
 
 		Publisher m_publisher;
 		NativePromptGlyphs m_glyphs;

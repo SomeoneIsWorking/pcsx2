@@ -5,6 +5,7 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeMouseButtons.h"
+#include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativePointerMotion.h"
 
 #include <mutex>
@@ -191,6 +192,7 @@ namespace AVPE::NativeInput
 				result.error = "in-game menu or input callback registry is unreadable";
 				return;
 			}
+			frame.context_command = NativeUnitCommands::Process().ContextCommand({});
 			std::vector<EECallShuttle::Request> calls =
 				NativeMouseButtons::Process().Calls(button, edge, mode, frame, {});
 			if (!calls.empty())

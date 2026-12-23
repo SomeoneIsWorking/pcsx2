@@ -2,6 +2,7 @@
 #include "pcsx2-avpe/EmulationThread.h"
 
 #include "pcsx2-avpe/Runtime.h"
+#include "pcsx2-avpe/Settings.h"
 
 #include "pcsx2/VMManager.h"
 
@@ -119,6 +120,7 @@ namespace AVPE
 			return;
 		}
 
+		Settings::PrepareSaveCard();
 		Error error;
 		const VMBootResult boot_result = VMManager::Initialize(*m_boot_parameters, &error);
 		m_boot_parameters.reset();

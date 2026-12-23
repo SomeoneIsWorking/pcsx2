@@ -81,17 +81,18 @@ namespace
 		EXPECT_TRUE(response.ends_with(R"("awaiting_readiness":true})"));
 	}
 
-	TEST_F(NativeMovieInputTest, InvalidAndNonSkippablePlayersRefuse)
+	TEST_F(NativeMovieInputTest, InvalidPlayersRefuseAndNoSkipFilmsAreSkippable)
 	{
 		words[Player] = AVPE::Symbol::__vt__15GPressStartMenu;
 		EXPECT_EQ(cancellation.Request().admission, Admission::Rejected);
 		words[Player] = AVPE::Symbol::__vt__12GVideoPlayer;
-		words[Player + 0x3C] = 1;
-		EXPECT_EQ(cancellation.Request().admission, Admission::Rejected);
-		words.erase(Player + 0x3C);
-		EXPECT_EQ(cancellation.Request().admission, Admission::Rejected);
 		Service();
 		EXPECT_EQ(calls, 0U);
+		words[Player + 0x3C] = 1;
+		EXPECT_EQ(cancellation.Request().admission, Admission::Accepted);
+		cancellation.ObserveLoop(Decoder);
+		Service();
+		EXPECT_EQ(calls, 1U);
 	}
 
 	TEST_F(NativeMovieInputTest, EarlyPressWaitsForLiveLoopAndOriginalFrameThreshold)
@@ -238,8 +239,6 @@ namespace
 		words[Decoder + 0xA8] = 3;
 		EXPECT_FALSE(last_request.can_execute());
 		words[Decoder + 0xA8] = 0;
-		words[Player + 0x3C] = 1;
-		EXPECT_FALSE(last_request.can_execute());
 		cancellation.EndPlayer(true);
 		words.erase(Decoder + 8);
 		EXPECT_FALSE(last_request.can_execute());

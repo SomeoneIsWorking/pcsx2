@@ -3,6 +3,7 @@
 
 #include "AVPE/NativeCameraInput.h"
 #include "AVPE/NativeInput.h"
+#include "AVPE/NativeItemPointer.h"
 #include "AVPE/NativeMenuInput.h"
 
 #include <cstdint>
@@ -26,8 +27,17 @@ namespace AVPE
 		struct Guest
 		{
 			std::function<NativeMenuInput::Result()> inspect_menu;
-			std::function<NativeMenuInput::PointerResult(float, float)> move_menu_pointer;
-			std::function<NativeMenuInput::PointerResult()> activate_menu_pointer;
+			std::function<NativeMenuInput::Result(NativeMenuInput::Action)> menu_action;
+			// Activates the prompted item whose key cap is at this point; false when there is none.
+			std::function<bool(float, float)> activate_prompt;
+			// Focuses the item of this menu drawn at a point.
+			std::function<NativeItemPointer::Result(u32, float, float)> point_item;
+			// Fires the mission HUD's item drawn at a point.
+			std::function<NativeItemPointer::Result(float, float)> click_hud;
+			// Gives the armed order at the pointer; false when none is armed.
+			std::function<bool()> place_order;
+			// Drops the armed order; false when none is armed.
+			std::function<bool()> drop_order;
 			std::function<NativeInput::Result(float, float)> move_pointer;
 			std::function<NativeInput::ButtonResult(NativeInput::MouseButton, NativeInput::ButtonEdge, NativeInput::SelectionMode)>
 				button_edge;
@@ -52,8 +62,16 @@ namespace AVPE
 
 		// Fraction of the presented image at each edge that scrolls.
 		static inline constexpr float EdgeBand = 0.02f;
+		static inline constexpr int MenuClickTicks = 30;
 
 	private:
+		void ApplyMenuAction(NativeMenuInput::Action action);
+		void ClickMenu(const NativeMenuInput::Result& menu);
+		// Activates the clicked menu item once the guest has focused it.
+		// False when the pointer is on no item.
+		bool FinishMenuClick(u32 menu);
+		// True when a HUD item took the click.
+		bool ClickHud();
 		// True when the pointer is on the minimap and the camera jumped there.
 		bool JumpToMinimapPointer();
 
@@ -64,9 +82,16 @@ namespace AVPE
 		};
 
 		Guest m_guest;
+		// The last cursor position in the image; empty outside the window.
+		std::optional<Position> m_position;
 		// The last mission cursor position; empty in menus and outside the window.
 		std::optional<Position> m_mission_position;
+		float m_menu_wheel = 0.0f;
+		// Input ticks left for a clicked menu item to take the focus.
+		int m_menu_click_ticks = 0;
 		std::unordered_set<Button> m_menu_buttons;
+		// Pressed on a key cap or a HUD item: the ground must not see the click.
+		std::unordered_set<Button> m_item_buttons;
 		std::unordered_set<Button> m_gameplay_buttons;
 		// Held on the minimap: the camera follows the pointer instead of selecting.
 		std::unordered_set<Button> m_minimap_buttons;

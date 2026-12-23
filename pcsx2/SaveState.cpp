@@ -6,6 +6,7 @@
 #include "AVPE/NativeMouseButtons.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeDragSelect.h"
+#include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeMovieInput.h"
 #include "AVPE/NativePromptTrace.h"
@@ -62,6 +63,7 @@ static void PreLoadPrep()
 	AVPE::NativePromptTrace::Process().Reset();
 	AVPE::NativeMeshBoundsTrace::Process().Reset();
 	AVPE::NativePromptPlacement::Process().Reset();
+	AVPE::NativeDrawnItems::Process().Reset();
 	AVPE::NativeUnitCommands::Process().Reset();
 	AVPE::NativeMouseButtons::Process().Reset();
 	AVPE::NativeDragSelect::Process().Reset();

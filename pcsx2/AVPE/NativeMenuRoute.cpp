@@ -78,14 +78,11 @@ namespace AVPE::NativeMenuRoute
 	{
 		NativeUnitCommands& commands = NativeUnitCommands::Process();
 		const auto key = HttpJson::StringField(body, "key");
-		const auto show = HttpJson::StringField(body, "show");
 		const auto group = HttpJson::StringField(body, "group");
 		const auto jump = HttpJson::StringField(body, "jump");
 		bool accepted = false;
 		if (key && key->size() == 1)
 			accepted = commands.CardOrder((*key)[0]);
-		else if (show == "true" || show == "false")
-			accepted = commands.ShowCard(*show == "true");
 		else if (group && group->size() == 1 && (*group)[0] >= '1' && (*group)[0] <= '4')
 		{
 			const u32 index = static_cast<u32>((*group)[0] - '1');
@@ -98,7 +95,7 @@ namespace AVPE::NativeMenuRoute
 			accepted = *jump == "event" ? commands.JumpToEvent() : commands.JumpToBase();
 		else
 			return lucent::http::Response::text(400, "Bad Request",
-				"need key (a capital letter), show, group (1-4, optional assign) jump (event or base) or special\n");
+				"need key (a capital letter), group (1-4, optional assign) jump (event or base) or special\n");
 		if (!accepted)
 			return lucent::http::Response::json(409, "Conflict", R"({"error":"a unit command is still running"})");
 		return lucent::http::Response::json(202, "Accepted", R"({"accepted":true})");

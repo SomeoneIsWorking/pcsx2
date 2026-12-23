@@ -1,3 +1,4 @@
+#include "pcsx2/AVPE/NativeMenuItems.h"
 #include "AVPE/GuestSymbols.h"
 
 #include "pcsx2/AVPE/NativePromptPlacement.h"
@@ -62,6 +63,7 @@ namespace
 	{
 		const u32 text = Labels + (item & 0xFFFFF);
 		Write<u32>(item + NativePromptPlacement::ItemHotKeyOffset, hotkey);
+		Write<u32>(item + AVPE::NativeMenuItems::ItemActionOffset, 0);
 		Write<u32>(item + NativePromptPlacement::ItemTextOffset, text);
 		for (u32 index = 0; label[index] != 0; index++)
 		{
@@ -221,5 +223,27 @@ namespace
 		placement.ObserveFrameKick(ReadFake);
 
 		EXPECT_TRUE(published[1].prompts.empty());
+	}
+
+	TEST(NativePromptPlacementTest, ACapStaysOffTheLabelBesideIt)
+	{
+		AVPE::PromptRect cap{.left = 100.0f, .top = 50.0f, .right = 120.0f, .bottom = 70.0f};
+		NativePromptPlacement::KeepOffLabel({116.0f, 55.0f, 150.0f, 65.0f}, &cap);
+		EXPECT_LT(cap.right, 116.0f);
+		EXPECT_FLOAT_EQ(cap.right - cap.left, 20.0f);
+		EXPECT_TRUE(cap.beside_label);
+
+		cap = {.left = 100.0f, .top = 50.0f, .right = 120.0f, .bottom = 70.0f};
+		NativePromptPlacement::KeepOffLabel({60.0f, 55.0f, 104.0f, 65.0f}, &cap);
+		EXPECT_GT(cap.left, 104.0f);
+	}
+
+	TEST(NativePromptPlacementTest, ACapInItsSentenceOrAboveItsLabelStays)
+	{
+		AVPE::PromptRect cap{.left = 100.0f, .top = 50.0f, .right = 120.0f, .bottom = 70.0f};
+		NativePromptPlacement::KeepOffLabel({60.0f, 55.0f, 200.0f, 65.0f}, &cap);
+		NativePromptPlacement::KeepOffLabel({116.0f, 75.0f, 150.0f, 85.0f}, &cap);
+		EXPECT_FLOAT_EQ(cap.left, 100.0f);
+		EXPECT_FALSE(cap.beside_label);
 	}
 } // namespace

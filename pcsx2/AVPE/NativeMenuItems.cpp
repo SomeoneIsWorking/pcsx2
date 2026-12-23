@@ -12,7 +12,6 @@ namespace AVPE::NativeMenuItems
 {
 	static constexpr u32 MISSION_GOALS_EXIT_VTABLE = Symbol::__vt__23GExitMissionGoalsButton;
 	static constexpr u32 ACTIVATE_FOCUSED_ACTION = 0x21383159;
-	static constexpr u32 MENU_ITEM_ACTION_OFFSET = 0x110;
 	static constexpr u32 OBJECT_HANDLE_OFFSET = 0x18;
 	static constexpr u32 FIRST_CHILD_OFFSET = 0x08;
 	static constexpr u32 PARENT_OFFSET = 0x0C;
@@ -22,7 +21,6 @@ namespace AVPE::NativeMenuItems
 	static constexpr u32 SLIDER_INPUT_DOWN = Symbol::InputDown__14GSliderControlFP10CInputData;
 	static constexpr u32 SLIDER_INPUT_UP = Symbol::InputUp__14GSliderControlFP10CInputData;
 	static constexpr u32 OBJECT_NAME_OFFSET = 0x1C;
-	static constexpr u32 MENU_ITEM_HOTKEY_OFFSET = 0x118;
 	static constexpr u32 MENU_ITEM_TEXT_OFFSET = 0x148;
 	static constexpr u32 MAX_LABEL_WORDS = 12;
 
@@ -74,6 +72,55 @@ namespace AVPE::NativeMenuItems
 				pending[pending_count++] = sibling;
 			if (child != 0)
 				pending[pending_count++] = child;
+		}
+		return Status::Success;
+	}
+
+	static bool IsSelectable(const u32 item, const NativeInputCallbacks::Access& read)
+	{
+		static constexpr u32 SHOWN = 0x4;
+		static constexpr u32 SELECTABLE = 0x10;
+		static constexpr u32 GREYED = 0x2000;
+		u32 flags = 0;
+		return read.word(item + ItemFlagsOffset, &flags) &&
+		       (flags & (SHOWN | SELECTABLE | GREYED)) == (SHOWN | SELECTABLE);
+	}
+
+	static bool IsDecoration(const u32 item, const NativeInputCallbacks::Access& read)
+	{
+		u32 vtable = 0;
+		u32 action = 0;
+		u32 hotkey = 0;
+		return read.word(item, &vtable) && vtable == Symbol::__vt__9GMenuItem &&
+		       read.word(item + ItemActionOffset, &action) && action == 0 &&
+		       read.word(item + ItemHotkeyOffset, &hotkey) && hotkey == 0;
+	}
+
+	Status ReadSelectableItems(const u32 menu, std::vector<PointTarget>* const items, const char** const error,
+		const NativeInputCallbacks::Access& read)
+	{
+		items->clear();
+		std::array<u32, MAX_MENU_OBJECTS> descendants{};
+		u32 count = 0;
+		const Status status = ReadMenuDescendants(menu, &descendants, &count, error, read);
+		if (status != Status::Success)
+			return status;
+		for (u32 index = 0; index < count; ++index)
+		{
+			const u32 drawn = descendants[index];
+			u32 item = drawn;
+			if (!IsSelectable(drawn, read))
+				continue;
+			if (IsDecoration(drawn, read))
+			{
+				u32 vtable = 0;
+				if (!read.word(drawn + PARENT_OFFSET, &item) || item == menu || !read.word(item, &vtable) ||
+					vtable == Symbol::__vt__12GMenuListBox || !IsSelectable(item, read) || IsDecoration(item, read))
+				{
+					continue;
+				}
+			}
+			items->push_back({.drawn = drawn, .item = item});
 		}
 		return Status::Success;
 	}
@@ -176,7 +223,7 @@ namespace AVPE::NativeMenuItems
 			}
 
 			u32 item_action = 0;
-			if (!read.word(owner + MENU_ITEM_ACTION_OFFSET, &item_action))
+			if (!read.word(owner + ItemActionOffset, &item_action))
 			{
 				*error = "menu hotkey item action is unreadable";
 				return Status::GuestMemoryError;
@@ -186,18 +233,18 @@ namespace AVPE::NativeMenuItems
 			if (required.back)
 			{
 				u32 item_hotkey = 0;
-				if (!read.word(owner + MENU_ITEM_HOTKEY_OFFSET, &item_hotkey))
+				if (!read.word(owner + ItemHotkeyOffset, &item_hotkey))
 				{
 					*error = "menu hotkey item hotkey is unreadable";
 					return Status::GuestMemoryError;
 				}
-				if (!NativePromptKeys::IsBackHotkey(item_hotkey))
+				if (!NativePromptKeys::IsBackItem(item_hotkey, item_action))
 					continue;
 			}
 			else if (required.hotkey != 0)
 			{
 				u32 item_hotkey = 0;
-				if (!read.word(owner + MENU_ITEM_HOTKEY_OFFSET, &item_hotkey))
+				if (!read.word(owner + ItemHotkeyOffset, &item_hotkey))
 				{
 					*error = "menu hotkey item hotkey is unreadable";
 					return Status::GuestMemoryError;

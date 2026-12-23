@@ -13,17 +13,21 @@
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/NativeMeshBoundsTrace.h"
 #include "AVPE/NativeMovieInput.h"
+#include "AVPE/NativePromptGap.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeMissionLoadTiming.h"
 #include "AVPE/NativeShellShutdownBoundary.h"
 #include "AVPE/NativeStatPanel.h"
 #include "AVPE/NativeDragSelect.h"
+#include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativeProfileContract.h"
 #include "AVPE/NativePromptTrace.h"
 #include "AVPE/NativeSaveBackend.h"
 #include "AVPE/NativeTbdText.h"
 #include "AVPE/NativeTitleTransition.h"
 #include "R5900.h"
+
+#include <array>
 
 namespace AVPE::NativeEeExecutionHooks
 {
@@ -50,6 +54,21 @@ namespace AVPE::NativeEeExecutionHooks
 			NativeBiosTrace::ObserveMissionLoadError(pc, cpuRegs.GPR.n.a0.UL[0], cpuRegs.GPR.n.ra.UL[0]);
 			NativeBiosTrace::ObserveMissionBoundary(pc);
 		}
+
+		void ObservePicture(const u32 workspace, const u32 sp)
+		{
+			u32 node = 0;
+			u32 window = 0;
+			std::array<s32, 4> rect{};
+			if (GuestObjects::ReadWord(workspace + NativePromptPlacement::WorkspaceRenderOffset, &node) &&
+				GuestObjects::ReadWord(NativePromptPlacement::CurrentWindowAddress, &window) &&
+				GuestObjects::ReadBytes(sp + NativePromptPlacement::RectStackOffset, rect.data(), sizeof(rect)))
+			{
+				NativeDrawnItems::Process().ObservePicture(node, window,
+					{static_cast<float>(rect[0]), static_cast<float>(rect[1]), static_cast<float>(rect[2]),
+						static_cast<float>(rect[3])});
+			}
+		}
 	} // namespace
 
 	bool ShouldInstrumentEePc(const u32 pc)
@@ -65,7 +84,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
-		       pc == NativeStatPanel::HoverResultPc || pc == NativeDragSelect::GrowBoxReturnPc;
+		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
 	}
 
 	void ObserveEeExecution(const u32 pc)
@@ -136,13 +155,27 @@ namespace AVPE::NativeEeExecutionHooks
 		{
 			NativeTbdText::ObserveSetupPublicsExit();
 		}
+		if (pc == NativeDrawnItems::TextLettersPc)
+		{
+			const NativeDrawnItems::Text text{
+				.font = cpuRegs.GPR.n.v1.UL[0],
+				.origin = cpuRegs.GPR.n.a3.UL[0],
+				.letters = cpuRegs.GPR.n.sp.UL[0] + NativeDrawnItems::LettersStackOffset,
+				.letters_end = cpuRegs.GPR.n.t9.UL[0],
+			};
+			NativePromptGap::MakeRoom(text, NativePromptPlacement::Process().Capture(),
+				NativePromptOverlay::Process().ConfirmCapWidth(), NativePromptGap::Access::Guest());
+			NativeDrawnItems::Process().ObserveLabel(cpuRegs.GPR.n.a1.UL[0], text, GuestObjects::ReadBytes);
+		}
 		if (pc == NativePromptPlacement::GetMatrixRectReturnPc)
 		{
+			ObservePicture(cpuRegs.GPR.n.s3.UL[0], cpuRegs.GPR.n.sp.UL[0]);
 			NativePromptPlacement::Process().ObserveGetMatrixRect(cpuRegs.GPR.n.s3.UL[0], cpuRegs.GPR.n.sp.UL[0],
 				GuestObjects::ReadBytes);
 		}
 		else if (pc == NativePromptPlacement::FrameKickPc)
 		{
+			NativeDrawnItems::Process().FinishFrame(GuestObjects::ReadBytes);
 			NativePromptPlacement::Process().ObserveFrameKick(GuestObjects::ReadBytes);
 		}
 	}

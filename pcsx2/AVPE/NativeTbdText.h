@@ -3,17 +3,18 @@
 #pragma once
 
 #include "AVPE/GuestSymbols.h"
-#include "AVPE/NativeMenuInput.h"
+#include "common/Pcsx2Defs.h"
 
-#include <array>
 #include <functional>
-#include <string>
+#include <optional>
+#include <span>
 #include <string_view>
 
 namespace AVPE
 {
 	// Rewrites published TBD strings in place as each file loads, before its objects
-	// read them. Only text still exactly the original is touched, never grown.
+	// read them. The same text is published under another symbol by every menu that has
+	// it, so a string is known by its words. A replacement never grows the string.
 	class NativeTbdText final
 	{
 	public:
@@ -23,16 +24,6 @@ namespace AVPE
 		// {entries, last index, capacity}; an entry is {value, crc, label}.
 		static inline constexpr u32 SymbolTablePointer = Symbol::pSymbolTable__16CTbdFixupManager;
 
-		enum class Status : u8
-		{
-			Rewritten,
-			AlreadyNative,
-			Absent,
-			// The symbol names other bytes, such as a file since unloaded.
-			Foreign,
-			Unreadable,
-		};
-
 		struct Access
 		{
 			std::function<bool(u32, void*, u32)> read;
@@ -41,23 +32,18 @@ namespace AVPE
 			static Access Guest();
 		};
 
-		// A public whose PS2 text tells the player to press START to confirm.
-		struct ConfirmPrompt
+		struct Wording
 		{
-			u32 symbol = 0;
 			std::string_view original;
+			// ConfirmToken stands for the confirm key's name.
+			std::string_view replacement;
 		};
-		static inline constexpr std::string_view ConfirmButton = "START button";
-		static inline constexpr std::array<ConfirmPrompt, 3> ConfirmPrompts{{
-			{0x9BD83674, "Press START button"},
-			// GLevelLoadErrorMenu's text, and its text when CProfile has no save target.
-			{0x421389F5, "Error Loading Level\nPress START button to continue"},
-			{0x1CE48D9B, "Error Loading Level!\nA memory card (8MB) (for PlayStation\xac"
-						 "2)\nis not inserted into MEMORY CARD slot 1\nPress START button to continue"},
-		}};
+		static inline constexpr std::string_view ConfirmToken = "{key}";
+		static const std::span<const Wording> Wordings;
 
-		// Names the confirm key in place of ConfirmButton.
-		static Status RewriteConfirmPrompt(const ConfirmPrompt& prompt, std::string_view confirm_label, const Access& access);
+		// Gives every published PS2 text its PC wording; returns how many changed, or
+		// nothing when the symbol table is unreadable.
+		static std::optional<u32> Rewrite(std::string_view confirm_label, const Access& access);
 		static void ObserveSetupPublicsExit();
 	};
 } // namespace AVPE

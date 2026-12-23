@@ -109,9 +109,15 @@ set(pcsx2Sources
 	AVPE/NativeTitleTransitionRoute.cpp
 	AVPE/NativePromptGlyphs.cpp
 	AVPE/NativeKeyLabels.cpp
+	AVPE/NativePromptGap.cpp
+	AVPE/NativeSaveCard.cpp
+	AVPE/NativeStanceKeys.cpp
+	AVPE/NativeUplinkButton.cpp
 	AVPE/NativeTbdText.cpp
 	AVPE/NativePromptKeys.cpp
 	AVPE/NativePromptOverlay.cpp
+	AVPE/NativeDrawnItems.cpp
+	AVPE/NativeItemPointer.cpp
 	AVPE/NativePromptPlacement.cpp
 	AVPE/NativePromptTrace.cpp
 	AVPE/PresentedDisplay.cpp

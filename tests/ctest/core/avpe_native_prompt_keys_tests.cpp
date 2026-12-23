@@ -28,13 +28,16 @@ namespace
 	TEST(NativePromptKeysTest, CommandsTakeTheFirstFreeLetterOfTheirLabel)
 	{
 		NativePromptKeys keys;
-		const PromptKey select = keys.Next(NativePromptKeys::FrontEndSelect, PromptButton::Cross, "Select");
+		const PromptKey select = keys.Next(NativePromptKeys::FrontEndSelect, 0, PromptButton::Cross, "Select");
 		EXPECT_EQ(select.kind, PromptKey::Kind::Confirm);
-		EXPECT_EQ(keys.Next(0xC134080A, PromptButton::Cross, "Patrol").letter, 'P');
-		EXPECT_EQ(keys.Next(0x52D7E2FE, PromptButton::Circle, "Prev").letter, 'R');
-		EXPECT_EQ(keys.Next(0xCFF24A30, PromptButton::Square, "Stats Screen").letter, 'S');
+		EXPECT_EQ(keys.Next(0xC134080A, 0, PromptButton::Cross, "Patrol").letter, 'P');
+		EXPECT_EQ(keys.Next(0x52D7E2FE, 0, PromptButton::Circle, "Prev").letter, 'R');
+		EXPECT_EQ(keys.Next(0xCFF24A30, 0, PromptButton::Square, "Stats Screen").letter, 'S');
 		// Confirm and back items take no letter, so Select left S free above.
-		EXPECT_EQ(keys.Next(0xC13B2F25, PromptButton::R1, "pre").letter, 'E');
-		EXPECT_EQ(keys.Next(0xEE97F8F3, PromptButton::Circle, "").letter, 'A');
+		EXPECT_EQ(keys.Next(0xC13B2F25, 0, PromptButton::R1, "pre").letter, 'E');
+		EXPECT_EQ(keys.Next(0xEE97F8F3, 0, PromptButton::Circle, "").letter, 'A');
+		// The Uplink's Exit has another menu's command button.
+		EXPECT_EQ(keys.Next(0xC13B2F25, NativePromptKeys::OrderingExitButton, PromptButton::Circle, "Exit").kind,
+			PromptKey::Kind::Back);
 	}
 } // namespace

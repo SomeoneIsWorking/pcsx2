@@ -55,6 +55,12 @@ namespace AVPE::GuestObjects
 		       IsPlausibleObject(*object);
 	}
 
+	bool IsFreedHandle(const u32 handle)
+	{
+		u32 object = 0;
+		return handle != 0 && ReadWord(HANDLE_ARRAY + (handle >> 16) * sizeof(u32), &object) && object == 0;
+	}
+
 	bool ResolveMemberFunction(const u32 object, const u32 member_address, u32* function)
 	{
 		std::array<u32, 3> member{};

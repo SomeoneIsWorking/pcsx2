@@ -61,6 +61,7 @@ namespace AVPE::NativeInputDispatch
 		NativeInputCallbacks::Access read;
 		std::function<bool()> dispatch_idle;
 		std::function<bool(const NativeInputCallbacks::Target&)> queue;
+		std::function<bool(u32 address, u8 value)> write_byte;
 	};
 
 	CallbackQueue LiveCallbackQueue();

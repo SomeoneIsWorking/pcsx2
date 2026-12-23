@@ -33,7 +33,7 @@ namespace AVPE::NativeMovieInput
 	{
 	}
 
-	bool Cancellation::ReadPlayer(u32* player, u32* skip_disabled) const
+	bool Cancellation::ReadPlayer(u32* player) const
 	{
 		if (!m_read(PlayerSingleton, player))
 			return false;
@@ -41,18 +41,18 @@ namespace AVPE::NativeMovieInput
 			return true;
 		u32 vtable = 0;
 		return GuestObjects::IsPlausibleAddress(*player) && m_read(*player, &vtable) &&
-		       vtable == PlayerVtable && m_read(*player + 0x3C, skip_disabled);
+		       vtable == PlayerVtable;
 	}
 
 	Result Cancellation::Request()
 	{
+		// The player's "no skip" flag (+0x3C) is not consulted: a PC player may leave any film.
 		u32 player = 0;
-		u32 skip_disabled = 0;
-		if (!ReadPlayer(&player, &skip_disabled))
+		if (!ReadPlayer(&player))
 			return {.admission = Admission::Rejected, .error = "movie player identity is unreadable or invalid"};
 		if (player == 0)
 			return {};
-		if (skip_disabled != 0 || m_phase == Phase::Finishing)
+		if (m_phase == Phase::Finishing)
 			return {.admission = Admission::Rejected, .error = "movie does not currently admit cancellation"};
 		if (m_action.state == State::Pending ||
 			(m_action.state == State::Dispatched && m_action.player == player))
@@ -101,10 +101,9 @@ namespace AVPE::NativeMovieInput
 	Cancellation::AdmissionCheck Cancellation::CheckAdmission() const
 	{
 		u32 player = 0;
-		u32 skip_disabled = 0;
-		if (!ReadPlayer(&player, &skip_disabled))
+		if (!ReadPlayer(&player))
 			return {.readiness = Readiness::Invalid, .error = "pending movie player identity is unreadable or invalid"};
-		if (player != m_action.player || skip_disabled != 0)
+		if (player != m_action.player)
 			return {.readiness = Readiness::Ended};
 		if (m_phase != Phase::Playing)
 			return {};

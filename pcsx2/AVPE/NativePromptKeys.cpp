@@ -30,9 +30,15 @@ namespace AVPE
 		return hotkey == FrontEndBack || hotkey == MenuTriangleRelease;
 	}
 
-	PromptKey NativePromptKeys::Next(const u32 hotkey, const PromptButton button, const std::string_view label)
+	bool NativePromptKeys::IsBackItem(const u32 hotkey, const u32 action)
 	{
-		const PromptKey::Kind kind = KindFor(hotkey, button);
+		return IsBackHotkey(hotkey) || action == OrderingExitButton;
+	}
+
+	PromptKey NativePromptKeys::Next(
+		const u32 hotkey, const u32 action, const PromptButton button, const std::string_view label)
+	{
+		const PromptKey::Kind kind = IsBackItem(hotkey, action) ? PromptKey::Kind::Back : KindFor(hotkey, button);
 		if (kind != PromptKey::Kind::Command)
 		{
 			return {kind, 0};

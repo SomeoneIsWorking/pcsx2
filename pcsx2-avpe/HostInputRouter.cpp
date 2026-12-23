@@ -18,8 +18,6 @@
 
 namespace AVPE
 {
-	// Held, it shows the order card as the pad's R2 does; command letters work without it.
-	static constexpr int CommandCardKey = Qt::Key_Tab;
 	// The unit's special ability, the top-left ability slot of a grid-hotkey RTS.
 	static constexpr int SpecialKey = Qt::Key_Q;
 
@@ -48,12 +46,7 @@ namespace AVPE
 
 	bool HostInputRouter::HandleKeyPress(const QKeyEvent& event)
 	{
-		if (event.key() == CommandCardKey)
-		{
-			if (!event.isAutoRepeat() && !NativeUnitCommands::Process().ShowCard(true))
-				lucent::info("avpe-host-input", "unit command is busy; Tab ignored");
-			return true;
-		}
+		NativeUnitCommands::Process().SeeKeyboardOrMouse();
 		const std::optional<NativeMenuInput::Action> action = HostMenuBindings::ActionForKey(event.key());
 		if (!action.has_value())
 			return HandleCommandKey(event);
@@ -145,12 +138,6 @@ namespace AVPE
 
 	bool HostInputRouter::HandleKeyRelease(const QKeyEvent& event)
 	{
-		if (event.key() == CommandCardKey)
-		{
-			if (!event.isAutoRepeat())
-				NativeUnitCommands::Process().ShowCard(false);
-			return true;
-		}
 		if (event.isAutoRepeat())
 			return m_consumed_keys.contains(event.key()) || m_camera_keys.contains(event.key());
 		if (m_camera_keys.erase(event.key()) != 0)

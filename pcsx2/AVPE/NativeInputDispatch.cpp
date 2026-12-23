@@ -15,6 +15,7 @@
 #include <bit>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace AVPE::NativeInputDispatch
 {
@@ -26,6 +27,12 @@ namespace AVPE::NativeInputDispatch
 		constexpr u32 kInputProcessPc = Symbol::Process__12GInputDeviceFv;
 		constexpr u32 kCallbackDispatchPc = Symbol::GInputDevice_Process_callback;
 		constexpr u32 kCallbackDispatchReturnPc = Symbol::GInputDevice_Process_callback_ret;
+		// The walk's last call and where it returns to.
+		constexpr u32 kInputDefsRemovePc = Symbol::RemoveAll__22ZArray_P9CInputDef_32_Fb;
+		constexpr u32 kInputDefsRemovedPc = Symbol::GInputDevice_Process_defs_removed;
+		constexpr u32 kWalkIndexOffset = 0xA8;
+		constexpr u32 kInputDataOffset = 0xAC;
+		constexpr u32 kCallbackDefinitionOffset = 0x04;
 		constexpr u32 kCallbackEntrySize = NativeInputCallbacks::Stride;
 		constexpr u32 kCallbackOwnerHandleOffset = NativeInputCallbacks::OwnerOffset;
 		constexpr u32 kMemberFunctionWords = 3;
@@ -96,6 +103,8 @@ namespace AVPE::NativeInputDispatch
 		RegistrySnapshot s_registry;
 		PendingPointerMotion s_pending;
 		PendingMenuAction s_pending_menu_action;
+		// EE thread only: the walk returns into its call site for the queued action.
+		bool s_menu_call_begun = false;
 
 		bool IsTargetRecognized()
 		{
@@ -191,26 +200,51 @@ namespace AVPE::NativeInputDispatch
 			s_pending.pending.store(false, std::memory_order_release);
 		}
 
-		void InjectPendingMenuAction()
+		// The guest calls nothing on a frame in which no registered input fires, so a queued
+		// action gets its own call: the walk's last act, clearing the used inputs, returns into
+		// the walk's call site instead of the epilogue, and the walk then ends as usual.
+		void BeginPendingMenuAction()
 		{
-			if (!s_pending_menu_action.pending.load(std::memory_order_acquire))
+			if (cpuRegs.GPR.n.ra.UL[0] != kInputDefsRemovedPc ||
+				!s_pending_menu_action.pending.load(std::memory_order_acquire))
+			{
 				return;
-
+			}
 			const u64 id = s_pending_menu_action.queued_id.load(std::memory_order_acquire);
-			const u32 target = s_pending_menu_action.target.load(std::memory_order_acquire);
-			const u32 callback = s_pending_menu_action.callback.load(std::memory_order_acquire);
-			const u32 function = s_pending_menu_action.function.load(std::memory_order_acquire);
-			if (!IsTargetRecognized() || !IsMenuCallbackValid(target, callback, function))
+			const u32 walk_index = cpuRegs.GPR.n.s5.UL[0] + kWalkIndexOffset;
+			// Far from overflow: a callback may walk the inputs itself, and the outer walk then
+			// counts on from the inner one's end.
+			const u32 past_the_end = 0x40000000;
+			if (!IsTargetRecognized() ||
+				!IsMenuCallbackValid(s_pending_menu_action.target.load(std::memory_order_acquire),
+					s_pending_menu_action.callback.load(std::memory_order_acquire),
+					s_pending_menu_action.function.load(std::memory_order_acquire)) ||
+				!vtlb_memSafeWriteBytes(walk_index, &past_the_end, sizeof(past_the_end)))
 			{
 				RejectPendingMenuAction(id);
 				return;
 			}
-
-			cpuRegs.GPR.n.a0.UL[0] = target;
-			cpuRegs.GPR.n.t9.UL[0] = callback + 0x0C;
+			cpuRegs.GPR.n.ra.UL[0] = kCallbackDispatchPc;
 			s_pending_menu_action.injected_id.store(id, std::memory_order_release);
 			s_pending_menu_action.return_pending.store(true, std::memory_order_release);
 			s_pending_menu_action.pending.store(false, std::memory_order_release);
+			s_menu_call_begun = true;
+		}
+
+		// The registers of the call site, as the walk would leave them for this entry.
+		void EnterMenuAction()
+		{
+			if (!std::exchange(s_menu_call_begun, false))
+				return;
+			const u32 input_device = cpuRegs.GPR.n.s5.UL[0];
+			const u32 callback = s_pending_menu_action.callback.load(std::memory_order_acquire);
+			u32 definition = 0;
+			GuestObjects::ReadWord(callback + kCallbackDefinitionOffset, &definition);
+			cpuRegs.GPR.n.a0.UD[0] = s_pending_menu_action.target.load(std::memory_order_acquire);
+			cpuRegs.GPR.n.a1.UD[0] = input_device + kInputDataOffset;
+			cpuRegs.GPR.n.a2.UD[0] = definition;
+			cpuRegs.GPR.n.v1.UD[0] = input_device + sizeof(u32);
+			cpuRegs.GPR.n.t9.UD[0] = callback + 0x0C;
 		}
 
 		bool ReadWords(const u32 address, std::array<u32, kMemberFunctionWords>* words)
@@ -351,7 +385,8 @@ namespace AVPE::NativeInputDispatch
 
 	bool ShouldInstrumentEePc(const u32 pc)
 	{
-		return pc == kInputProcessPc || pc == kCallbackDispatchPc || pc == kCallbackDispatchReturnPc;
+		return pc == kInputProcessPc || pc == kCallbackDispatchPc || pc == kCallbackDispatchReturnPc ||
+		       pc == kInputDefsRemovePc;
 	}
 
 	Result QueuePointerMotion(const PointerMotionRequest& request)
@@ -419,6 +454,7 @@ namespace AVPE::NativeInputDispatch
 					return QueueMenuAction({.target = target.object, .callback = target.callback, .function = target.function})
 			            .Succeeded();
 				},
+			.write_byte = [](const u32 address, const u8 value) { return vtlb_memSafeWriteBytes(address, &value, sizeof(value)); },
 		};
 	}
 
@@ -434,10 +470,15 @@ namespace AVPE::NativeInputDispatch
 			CompletePendingMenuAction();
 			return;
 		}
+		if (pc == kInputDefsRemovePc)
+		{
+			BeginPendingMenuAction();
+			return;
+		}
 		if (pc != kCallbackDispatchPc)
 			return;
 		InjectPendingPointerMotion();
-		InjectPendingMenuAction();
+		EnterMenuAction();
 
 		s_snapshot.observed.fetch_add(1, std::memory_order_relaxed);
 		if (!IsEnabled())
@@ -551,6 +592,7 @@ namespace AVPE::NativeInputDispatch
 		s_pending.x.store(0, std::memory_order_release);
 		s_pending.y.store(0, std::memory_order_release);
 		s_pending_menu_action.pending.store(false, std::memory_order_release);
+		s_menu_call_begun = false;
 		s_pending_menu_action.queued_id.store(0, std::memory_order_release);
 		s_pending_menu_action.injected_id.store(0, std::memory_order_release);
 		s_pending_menu_action.completed_id.store(0, std::memory_order_release);

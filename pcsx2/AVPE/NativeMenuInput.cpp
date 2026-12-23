@@ -12,6 +12,7 @@
 #include "AVPE/NativeMovieInput.h"
 #include "AVPE/NativePadReadiness.h"
 #include "AVPE/NativePointerMotion.h"
+#include "AVPE/NativePromptKeys.h"
 #include "R5900.h"
 
 #include <array>
@@ -191,8 +192,15 @@ namespace AVPE::NativeMenuInput
 
 				u32 owner_handle = 0;
 				u32 owner = 0;
-				if (!GuestObjects::ReadWord(callback + CALLBACK_OWNER_OFFSET, &owner_handle) ||
-					!GuestObjects::ResolveHandle(owner_handle, &owner))
+				if (!GuestObjects::ReadWord(callback + CALLBACK_OWNER_OFFSET, &owner_handle))
+				{
+					*error = "menu callback owner handle is unreadable";
+					return Status::GuestMemoryError;
+				}
+				// The game drops a deleted menu's callbacks only when their input next fires.
+				if (GuestObjects::IsFreedHandle(owner_handle))
+					continue;
+				if (!GuestObjects::ResolveHandle(owner_handle, &owner))
 				{
 					*error = "menu callback owner handle is invalid";
 					return Status::GuestMemoryError;
@@ -329,8 +337,12 @@ namespace AVPE::NativeMenuInput
 	static bool ReadFocus(const u32 menu, FocusState* focus)
 	{
 		*focus = {};
-		if (!GuestObjects::ReadWord(menu + FOCUSED_ITEM_HANDLE_OFFSET, &focus->handle) ||
-			!GuestObjects::ResolveHandle(focus->handle, &focus->object) ||
+		if (!GuestObjects::ReadWord(menu + FOCUSED_ITEM_HANDLE_OFFSET, &focus->handle))
+			return false;
+		// A menu that only waits for a key, such as "Profile Created!", focuses nothing.
+		if (focus->handle == 0)
+			return true;
+		if (!GuestObjects::ResolveHandle(focus->handle, &focus->object) ||
 			!GuestObjects::ReadWord(focus->object, &focus->vtable) ||
 			!GuestObjects::IsPlausibleAddress(focus->vtable) ||
 			!GuestObjects::ReadWord(focus->object + MENU_ITEM_TEXT_OFFSET, &focus->text_address))
@@ -583,6 +595,23 @@ namespace AVPE::NativeMenuInput
 		return true;
 	}
 
+	// The button that answers Enter in a menu whose focused item has no key of its own.
+	static bool FindMenuActivation(
+		const CallbackRegistry& registry, const Result& menu, NativeInputCallbacks::Target* const button)
+	{
+		// The Dropship Uplink's rows are chosen by its Select button.
+		if (menu.menu_vtable == Symbol::__vt__13GOrderingMenu)
+		{
+			return NativeInputCallbacks::FindRegistered(registry.entries, registry.count,
+				Symbol::__vt__21GOrderingSelectButton, NativeInputCallbacks::MenuItemHotKeyActivate, button, {});
+		}
+		// A message with nothing to choose has only its "Press ... To Continue".
+		const char* error = "";
+		return menu.before.object == 0 &&
+		       NativeMenuItems::FindHotkeyItem(registry.entries, registry.count, menu.menu,
+				   NativePromptKeys::FrontEndSelect, button, &error) == Status::Success;
+	}
+
 	static void QueueCallbackRegistryAction(Result* result, const ActiveMenu& active, const Action action)
 	{
 		if (result->source != Source::CallbackRegistry || action == Action::Cancel)
@@ -609,17 +638,18 @@ namespace AVPE::NativeMenuInput
 												 result->menu, result->before.object, &hotkey, &result->error) :
 			                                 NativeMenuItems::FindAdjustmentCallback(registry.entries, registry.count,
 												 result->menu, result->before.object, action, &hotkey, &result->error);
-			if (hotkey_status == Status::Success)
+			if (hotkey_status != Status::Success && hotkey_status != Status::FocusUnavailable)
+			{
+				result->status = hotkey_status;
+				return;
+			}
+			if (hotkey_status == Status::Success ||
+				(action == Action::Activate && FindMenuActivation(registry, *result, &hotkey)))
 			{
 				target = hotkey.object;
 				callback = hotkey.callback;
 				result->handler = hotkey.function;
 				result->action_target = hotkey.object;
-			}
-			else if (hotkey_status != Status::FocusUnavailable)
-			{
-				result->status = hotkey_status;
-				return;
 			}
 		}
 		if (callback == 0)
@@ -665,15 +695,16 @@ namespace AVPE::NativeMenuInput
 	{
 		Result result{.action = action};
 		EECallShuttle::RunTransaction([&result, action](EECallShuttle::Transaction& transaction) {
-			if (action == Action::Activate && TryMovieCancellation(&result))
+			// Films, the attract demo and the intro end on either key.
+			const bool leaves = action == Action::Activate || action == Action::Cancel;
+			if (leaves && TryMovieCancellation(&result))
 				return;
 			ActiveMenu active;
 			InspectOnCPUThread(&result, &active);
-			if (action == Action::Activate && result.source != Source::MissionGoalsLoad &&
+			if (leaves && result.source != Source::MissionGoalsLoad &&
 				(TryAttractCancellation(&result) || TryLoadErrorConfirmation(&result, transaction)))
 				return;
-			if ((action == Action::Activate || action == Action::Cancel) &&
-				result.status == Status::MenuUnavailable && TryIntroSkip(&result, transaction))
+			if (leaves && result.status == Status::MenuUnavailable && TryIntroSkip(&result, transaction))
 				return;
 			if (result.status != Status::Success)
 				return;
@@ -974,8 +1005,8 @@ namespace AVPE::NativeMenuInput
 				if (!ticket.Accepted())
 				{
 					result.status = ticket.status == EECallShuttle::Status::GuestMemoryError ?
-				                        Status::GuestMemoryError :
-				                        Status::ShuttleFailure;
+					                    Status::GuestMemoryError :
+					                    Status::ShuttleFailure;
 					result.error = ticket.error;
 					return;
 				}
@@ -1027,8 +1058,8 @@ namespace AVPE::NativeMenuInput
 				if (!queue.Succeeded())
 				{
 					result.status = queue.status == NativeInputDispatch::Status::Busy ?
-				                        Status::ShuttleFailure :
-				                        Status::GuestMemoryError;
+					                    Status::ShuttleFailure :
+					                    Status::GuestMemoryError;
 					result.error = queue.error;
 					return;
 				}

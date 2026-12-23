@@ -69,7 +69,7 @@ namespace AVPE::NativeMovieInput
 			Playing,
 			Finishing
 		};
-		bool ReadPlayer(u32* player, u32* skip_disabled) const;
+		bool ReadPlayer(u32* player) const;
 		enum class Readiness : u8
 		{
 			Waiting,

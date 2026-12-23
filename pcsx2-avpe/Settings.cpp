@@ -3,6 +3,7 @@
 
 #include "pcsx2-avpe/RenderScale.h"
 
+#include "pcsx2/AVPE/NativeSaveCard.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/ImGui/ImGuiManager.h"
@@ -81,6 +82,10 @@ namespace AVPE::Settings
 			}
 		}
 
+		// PCSX2's own messages and icons never cover the game.
+		s_base->SetIntValue("EmuCore/GS", "OsdMessagesPos", static_cast<int>(OsdOverlayPos::None));
+		s_base->SetBoolValue("EmuCore/GS", "OsdShowIndicators", false);
+
 		const std::string secrets_path = Path::Combine(EmuFolders::Settings, "secrets.ini");
 		s_secrets = std::make_unique<INISettingsInterface>(secrets_path);
 		Host::Internal::SetSecretsSettingsLayer(s_secrets.get());
@@ -127,6 +132,15 @@ namespace AVPE::Settings
 		lucent::info("avpe-settings", "drawing at {} times the original resolution", scale);
 		if (VMManager::HasValidVM())
 			VMManager::ApplySettings();
+	}
+
+	void PrepareSaveCard()
+	{
+		if (Host::GetBaseBoolSettingValue("MemoryCards", "Slot1_Enable", true))
+		{
+			NativeSaveCard::Prepare(Path::Combine(
+				EmuFolders::MemoryCards, Host::GetBaseStringSettingValue("MemoryCards", "Slot1_Filename", "Mcd001.ps2")));
+		}
 	}
 
 	void Shutdown()

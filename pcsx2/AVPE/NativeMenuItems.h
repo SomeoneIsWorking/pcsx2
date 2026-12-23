@@ -5,9 +5,27 @@
 #include "AVPE/NativeInputCallbacks.h"
 #include "AVPE/NativeMenuInput.h"
 
+#include <vector>
+
 namespace AVPE::NativeMenuItems
 {
 	using Status = NativeMenuInput::Status;
+
+	inline constexpr u32 ItemFlagsOffset = 0x10C;
+	inline constexpr u32 ItemHotkeyOffset = 0x118;
+	inline constexpr u32 ItemActionOffset = 0x110;
+
+	// Something the pointer can be on, and the item it stands for.
+	struct PointTarget
+	{
+		u32 drawn = 0;
+		u32 item = 0;
+	};
+	// Every item below the menu that is shown, selectable and not greyed out. A decoration,
+	// a plain GMenuItem without a command, stands for the item that holds it or is left out:
+	// the guest calls a menu's frame selectable too, and with the focus on it nothing answers.
+	Status ReadSelectableItems(u32 menu, std::vector<PointTarget>* items, const char** error,
+		const NativeInputCallbacks::Access& read = {});
 
 	// Prefer the existing ActivateFocused hotkey. Otherwise admit only the
 	// current focused descendant's registered GMenuItem::HotKeyActivate.
