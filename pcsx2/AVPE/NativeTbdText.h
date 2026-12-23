@@ -37,13 +37,15 @@ namespace AVPE
 			std::string_view original;
 			// ConfirmToken stands for the confirm key's name.
 			std::string_view replacement;
+			// Tells of keys and the mouse, so a controller keeps the original.
+			bool keyboard_only = false;
 		};
 		static inline constexpr std::string_view ConfirmToken = "{key}";
 		static const std::span<const Wording> Wordings;
 
 		// Gives every published PS2 text its PC wording; returns how many changed, or
 		// nothing when the symbol table is unreadable.
-		static std::optional<u32> Rewrite(std::string_view confirm_label, const Access& access);
+		static std::optional<u32> Rewrite(std::string_view confirm_label, const Access& access, bool keyboard = true);
 		static void ObserveSetupPublicsExit();
 	};
 } // namespace AVPE

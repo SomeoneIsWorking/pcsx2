@@ -118,6 +118,15 @@ namespace
 		}
 	}
 
+	TEST_F(NativeTbdTextTest, AControllerKeepsTheTutorialsWords)
+	{
+		constexpr std::string_view tutorial = "Press \xad to cloak this predator.";
+		Text(text, std::string(tutorial) + '\0');
+		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access, false), 0u);
+		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), 1u);
+		EXPECT_EQ(Read(text, 16), "Press Q to cloak");
+	}
+
 	TEST_F(NativeTbdTextTest, LeavesOtherTextAndABrokenTableAlone)
 	{
 		Text(text, std::string("Press START") + '\0');

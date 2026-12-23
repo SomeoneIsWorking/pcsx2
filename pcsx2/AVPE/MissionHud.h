@@ -39,11 +39,15 @@ namespace AVPE
 		// GInGameMenu's places for waypoints and for a patrol, and GAvPPointer's in the world.
 		static inline constexpr u32 WaypointsOffset = 0x300;
 		static inline constexpr u32 PatrolOffset = 0x330;
+		static inline constexpr u32 GatherOffset = 0x318;
 		static inline constexpr u32 PointerPlaceOffset = 0x1A0;
 		// The part of the world GAvPCamera is in, a halfword.
 		static inline constexpr u32 ViewportOffset = 0x220;
 		// CCommandCancelMessage: it, whom it is from, and its kind of receiver.
 		static inline constexpr std::array<u32, 3> StopMessage{0x7D, 0, 5};
+		// CGatherResourcesMessage, whose places follow with the reach of the first between them.
+		static inline constexpr std::array<u32, 3> GatherMessage{0x7A, 0, 8};
+		static inline constexpr float GatherReach = 10.0f;
 		// GfsPointer's virtuals to select nothing and to add one unit.
 		static inline constexpr u32 DeselectVirtual = 0xB8;
 		static inline constexpr u32 AddSelectVirtual = 0xFC;
@@ -79,6 +83,8 @@ namespace AVPE
 		bool Cancel();
 		// Shift is up: the units go the way that was clicked with it held.
 		void EndRoute();
+		// Sends the units to gather once the guest has the places.
+		void Tick();
 		// Enter: sends the dropship that is being filled.
 		bool Confirm();
 		bool IsShown() const;
@@ -92,6 +98,8 @@ namespace AVPE
 		// The guest calls that give one order at the pointer, or at this place of the world.
 		static std::vector<EECallShuttle::Request> OrderCalls(HudCommand command, u32 hud, u32 pointer, bool on_enemy, bool first_place,
 			const std::optional<Place3>& elsewhere = std::nullopt);
+		// The guest call that has the units gather around the first place, and for Aliens bring it to the second.
+		static EECallShuttle::Request GatherCall(u32 pointer, const Place3& from, const Place3& to);
 		// The guest calls that select exactly these units.
 		static std::vector<EECallShuttle::Request> SelectCalls(
 			const std::vector<u32>& handles, u32 hud, u32 pointer, u32 deselect, u32 add_select);
@@ -113,6 +121,8 @@ namespace AVPE
 			std::optional<HudCommand> armed;
 			// Waypoints given so far for the armed route.
 			u32 places = 0;
+			// The gathering that Tick sends has this many places.
+			u32 gathering = 0;
 			// It goes when Shift is let go.
 			bool shift_route = false;
 			MissionHudShop shop;
@@ -126,6 +136,7 @@ namespace AVPE
 		void Place(HudCommand command, bool first_place, bool on_map = false);
 		void AddToShiftRoute(const View& view, bool on_map);
 		void SendRoute();
+		void SendGathering(u32 places);
 		void Select(std::vector<u32> handles);
 		void OpenShop(const MissionHudModel& model);
 		void ActInShop(HudTarget target, bool add, const View& view);

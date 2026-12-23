@@ -5,6 +5,7 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/MissionIntro.h"
+#include "AVPE/MissionRecords.h"
 #include "AVPE/NativeInputData.h"
 #include "AVPE/NativeMinimap.h"
 #include "AVPE/NativePointerMotion.h"
@@ -182,6 +183,12 @@ namespace AVPE::NativeCameraInput
 			result.status = Status::GuestMemoryError;
 			result.error = "camera or minimap state became unreadable after input";
 			return result;
+		}
+		if (action == Action::Jump)
+		{
+			MissionRecords::Place place{};
+			std::memcpy(place.data(), world_point.data(), sizeof(place));
+			MissionRecords::CameraJumped(MissionRecords::Guest::Live(), place);
 		}
 		result.status = Status::Success;
 		return result;

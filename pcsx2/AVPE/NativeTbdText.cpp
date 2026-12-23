@@ -3,6 +3,7 @@
 #include "AVPE/NativeTbdText.h"
 
 #include "AVPE/GuestObjects.h"
+#include "AVPE/InputLayout.h"
 #include "AVPE/NativeKeyLabels.h"
 
 #include "vtlb.h"
@@ -50,75 +51,215 @@ namespace AVPE
 				"The controller is gone.\nConnect it again and press {key}\nto continue with the game."},
 			{"Error Loading Level\nPress START button to continue",
 				"Error Loading Level\nPress {key} to continue"},
-			{"Error Loading Level!\nA memory card (8MB) (for PlayStation\xac""2)\nis not inserted into MEMORY CARD slot 1\nPress START button to continue",
+			{"Error Loading Level!\nA memory card (8MB) (for PlayStation\xac"
+			 "2)\nis not inserted into MEMORY CARD slot 1\nPress START button to continue",
 				"Error Loading Level!\nYour saved games were not found.\nPress {key} to continue"},
-			{"There is insufficient space on the\nmemory card (8MB) (for PlayStation\xac""2).\nAt least %d KB is needed to save \nthis game data. \nDo you want to start?",
+			{"There is insufficient space on the\nmemory card (8MB) (for PlayStation\xac"
+			 "2).\nAt least %d KB is needed to save \nthis game data. \nDo you want to start?",
 				"There is no room for more saved games.\nAt least %d KB is needed to save \nthis game data. \nDo you want to start?"},
-			{"Format failed. Memory card (8MB) (for PlayStation\xac""2)\nis already formatted!",
+			{"Format failed. Memory card (8MB) (for PlayStation\xac"
+			 "2)\nis already formatted!",
 				"The save file is already set up!"},
-			{"Memory card (8MB) (for PlayStation\xac""2)\nis not inserted in MEMORY CARD slot 1",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2)\nis not inserted in MEMORY CARD slot 1",
 				"Your saved games were not found."},
-			{"Load Failed!\nA memory card (8MB) (for PlayStation\xac""2)\n is not inserted in MEMORY CARD slot 1",
+			{"Load Failed!\nA memory card (8MB) (for PlayStation\xac"
+			 "2)\n is not inserted in MEMORY CARD slot 1",
 				"Load Failed!\nYour saved games were not found."},
-			{"A memory card (8MB) (for PlayStation\xac""2)\n is not inserted in MEMORY CARD slot 1",
+			{"A memory card (8MB) (for PlayStation\xac"
+			 "2)\n is not inserted in MEMORY CARD slot 1",
 				"Your saved games were not found."},
-			{"Memory card (8MB) (for PlayStation\xac""2) is unformatted. \nDo you want to format?",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2) is unformatted. \nDo you want to format?",
 				"The save file is empty.\nDo you want to set it up?"},
-			{"Memory card (8MB) (for PlayStation\xac""2) is unformatted.\nDo you want to format?",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2) is unformatted.\nDo you want to format?",
 				"The save file is empty.\nDo you want to set it up?"},
-			{"Formatting memory card (8MB) (for PlayStation\xac""2)\ninserted in MEMORY CARD slot 1",
+			{"Formatting memory card (8MB) (for PlayStation\xac"
+			 "2)\ninserted in MEMORY CARD slot 1",
 				"Setting up the save file"},
-			{"Memory card (8MB) (for PlayStation\xac""2) is not\ninserted into MEMORY CARD slot 1.",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2) is not\ninserted into MEMORY CARD slot 1.",
 				"Your saved games were not found."},
-			{"Please do not remove memory card (8MB)\n (for PlayStation\xac""2).\nPlease do not power off or reset the console.",
+			{"Please do not remove memory card (8MB)\n (for PlayStation\xac"
+			 "2).\nPlease do not power off or reset the console.",
 				"Please do not close the game."},
-			{"Memory card (8MB) (for PlayStation\xac""2) had been changed!\nPlease go back and retry.",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2) had been changed!\nPlease go back and retry.",
 				"The save file has been changed!\nPlease go back and retry."},
-			{"Memory card (8MB) (for PlayStation\xac""2)\n is not inserted into MEMORY CARD slot 1.",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2)\n is not inserted into MEMORY CARD slot 1.",
 				"Your saved games were not found."},
-			{"Saving %s.\n\nPlease do not remove memory card (8MB)\n (for PlayStation\xac""2).\nPlease do not power off or reset the console.",
+			{"Saving %s.\n\nPlease do not remove memory card (8MB)\n (for PlayStation\xac"
+			 "2).\nPlease do not power off or reset the console.",
 				"Saving %s.\n\nPlease do not close the game."},
-			{"Loading %s.\n\nPlease do not remove memory card (8MB) (for PlayStation\xac""2).\nPlease do not power off or reset the console.",
+			{"Loading %s.\n\nPlease do not remove memory card (8MB) (for PlayStation\xac"
+			 "2).\nPlease do not power off or reset the console.",
 				"Loading %s.\n\nPlease do not close the game."},
-			{"Save Failed!\nMemory card (8MB) (for PlayStation\xac""2) has been changed.",
+			{"Save Failed!\nMemory card (8MB) (for PlayStation\xac"
+			 "2) has been changed.",
 				"Save Failed!\nThe save file has been changed."},
-			{"An error occured while formatting\na memory card (8MB) (for PlayStation\xac""2)\nin MEMORY CARD slot 1",
+			{"An error occured while formatting\na memory card (8MB) (for PlayStation\xac"
+			 "2)\nin MEMORY CARD slot 1",
 				"The save file could not be set up."},
-			{"Save Failed!\nThere is insufficient space on the\nmemory card (8MB) (for PlayStation\xac""2).\nAt least %d KB is needed to save\nthis game data.",
+			{"Save Failed!\nThere is insufficient space on the\nmemory card (8MB) (for PlayStation\xac"
+			 "2).\nAt least %d KB is needed to save\nthis game data.",
 				"Save Failed!\nThere is no room for more saved games.\nAt least %d KB is needed to save\nthis game data."},
-			{"Profiles do not match.\nWould you like to overwrite the profile\non the memory card (8MB) (for PlayStation\xac""2)?",
+			{"Profiles do not match.\nWould you like to overwrite the profile\non the memory card (8MB) (for PlayStation\xac"
+			 "2)?",
 				"Profiles do not match.\nWould you like to overwrite\nthe saved profile?"},
-			{"Overwriting profile\nPlease do not turn off or reset the console.\nPlease do not remove memory card (8MB) (for PlayStation\xac""2).",
+			{"Overwriting profile\nPlease do not turn off or reset the console.\nPlease do not remove memory card (8MB) (for PlayStation\xac"
+			 "2).",
 				"Overwriting profile\nPlease do not close the game."},
-			{"No profile exists.\nWould you like to create a profile\non the memory card (8MB) (for PlayStation\xac""2)?",
+			{"No profile exists.\nWould you like to create a profile\non the memory card (8MB) (for PlayStation\xac"
+			 "2)?",
 				"No profile exists.\nWould you like to create a profile?"},
-			{"Creating profile and saving game.\nPlease do not turn off or reset the console.\nPlease do not remove memory card (8MB) (for PlayStation\xac""2).",
+			{"Creating profile and saving game.\nPlease do not turn off or reset the console.\nPlease do not remove memory card (8MB) (for PlayStation\xac"
+			 "2).",
 				"Creating profile and saving game.\nPlease do not close the game."},
-			{"Memory card (8MB) (for PlayStation\xac""2)\nhas been removed.",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2)\nhas been removed.",
 				"The save file has been removed."},
-			{"Memory card (8MB) (for PlayStation\xac""2) is not formatted.\nAt least 2075KB is needed to save this game data.\nDo you want to start?",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2) is not formatted.\nAt least 2075KB is needed to save this game data.\nDo you want to start?",
 				"The save file is not set up.\nYour game cannot be saved.\nDo you want to start?"},
-			{"Memory card (8MB) (for PlayStation\xac""2) is not inserted.\nAt least 2075KB is needed to save this game data.\nDo you want to start?",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2) is not inserted.\nAt least 2075KB is needed to save this game data.\nDo you want to start?",
 				"The save file is missing.\nYour game cannot be saved.\nDo you want to start?"},
-			{"Memory card (8MB) (for PlayStation\xac""2) is not formatted.",
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2) is not formatted.",
 				"The save file is not set up."},
-			{"Creating Profile...\nPlease do not turn off or reset the console.\nPlease do not remove memory card (8MB) (for PlayStation\xac""2).",
+			{"Creating Profile...\nPlease do not turn off or reset the console.\nPlease do not remove memory card (8MB) (for PlayStation\xac"
+			 "2).",
 				"Creating Profile...\nPlease do not close the game."},
-			{"Deleting Profile...\nPlease do not turn off or reset the console.\nPlease do not remove memory card (8MB) (for PlayStation\xac""2).",
+			{"Deleting Profile...\nPlease do not turn off or reset the console.\nPlease do not remove memory card (8MB) (for PlayStation\xac"
+			 "2).",
 				"Deleting Profile...\nPlease do not close the game."},
+			// The tutorials teach the controls. These bytes are the Triangle, Circle, Square, Cross, R1, R2, L1, L2 and d-pad buttons,
+			// in this order from 0xA9.
+			{"BASIC TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
+				"BASIC TUTORIAL\n\nThis tutorial uses the mouse and the keyboard.", true},
+			{"ADVANCED TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
+				"ADVANCED TUTORIAL\n\nThis tutorial uses the mouse and the keyboard.", true},
+			{"MARINE TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
+				"MARINE TUTORIAL\n\nThis tutorial uses the mouse and the keyboard.", true},
+			{"ALIEN TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
+				"ALIEN TUTORIAL\n\nThis tutorial uses the mouse and the keyboard.", true},
+			{"PREDATOR TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
+				"PREDATOR TUTORIAL\n\nThis tutorial uses the mouse and the keyboard.", true},
+			{"Use the left analog stick to move the Gameplay Camera\n\nto the highlighted area. ",
+				"Use the arrow keys or the screen edges to go\n\nto the highlighted area.", true},
+			{"Use the right analog stick to move the minimap cursor\n\nto the highlighted location and press \xac",
+				"Click the highlighted location on the minimap.", true},
+			{"Move your camera so that the cursor is\n\ndirectly over the nearby Marine",
+				"Point at the nearby Marine with the mouse.", true},
+			{"Select the Marine by pressing \xac while \n\nthe cursor is over him.",
+				"Click the Marine to select him.", true},
+			{"Press and HOLD \xac to grow a selection circle.\n\nRelease \xac when all the Marines are inside the circle.",
+				"Hold the left button and drag a box\n\naround all the Marines.", true},
+			{"Move the selected Marines with \xaa.\n\nMove them to the highlighted area.",
+				"Right-click the highlighted area\n\nto send the Marines there.", true},
+			{"Place your cursor over the Drone \n\nand Press \xaa to attack it.",
+				"Right-click the Drone to attack it.", true},
+			{"Place your cursor over an Alien Drone and double-tap \xac",
+				"Double-click an Alien Drone to select every one.", true},
+			{"Hover over the Alien Warrior, hold down\n\n\xaf and press \xac to add it.",
+				"Hold Shift and click the Alien Warrior\n\nto add it.", true},
+			{"Attack-move to the highlighted square by\n\nholding down \xaf and pressing \xaa",
+				"Press A, then click the highlighted square\n\nto attack on the way.", true},
+			{"Hold down \xae to access the commands menu.",
+				"Point at an order in the lower right.", true},
+			{"Press \xb1 to set the unit to 'Aggressive' Mode.",
+				"Press Z for the 'Aggressive' stance.", true},
+			{"Hold down \xae, then press \xb4 \n\nto set the unit to 'Defensive' Mode.",
+				"Press X for the 'Defensive' stance.", true},
+			{"Hold down \xae, then press \xb2 \n\nto set the unit to 'Stand Ground' Mode.",
+				"Press C for the 'Stand Ground' stance.", true},
+			{"Hold down \xae, then press \xb3 \n\nto set the unit to 'No Attack' Mode.",
+				"Press V for the 'No Attack' stance.", true},
+			{"Create 3 waypoints by holding down \xae \n\nand pressing \xaa for each one.",
+				"Press W and click 3 waypoints,\n\nthen right-click to go.", true},
+			{"Use \xab to jump to the battle event",
+				"Press Space to see the battle.", true},
+			{"Use \xa9 to jump to your 'base' unit",
+				"Press Backspace to see your base.", true},
+			{"While \xb0 is pressed, press any directional button.",
+				"Press Ctrl and 1, 2, 3 or 4 to make a group.", true},
+			{"Press \xac anywhere on the background\n\nto deselect, and then select your group\n\nwith the directional button.",
+				"Click the ground to deselect,\n\nthen press the number of your group\n\nto select it.", true},
+			{"Press \xad\n\nto activate the Dropship menu.",
+				"Press R to open the Dropship menu.", true},
+			{"Order some Infantry units and press \xa9 to confirm the order.",
+				"Click Infantry units, then press Enter to order them.", true},
+			{"Note the dropship timer in the lower center of the screen.",
+				"Note the dropship timer in the lower right corner.", true},
+			{"Upgrade the Infantry Marine",
+				"Click the Infantry's arrow.", true},
+			{"Upgrade the Predator Brawler",
+				"Click the Brawler's arrow.", true},
+			{"Exit the Dropship menu by pressing \xad.",
+				"Press Esc to close the Dropship menu.", true},
+			{"Select your CommTech and press \xaa on this Atmo.",
+				"Select the CommTech and right-click this Atmo.", true},
+			{"Hover over the Sentry Gun and press \xaa to pick it up.",
+				"Right-click the Sentry Gun to pick it up.", true},
+			{"Drop the Sentry Gun near the Atmo by moving\n\nthere and pressing \xad.",
+				"Move near the Atmo and press Q\n\nto drop the Sentry Gun.", true},
+			{"Hover over the Sniper and press \xaa to heal her.",
+				"Right-click the Sniper to heal her.", true},
+			{"Select the egg and press \xad.",
+				"Select the egg and press Q.", true},
+			{"With the egg selected, press and hold \xaf \n\nthen press \xad.",
+				"With the egg selected, press E.", true},
+			{"With the Praetorian Egg selected, press \xad.",
+				"With the Praetorian Egg selected, press Q.", true},
+			{"Select the Praetorian and press \xad\n\nto transform it into a Queen.",
+				"Select the Praetorian and press Q\n\nto transform it into a Queen.", true},
+			{"With the Queen selected, press and hold \xaf\n\nthen press \xad to create an Egg Sack.",
+				"With the Queen selected, press E\n\nto create an Egg Sack.", true},
+			{"Select the Queen and activate the\n\nupgrade menu by pressing \xad.",
+				"Select the Queen and press R\n\nto open the upgrade menu.", true},
+			{"Exit the upgrade menu by pressing \xad.",
+				"Press Esc to close the upgrade menu.", true},
+			{"Press \xad to create Hive Nodes.\n\nCreate three nodes to continue.",
+				"Press Q to create Hive Nodes.\n\nCreate three nodes to continue.", true},
+			{"Press and hold \xae,\n\nthen Press \xab here and near the Queen\n\nto gather these corpses and move them there.",
+				"Press G, then click here and near the Queen\n\nto gather these corpses and move them there.", true},
+			{"Press \xad\n\nto activate the Shrine menu.",
+				"Press R to open the Shrine menu.", true},
+			{"Order some Predators and press \xa9 to confirm the order.",
+				"Click some Predators, then press Enter to order them.", true},
+			{"Exit the Shrine menu by pressing \xad.",
+				"Press Esc to close the Shrine menu.", true},
+			{"Deploy the Predator Gun by pressing \xad.",
+				"Press Q to deploy the Predator Gun.", true},
+			{"Place your cursor over the Marine\n\nand press \xaa to attack it.",
+				"Right-click the Marine to attack him.", true},
+			{"Place your cursor over the Marine\n\nand press \xaa to acquire his Skull.",
+				"Right-click the Marine to take his Skull.", true},
+			{"Press and hold \xae,\n\nthen press \xab to enter Gather mode.",
+				"Press G, then click the skulls to gather them.", true},
+			{"Press \xad to cloak this predator.",
+				"Press Q to cloak this predator.", true},
+			{"Press and hold \xaf, then\n\npress \xad to heal the Predator.",
+				"Press E to heal the Predator.", true},
+			{"Select the Shrine and press \xad\n\nto activate the ordering menu.",
+				"Select the Shrine and press R\n\nto open the ordering menu.", true},
 		});
 
 		static_assert(std::ranges::all_of(WordingTable, [](const NativeTbdText::Wording& wording) {
 			return wording.original.size() >= PrefixSize && wording.replacement.size() <= wording.original.size();
 		}));
 
-		bool RewriteText(const u32 text, const std::string_view confirm_label, const NativeTbdText::Access& access)
+		bool RewriteText(const u32 text, const std::string_view confirm_label, const NativeTbdText::Access& access, const bool keyboard)
 		{
 			std::array<char, PrefixSize> prefix{};
 			if (!GuestObjects::IsPlausibleAddress(text) || !access.read(text, prefix.data(), PrefixSize))
 				return false;
 			for (const NativeTbdText::Wording& wording : WordingTable)
 			{
+				if (wording.keyboard_only && !keyboard)
+					continue;
 				if (!wording.original.starts_with(std::string_view(prefix.data(), PrefixSize)))
 					continue;
 				std::vector<char> held(wording.original.size() + 1);
@@ -153,7 +294,7 @@ namespace AVPE
 		};
 	}
 
-	std::optional<u32> NativeTbdText::Rewrite(const std::string_view confirm_label, const Access& access)
+	std::optional<u32> NativeTbdText::Rewrite(const std::string_view confirm_label, const Access& access, const bool keyboard)
 	{
 		u32 table = 0;
 		std::array<u32, 2> header{};
@@ -178,7 +319,7 @@ namespace AVPE
 				return std::nullopt;
 			}
 			for (const Entry& entry : entries)
-				rewritten += RewriteText(entry.value, confirm_label, access);
+				rewritten += RewriteText(entry.value, confirm_label, access, keyboard);
 		}
 		return rewritten;
 	}
@@ -186,7 +327,7 @@ namespace AVPE
 	void NativeTbdText::ObserveSetupPublicsExit()
 	{
 		const std::optional<u32> rewritten =
-			Rewrite(NativeKeyLabels::Process().Get(NativeMenuInput::Action::Activate), Access::Guest());
+			Rewrite(NativeKeyLabels::Process().Get(NativeMenuInput::Action::Activate), Access::Guest(), !InputLayout::Process().IsController());
 		if (!rewritten.has_value())
 			lucent::warn("avpe-text", "the game's symbol table is unreadable; its PS2 texts stay");
 		else if (*rewritten != 0)

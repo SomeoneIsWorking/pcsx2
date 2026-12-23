@@ -163,6 +163,7 @@ set(pcsx2Sources
 	AVPE/MissionHudTheme.cpp
 	AVPE/MissionHudView.cpp
 	AVPE/MissionPortraits.cpp
+	AVPE/MissionRecords.cpp
 	AVPE/NativeUnitCommands.cpp
 	AVPE/HudAnchors.cpp
 	AVPE/NativeWideView.cpp

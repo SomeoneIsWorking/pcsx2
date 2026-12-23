@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstring>
+
 #include <map>
 #include <set>
 
@@ -103,6 +105,11 @@ namespace
 		EXPECT_EQ(functions(HudCommand::Attack, false), (std::vector<u32>{Symbol::CommandAttackMove__11GAvPPointerF7CVector}));
 		EXPECT_EQ(functions(HudCommand::Waypoints).size(), 3u);
 		EXPECT_EQ(functions(HudCommand::Waypoints, false, false).size(), 2u);
+		EXPECT_EQ(functions(HudCommand::Gather).size(), 3u);
+		const auto gather = MissionHud::GatherCall(Pointer, {1.0f, 2.0f, 3.0f}, {4.0f, 5.0f, 6.0f});
+		constexpr std::array<u32, 10> message{0x7A, 0, 8, 0x3F800000, 0x40000000, 0x40400000, 0x41200000, 0x40800000, 0x40A00000, 0x40C00000};
+		ASSERT_EQ(gather.buffer.size(), sizeof(message));
+		EXPECT_EQ(std::memcmp(gather.buffer.data(), message.data(), sizeof(message)), 0);
 		const auto away = MissionHud::OrderCalls(HudCommand::Attack, Hud, Pointer, true, true, MissionHud::Place3{1.0f, 2.0f, 3.0f});
 		ASSERT_EQ(away.size(), 1u);
 		EXPECT_EQ(away[0].function, Symbol::CommandAttackMove__11GAvPPointerF7CVector);
@@ -307,5 +314,55 @@ namespace
 		EXPECT_EQ(calls[2].float_argument, 50.0f);
 		// Vision is worked out from the mark.
 		EXPECT_EQ(MissionHud::UpgradeCalls({{.function = 0x001D3F20}}, true, 7, 50, 0x01400000)[0].function, Symbol::Upgrade__10GxTechTreeFUib);
+	}
+
+	TEST(AVPEMissionHud, AUnitIsNamedByItsOwnNameAndAnEnhancedAlienByItsOther)
+	{
+		using AVPE::MissionHudModel;
+		constexpr u32 unit = 0x01000000;
+		constexpr u32 vtable = 0x00340000;
+		constexpr u32 name = 0x01100000;
+		constexpr u32 enhanced_name = 0x01100100;
+		std::map<u32, u32> words{{unit, vtable}, {unit + MissionHudModel::NameOffset, name},
+			{unit + MissionHudModel::EnhancedNameOffset, enhanced_name}, {name, 0x6E6F7244}, {name + 4, 0x65}, {enhanced_name, 0x786157}};
+		const AVPE::NativeInputCallbacks::Access read{
+			.word = [&](const u32 address, u32* value) { *value = words[address]; return true; },
+			.is_object = [](const u32 address) { return address != 0; },
+			.is_address = [](const u32 address) { return address != 0; }};
+		EXPECT_EQ(MissionHudModel::ReadUnitName(read, unit), "Drone");
+		// The mark means that only for an adult Alien.
+		words[unit + MissionHudModel::EnhancedOffset] = 0x3F800000;
+		EXPECT_EQ(MissionHudModel::ReadUnitName(read, unit), "Drone");
+		words[vtable + MissionHudModel::EnhancedVirtual] = AVPE::Symbol::IsCysticallyEnhanced__11GAdultAlienFv;
+		EXPECT_EQ(MissionHudModel::ReadUnitName(read, unit), "Wax");
+	}
+
+	TEST(AVPEMissionHud, EnergyAndCreditsAreShownForTheUnitsThatHaveThem)
+	{
+		constexpr u32 unit = 0x01000000;
+		constexpr u32 vtable = 0x00340000;
+		constexpr u32 fifty = 0x42480000;
+		constexpr u32 hundred = 0x42C80000;
+		std::map<u32, u32> words{{unit, vtable}, {unit + MissionHudModel::PredatorEnergyOffsets[0], fifty},
+			{unit + MissionHudModel::PredatorEnergyOffsets[1], hundred}, {unit + MissionHudModel::AtmoCreditsOffsets[0], hundred},
+			{unit + MissionHudModel::AtmoCreditsOffsets[1], hundred}};
+		const AVPE::NativeInputCallbacks::Access read{
+			.word = [&](const u32 address, u32* value) { *value = words[address]; return true; },
+			.is_object = [](const u32 address) { return address != 0; },
+			.is_address = [](const u32 address) { return address != 0; }};
+		EXPECT_FALSE(MissionHudModel::ReadReserve(read, unit));
+		words[vtable + MissionHudModel::RechargeVirtual] = Symbol::RechargeBattery__9GPredatorFf;
+		const auto energy = MissionHudModel::ReadReserve(read, unit);
+		ASSERT_TRUE(energy);
+		EXPECT_STREQ(energy->label, "Energy");
+		EXPECT_EQ(energy->amount, 50.0f);
+		EXPECT_EQ(energy->most, 100.0f);
+		words[unit] = Symbol::__vt__15GAtmosProcessor;
+		const auto credits = MissionHudModel::ReadReserve(read, unit);
+		ASSERT_TRUE(credits);
+		EXPECT_STREQ(credits->label, "Credits");
+		// One without any, as a Shrine before its energy is set up.
+		words[unit] = Symbol::__vt__12GSkullKeeper;
+		EXPECT_FALSE(MissionHudModel::ReadReserve(read, unit));
 	}
 } // namespace

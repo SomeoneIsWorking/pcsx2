@@ -21,6 +21,14 @@ namespace AVPE
 		Aliens,
 	};
 
+	// What a unit has besides its health: a Predator's or Shrine's energy, the credits left in an Atmo.
+	struct MissionHudReserve
+	{
+		const char* label = "";
+		float amount = 0.0f;
+		float most = 0.0f;
+	};
+
 	struct MissionHudUnit
 	{
 		u32 object = 0;
@@ -64,6 +72,17 @@ namespace AVPE
 		static inline constexpr u32 HealthOffset = 0xFC;
 		static inline constexpr u32 MaxHealthOffset = 0x100;
 		static inline constexpr u32 StanceOffset = 0x468;
+		// GAvPObject::GetName, and GAdultAlien's own for one a cyst has enhanced.
+		static inline constexpr u32 NameOffset = 0x300;
+		static inline constexpr u32 EnhancedVirtual = 0x1D0;
+		static inline constexpr u32 EnhancedOffset = 0x54C;
+		static inline constexpr u32 EnhancedNameOffset = 0xD5C;
+		// What GStatEnergyDisplay, GStatSkullKeeperEnergyDisplay and GStatGoldDisplay show: the amount, then the most.
+		// Every GPredator has the virtual.
+		static inline constexpr u32 RechargeVirtual = 0x288;
+		static inline constexpr std::array<u32, 2> PredatorEnergyOffsets{0xD34, 0xD30};
+		static inline constexpr std::array<u32, 2> ShrineEnergyOffsets{0xD5C, 0xD58};
+		static inline constexpr std::array<u32, 2> AtmoCreditsOffsets{0xD68, 0xD6C};
 		static inline constexpr u32 WorldInstance = Symbol::pThe__9GAvPWorld;
 		// GAvPWorld's GPlayerManager of the human player.
 		static inline constexpr u32 PlayerOffset = 0x78;
@@ -94,8 +113,9 @@ namespace AVPE
 		bool shown = false;
 		HudFaction faction = HudFaction::Marines;
 		std::vector<MissionHudUnit> units;
-		// The game's own name of the unit its status panel shows.
+		// The game's own name of the first selected unit.
 		std::string lead_name;
+		std::optional<MissionHudReserve> lead_reserve;
 		// The unit menu's item for the selected unit's special order; 0 when it has none.
 		u32 special_item = 0;
 		// The CRC of its name, which tells the orders apart.
@@ -125,6 +145,8 @@ namespace AVPE
 
 		// The text at this address, up to its end or this many letters.
 		static std::string ReadText(const NativeInputCallbacks::Access& read, u32 address, u32 max_length = 40);
+		static std::string ReadUnitName(const NativeInputCallbacks::Access& read, u32 object);
+		static std::optional<MissionHudReserve> ReadReserve(const NativeInputCallbacks::Access& read, u32 object);
 		static MissionHudModel Read(const NativeInputCallbacks::Access& read);
 
 		// CCRC32::GetCRC: CRC-32 without the final inversion.

@@ -25,6 +25,7 @@ namespace AVPE
 		StandGround,
 		NoAttack,
 		Stop,
+		Gather,
 		Special,
 		// What the special order is while a controller's L1 is held.
 		ShiftedSpecial,
@@ -114,6 +115,7 @@ namespace AVPE
 		static bool Offers(const MissionHudModel& model, HudCommand command);
 		// What the button that opens the shop says to this faction.
 		static HudSpecialInfo Shop(HudFaction faction);
+		static const char* GatherHint(HudFaction faction);
 		const DisplayRect& Cell(const HudCommandInfo& info) const { return cells[info.row * Columns + info.column]; }
 
 		// A short name for the unit's class.

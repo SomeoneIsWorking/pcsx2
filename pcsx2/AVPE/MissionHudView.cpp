@@ -20,6 +20,7 @@ namespace AVPE::MissionHudView
 	namespace
 	{
 		constexpr ImU32 Green = IM_COL32(70, 190, 90, 255);
+		constexpr ImU32 ReserveBlue = IM_COL32(80, 160, 230, 255);
 		constexpr ImU32 BarBack = IM_COL32(40, 22, 22, 255);
 		constexpr float Pi = 3.14159265f;
 		constexpr std::array<const char*, 4> Stances{"Aggressive", "Defensive", "Stand Ground", "No Attack"};
@@ -80,13 +81,13 @@ namespace AVPE::MissionHudView
 					dimmed ? IM_COL32(110, 110, 110, 255) : IM_COL32_WHITE);
 				return true;
 			}
-			void Bar(const DisplayRect& rect, const float share) const
+			void Bar(const DisplayRect& rect, const float share, const std::optional<ImU32> color = std::nullopt) const
 			{
 				const float filled = std::clamp(share, 0.0f, 1.0f);
 				draw->AddRectFilled({rect.left, rect.top}, {rect.right, rect.bottom}, BarBack);
 				draw->AddRectFilled({rect.left, rect.top}, {rect.left + (rect.right - rect.left) * filled, rect.bottom},
-					filled > 0.6f ? Green : filled > 0.3f ? t.accent :
-															t.bad);
+					color.value_or(filled > 0.6f ? Green : filled > 0.3f ? t.accent :
+																		   t.bad));
 			}
 		};
 
@@ -224,6 +225,11 @@ namespace AVPE::MissionHudView
 					case HudCommand::Stop:
 						p.draw->AddRectFilled(At(-8.5f, -8.5f), At(8.5f, 8.5f), p.t.bad, 2.0f * p.s);
 						return;
+					case HudCommand::Gather:
+						for (const float x : {-9.0f, 0.0f, 9.0f})
+							p.draw->AddCircleFilled(At(x, 9.0f), 3.5f * p.s, p.t.price);
+						Arrow(0.0f, -4.0f, Pi * 0.5f, 10.0f, p.t.lit, 3.5f);
+						return;
 					case HudCommand::Special:
 						Star(11.0f, p.t.accent);
 						return;
@@ -303,11 +309,21 @@ namespace AVPE::MissionHudView
 					Icon{p, {frame.left + side * 0.5f, frame.top + side * 0.5f}}.Person(0.0f, 0.0f, side * 0.28f / s, p.t.text);
 				const float left = frame.right + 12.0f * s;
 				p.Text(left, area.top, name, 26.0f, p.t.lit);
-				const DisplayRect health{left, area.top + 40.0f * s, std::min(left + 230.0f * s, area.right), area.top + 50.0f * s};
+				const float gap = 24.0f * s;
+				const float width = std::min(230.0f * s, model.lead_reserve ? (area.right - left - gap) * 0.5f : area.right - left);
+				const DisplayRect health{left, area.top + 40.0f * s, left + width, area.top + 50.0f * s};
 				p.Bar(health, lead.max_health > 0.0f ? lead.health / lead.max_health : 0.0f);
 				char text[32];
 				std::snprintf(text, sizeof(text), "%.0f / %.0f", lead.health, lead.max_health);
 				p.Text(left, area.top + 54.0f * s, text, 18.0f, p.t.text);
+				if (const std::optional<MissionHudReserve>& reserve = model.lead_reserve)
+				{
+					const DisplayRect bar{health.right + gap, health.top, health.right + gap + width, health.bottom};
+					p.Bar(bar, reserve->amount / reserve->most, ReserveBlue);
+					std::snprintf(text, sizeof(text), "%.0f / %.0f", reserve->amount, reserve->most);
+					p.Text(bar.left, area.top + 54.0f * s, text, 18.0f, p.t.text);
+					p.Text(bar.left, area.top + 82.0f * s, reserve->label, 16.0f, p.t.price);
+				}
 				if (lead.stance < Stances.size())
 					p.Text(left, area.top + 82.0f * s, Stances[lead.stance], 16.0f, p.t.price);
 				return;
@@ -530,6 +546,8 @@ namespace AVPE::MissionHudView
 					const HudSpecialInfo own = MissionHudLayout::Shop(model.faction);
 					return Hint{own.title, std::string(1, info.key), own.hint};
 				}
+				if (info.command == HudCommand::Gather)
+					return Hint{info.title, std::string(1, info.key), MissionHudLayout::GatherHint(model.faction)};
 				const bool shifted = info.command == HudCommand::ShiftedSpecial;
 				if (!shifted && info.command != HudCommand::Special)
 					return Hint{info.title, std::string(1, info.key), info.hint};

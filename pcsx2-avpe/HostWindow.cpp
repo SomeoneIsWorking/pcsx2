@@ -2,6 +2,7 @@
 #include "pcsx2-avpe/HostWindow.h"
 
 #include "AVPE/InputLayout.h"
+#include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeProfileName.h"
 #include "AVPE/PresentedDisplay.h"
@@ -51,6 +52,7 @@ namespace AVPE
 		connect(&m_input_timer, &QTimer::timeout, this, [this]() {
 			m_input_router.Tick();
 			m_pointer_input.Tick();
+			MissionHud::Process().Tick();
 			MissionPortraits::Process().Tick();
 			NativeProfileName::Process().Tick();
 		});

@@ -12,7 +12,7 @@ namespace AVPE
 	namespace
 	{
 		// The left of the grid's rows lies under the left hand, as in a grid-hotkey RTS.
-		constexpr std::array<HudCommandInfo, 13> CommandTable{{
+		constexpr std::array<HudCommandInfo, 14> CommandTable{{
 			{HudCommand::Move, 'M', 0, 0, true, "Move", "Click a place. A right click does the same."},
 			{HudCommand::Attack, 'A', 1, 0, true, "Attack", "Click an enemy, or a place to fight on the way to."},
 			{HudCommand::Patrol, 'P', 2, 0, true, "Patrol", "Click a place. The units walk between it and here."},
@@ -23,6 +23,7 @@ namespace AVPE
 			{HudCommand::StandGround, 'C', 2, 1, false, "Stand Ground", "Attack without leaving this place."},
 			{HudCommand::NoAttack, 'V', 3, 1, false, "No Attack", "Hold fire."},
 			{HudCommand::Stop, 'S', 4, 1, false, "Stop", "Drop every order and stay here."},
+			{HudCommand::Gather, 'G', 2, 2, true, "Gather", ""},
 			{HudCommand::Special, 'Q', 0, 2, false, "", ""},
 			{HudCommand::ShiftedSpecial, 'E', 1, 2, false, "", ""},
 			{HudCommand::Reinforce, 'R', 4, 2, false, "", ""},
@@ -103,6 +104,14 @@ namespace AVPE
 		bool Contains(const DisplayRect& rect, const float x, const float y)
 		{
 			return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+		}
+
+		// Adults only, as the console's Gather button has it.
+		bool CanGather(const u32 vtable)
+		{
+			constexpr std::array<std::string_view, 11> Others{"Egg", "Egg Sac", "Facehugger", "Burster", "Hive Node", "Cocoon",
+				"Shrine", "PredGun", "Cloaker", "Structure", "Unit"};
+			return std::ranges::find(Others, std::string_view(MissionHudLayout::UnitName(vtable))) == Others.end();
 		}
 	} // namespace
 
@@ -314,6 +323,8 @@ namespace AVPE
 			return MissionHudShop::Offered(model);
 		if (command == HudCommand::Special || command == HudCommand::ShiftedSpecial)
 			return MissionHudSpecials::Find(model, command == HudCommand::ShiftedSpecial) != nullptr;
+		if (command == HudCommand::Gather)
+			return model.faction != HudFaction::Marines && std::ranges::any_of(model.units, CanGather, &MissionHudUnit::vtable);
 		return !model.units.empty();
 	}
 
@@ -322,6 +333,11 @@ namespace AVPE
 		if (faction == HudFaction::Aliens)
 			return {"Upgrades", "Make every unit of a kind stronger, for credits."};
 		return {"Reinforcements", "Order units and upgrades for credits."};
+	}
+
+	const char* MissionHudLayout::GatherHint(const HudFaction faction)
+	{
+		return faction == HudFaction::Aliens ? "Click the bodies, then where to bring them." : "Click a place to take the skulls there.";
 	}
 
 	const char* MissionHudLayout::UnitName(const u32 vtable)

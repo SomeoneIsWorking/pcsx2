@@ -5,6 +5,7 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/MissionIntro.h"
+#include "AVPE/MissionRecords.h"
 #include "AVPE/NativeMouseButtons.h"
 #include "AVPE/NativePointerMotion.h"
 
@@ -214,6 +215,8 @@ namespace AVPE::NativeInput
 					return;
 				}
 				result.deferred_call_id = ticket.id;
+				if (button == MouseButton::Primary && edge == ButtonEdge::Release && mode == SelectionMode::Toggle)
+					MissionRecords::Process().ExpectAdded();
 			}
 			result.status = Status::Success;
 		});

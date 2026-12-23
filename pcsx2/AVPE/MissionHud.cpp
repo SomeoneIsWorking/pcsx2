@@ -6,6 +6,7 @@
 #include "AVPE/MissionHudTheme.h"
 #include "AVPE/MissionHudView.h"
 #include "AVPE/MissionPortraits.h"
+#include "AVPE/MissionRecords.h"
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/NativeMinimap.h"
 #include "AVPE/NativeWideView.h"
@@ -17,6 +18,7 @@
 #include <lucent/log.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -178,6 +180,8 @@ namespace AVPE
 				m_view.shop = {};
 			m_view.shop.Follow(model);
 			m_view.model = std::move(model);
+			MissionRecords::Process().Step({guest.read, guest.write},
+				m_view.model.shown && !m_view.shop.open && TargetAt(m_view).kind == HudTarget::Kind::Order);
 			StepPortraits();
 		}
 		return m_replaced.contains(node);
@@ -257,6 +261,11 @@ namespace AVPE
 			if (view.armed == HudCommand::Waypoints && view.places > 0 && on_place)
 			{
 				SendRoute();
+				return true;
+			}
+			if (view.armed == HudCommand::Gather && view.places > 0 && on_place)
+			{
+				SendGathering(view.places);
 				return true;
 			}
 			if (view.shop.open)
@@ -431,6 +440,15 @@ namespace AVPE
 				calls.push_back(at_place(Symbol::AddWaypointMarker__11GAvPPointerF7CVector, pointer, place));
 				return calls;
 			}
+			case HudCommand::Gather:
+			{
+				std::vector<EECallShuttle::Request> calls;
+				if (first_place)
+					calls.push_back(Call(Symbol::RemoveAll__19ZArray_7CVector_32_Fb, hud + GatherOffset));
+				calls.push_back(at_place(Symbol::Add__19ZArray_7CVector_32_F7CVector, hud + GatherOffset, place));
+				calls.push_back(at_place(Symbol::AddGatherMarker__11GAvPPointerF7CVector, pointer, place));
+				return calls;
+			}
 			case HudCommand::Aggressive:
 			case HudCommand::Defensive:
 			case HudCommand::StandGround:
@@ -506,11 +524,77 @@ namespace AVPE
 			}
 			Queue(transaction, OrderCalls(command, hud, pointer, on_enemy, first_place, elsewhere));
 		});
-		std::lock_guard lock(m_mutex);
+		std::unique_lock lock(m_mutex);
 		if (command == HudCommand::Waypoints)
+		{
 			m_view.places++;
+		}
+		else if (command == HudCommand::Gather)
+		{
+			const u32 places = ++m_view.places;
+			// Aliens carry what they find, Predators keep it.
+			const u32 most = m_view.model.faction == HudFaction::Aliens ? 2 : 1;
+			lock.unlock();
+			if (places >= most)
+				SendGathering(places);
+		}
 		else
+		{
 			m_view.armed.reset();
+		}
+	}
+
+	void MissionHud::SendGathering(const u32 places)
+	{
+		Cancel();
+		std::lock_guard lock(m_mutex);
+		m_view.gathering = places;
+	}
+
+	void MissionHud::Tick()
+	{
+		const View view = Capture();
+		if (view.gathering == 0)
+			return;
+		bool sent = !view.model.shown;
+		if (!sent)
+		{
+			EECallShuttle::RunTransaction([&sent, &view](EECallShuttle::Transaction& transaction) {
+				u32 hud = 0;
+				u32 pointer = 0;
+				u32 places = 0;
+				u32 count = 0;
+				std::array<Place3, 2> place{};
+				const bool two = view.gathering == place.size();
+				if (!ReadOwners(&hud, &pointer) || !GuestObjects::ReadWord(hud + GatherOffset, &places) ||
+					!GuestObjects::ReadWord(hud + GatherOffset + sizeof(u32), &count) || count != view.gathering ||
+					!GuestObjects::ReadBytes(places, place.data(), view.gathering * sizeof(Place3)))
+				{
+					return;
+				}
+				if (!two && view.model.faction == HudFaction::Predators)
+					GuestObjects::ReadBytes(Symbol::NowhereVector, &place[1], sizeof(place[1]));
+				if (!transaction.QueueDeferredInOrder({GatherCall(pointer, place[0], place[1])}).Accepted())
+					return;
+				MissionRecords::GatherSent(MissionRecords::Guest::Live(), place[0], two ? std::optional(place[1]) : std::nullopt);
+				sent = true;
+			});
+		}
+		if (sent)
+		{
+			std::lock_guard lock(m_mutex);
+			m_view.gathering = 0;
+		}
+	}
+
+	EECallShuttle::Request MissionHud::GatherCall(const u32 pointer, const Place3& from, const Place3& to)
+	{
+		std::array<u32, 10> message{};
+		std::ranges::copy(GatherMessage, message.begin());
+		std::ranges::transform(from, message.begin() + 3, [](const float axis) { return std::bit_cast<u32>(axis); });
+		message[6] = std::bit_cast<u32>(GatherReach);
+		std::ranges::transform(to, message.begin() + 7, [](const float axis) { return std::bit_cast<u32>(axis); });
+		return CallWith(Symbol::OnReceiveMessage__11GAvPPointerFP8CMessage, pointer, message);
 	}
 
 	void MissionHud::SendRoute()
@@ -520,7 +604,12 @@ namespace AVPE
 			u32 hud = 0;
 			u32 pointer = 0;
 			if (ReadOwners(&hud, &pointer))
+			{
 				Queue(transaction, {Call(Symbol::CommandMove__11GAvPPointerFP17CZArray_7CVector_, pointer, hud + WaypointsOffset)});
+				u32 places = 0;
+				if (GuestObjects::ReadWord(hud + WaypointsOffset + sizeof(u32), &places))
+					MissionRecords::RouteSent(MissionRecords::Guest::Live(), places);
+			}
 		});
 	}
 
@@ -584,6 +673,7 @@ namespace AVPE
 		});
 		if (shop.items.empty())
 			return;
+		EECallShuttle::RunTransaction([](EECallShuttle::Transaction&) { MissionRecords::ShopOpened(MissionRecords::Guest::Live()); });
 		std::lock_guard lock(m_mutex);
 		m_view.shop = std::move(shop);
 	}

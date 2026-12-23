@@ -93,14 +93,7 @@ namespace AVPE
 					model->replaced_nodes.insert(item + node);
 
 				u32 word = 0;
-				if (vtable == Symbol::__vt__12GStatSubMenu && read.word(item + NativePromptPlacement::ItemTextOffset, &word))
-				{
-					model->lead_name = MissionHudModel::ReadText(read, word);
-					// Behind some names stands a picture of the game's own font.
-					std::erase_if(model->lead_name, [](const char letter) { return letter < ' ' || letter > '~'; });
-					model->lead_name.erase(model->lead_name.find_last_not_of(' ') + 1);
-				}
-				else if (vtable == Symbol::__vt__20GDropShipTimerButton)
+				if (vtable == Symbol::__vt__20GDropShipTimerButton)
 				{
 					u32 world = 0;
 					u32 player = 0;
@@ -210,6 +203,39 @@ namespace AVPE
 		return text;
 	}
 
+	std::string MissionHudModel::ReadUnitName(const Access& read, const u32 object)
+	{
+		u32 vtable = 0;
+		u32 enhanced = 0;
+		u32 name = 0;
+		float enhancement = 0.0f;
+		const bool other_name = read.word(object, &vtable) && read.word(vtable + EnhancedVirtual, &enhanced) &&
+		                        enhanced == Symbol::IsCysticallyEnhanced__11GAdultAlienFv &&
+		                        ReadFloat(read, object + EnhancedOffset, &enhancement) && enhancement > 0.0f;
+		return read.word(object + (other_name ? EnhancedNameOffset : NameOffset), &name) ? ReadText(read, name) : std::string();
+	}
+
+	std::optional<MissionHudReserve> MissionHudModel::ReadReserve(const Access& read, const u32 object)
+	{
+		u32 vtable = 0;
+		u32 recharge = 0;
+		if (!read.word(object, &vtable))
+			return std::nullopt;
+		const auto reserve = [&](const char* const label, const std::array<u32, 2>& offsets) -> std::optional<MissionHudReserve> {
+			MissionHudReserve found{.label = label};
+			if (!ReadFloat(read, object + offsets[0], &found.amount) || !ReadFloat(read, object + offsets[1], &found.most) || found.most <= 0.0f)
+				return std::nullopt;
+			return found;
+		};
+		if (vtable == Symbol::__vt__12GSkullKeeper)
+			return reserve("Energy", ShrineEnergyOffsets);
+		if (vtable == Symbol::__vt__15GAtmosProcessor)
+			return reserve("Credits", AtmoCreditsOffsets);
+		if (read.word(vtable + RechargeVirtual, &recharge) && recharge == Symbol::RechargeBattery__9GPredatorFf)
+			return reserve("Energy", PredatorEnergyOffsets);
+		return std::nullopt;
+	}
+
 	MissionHudModel MissionHudModel::Read(const NativeInputCallbacks::Access& read)
 	{
 		MissionHudModel model;
@@ -234,6 +260,11 @@ namespace AVPE
 		}
 		model.shown = true;
 		ReadUnits(read, &model.units);
+		if (!model.units.empty())
+		{
+			model.lead_name = ReadUnitName(read, model.units.front().object);
+			model.lead_reserve = ReadReserve(read, model.units.front().object);
+		}
 		ReadPointer(read, &model);
 		ReadItems(read, menu, &model);
 		ReadOffers(read, player, &model);
