@@ -45,6 +45,47 @@ namespace AVPE
 		return pixels;
 	}
 
+	void SvgArt::Load(const std::string& name, const std::string_view svg, const float scale, Entry* const entry)
+	{
+		const std::optional<Pixels> pixels = Rasterize(svg, scale);
+		if (pixels.has_value())
+			entry->texture = g_gs_device->CreateTexture(pixels->width, pixels->height, 1, GSTexture::Format::Color);
+		if (entry->texture != nullptr &&
+			entry->texture->Update(GSVector4i(0, 0, pixels->width, pixels->height), pixels->data.data(), pixels->width * static_cast<int>(sizeof(u32))))
+		{
+			entry->picture = {reinterpret_cast<ImTextureID>(entry->texture->GetNativeHandle()), pixels->width, pixels->height};
+		}
+		else
+		{
+			lucent::error("avpe-art", "the drawing {} cannot be shown", name);
+		}
+	}
+
+	const SvgArt::Placed* SvgArt::Make(const std::string& name, const std::function<PanelShape::Drawing()>& draw)
+	{
+		const int frame = ImGui::GetFrameCount();
+		const auto [found, added] = m_made.try_emplace(name);
+		Made& made = found->second;
+		made.entry.last_frame = frame;
+		if (added)
+		{
+			if (m_made.size() > MaxMade)
+			{
+				std::erase_if(m_made, [&](const auto& other) {
+					if (other.second.entry.last_frame >= frame - 1)
+						return false;
+					if (other.second.entry.texture != nullptr)
+						g_gs_device->Recycle(other.second.entry.texture);
+					return true;
+				});
+			}
+			const PanelShape::Drawing drawing = draw();
+			Load(name, drawing.svg, 1.0f, &made.entry);
+			made.placed = {made.entry.picture, drawing.left, drawing.top};
+		}
+		return made.placed.picture.texture == ImTextureID_Invalid ? nullptr : &made.placed;
+	}
+
 	const SvgArt::Picture* SvgArt::Find(const std::string& name, const float scale)
 	{
 		const int frame = ImGui::GetFrameCount();
@@ -63,18 +104,7 @@ namespace AVPE
 				return true;
 			});
 			const std::optional<std::string> file = FileSystem::ReadFileToString(Path::Combine(EmuFolders::Resources, "avpe/" + name + ".svg").c_str());
-			const std::optional<Pixels> pixels = file.has_value() ? Rasterize(*file, scale) : std::nullopt;
-			if (pixels.has_value())
-				entry.texture = g_gs_device->CreateTexture(pixels->width, pixels->height, 1, GSTexture::Format::Color);
-			if (entry.texture != nullptr &&
-				entry.texture->Update(GSVector4i(0, 0, pixels->width, pixels->height), pixels->data.data(), pixels->width * static_cast<int>(sizeof(u32))))
-			{
-				entry.picture = {reinterpret_cast<ImTextureID>(entry.texture->GetNativeHandle()), pixels->width, pixels->height};
-			}
-			else
-			{
-				lucent::error("avpe-art", "the drawing {} cannot be shown", name);
-			}
+			Load(name, file.value_or(std::string()), scale, &entry);
 		}
 		return entry.picture.texture == ImTextureID_Invalid ? nullptr : &entry.picture;
 	}
@@ -118,7 +148,13 @@ namespace AVPE
 					g_gs_device->Recycle(entry.texture);
 			}
 		}
+		for (const auto& [name, made] : m_made)
+		{
+			if (made.entry.texture != nullptr)
+				g_gs_device->Recycle(made.entry.texture);
+		}
 		m_entries.clear();
+		m_made.clear();
 	}
 
 	SvgArt& SvgArt::Process()

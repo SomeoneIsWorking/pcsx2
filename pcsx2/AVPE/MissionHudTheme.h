@@ -50,6 +50,9 @@ namespace AVPE
 		ImU32 accent;
 		ImU32 bad;
 		ImU32 price;
+		// Of the game's own menu panels: the ground and the frame's line.
+		ImU32 menu_ground;
+		ImU32 menu_rim;
 
 		static const MissionHudTheme& Of(HudFaction faction);
 		// How high a cap stands this far outwards from its foot; 0 before it.

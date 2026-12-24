@@ -186,6 +186,10 @@ set(pcsx2Sources
 	AVPE/PlayerSettings.cpp
 	AVPE/SettingsPage.cpp
 	AVPE/SvgArt.cpp
+	AVPE/GlyphTrace.cpp
+	AVPE/SharpText.cpp
+	AVPE/PanelShape.cpp
+	AVPE/MenuPanels.cpp
 	AVPE/NativeUnitCommands.cpp
 	AVPE/HudAnchors.cpp
 	AVPE/NativeWideView.cpp

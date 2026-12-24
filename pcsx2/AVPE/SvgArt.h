@@ -2,12 +2,14 @@
 
 #pragma once
 
+#include "AVPE/PanelShape.h"
 #include "AVPE/PresentedDisplay.h"
 
 #include "common/Pcsx2Types.h"
 
 #include "imgui.h"
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -44,10 +46,20 @@ namespace AVPE
 		};
 		static std::optional<Pixels> Rasterize(std::string_view svg, float scale);
 
+		// A drawing the program makes itself, in window pixels.
+		struct Placed
+		{
+			Picture picture;
+			int left = 0;
+			int top = 0;
+		};
+
 		// `name` is the file's path under avpe/ in the resources, without its ending. Null when it cannot be drawn.
 		const Picture* Find(const std::string& name, float scale);
 		// `place` is the box's own edge, in window pixels.
 		void DrawBox(ImDrawList* draw, const std::string& name, const DisplayRect& place, float scale, ImU32 tint = IM_COL32_WHITE);
+		// The drawing known under this name, made when it is new. Null when it cannot be drawn.
+		const Placed* Make(const std::string& name, const std::function<PanelShape::Drawing()>& draw);
 		// Before the device goes.
 		void Release();
 
@@ -60,6 +72,17 @@ namespace AVPE
 			GSTexture* texture = nullptr;
 			int last_frame = 0;
 		};
+		static void Load(const std::string& name, std::string_view svg, float scale, Entry* entry);
+
 		std::map<std::string, std::map<float, Entry>> m_entries;
+
+		// Of these a window's size, a menu and what is chosen in it make new ones all the time.
+		static inline constexpr size_t MaxMade = 96;
+		struct Made
+		{
+			Entry entry;
+			Placed placed;
+		};
+		std::map<std::string, Made> m_made;
 	};
 } // namespace AVPE
