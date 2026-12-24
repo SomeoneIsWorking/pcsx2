@@ -225,7 +225,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
 		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
-		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
+		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
 	}
@@ -303,6 +303,8 @@ namespace AVPE::NativeEeExecutionHooks
 			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
 		if (pc == MissionHud::FramePc)
 			SettingsPage::Process().Step(NativeProfileName::Guest::Live(), NativeMenuInput::ActiveMenuObject());
+		if (pc == MissionHud::FramePc)
+			NativeTbdText::Process().ObserveFrame();
 		if (pc == SettingsPage::InputPc)
 			cpuRegs.GPR.n.a1.SD[0] = static_cast<s32>(SettingsPage::Process().Input(cpuRegs.GPR.n.a0.UL[0], cpuRegs.GPR.n.a1.UL[0], cpuRegs.GPR.n.ra.UL[0] == SettingsPage::StickReturn));
 		if (pc == SaveSlots::RowPc)
@@ -373,7 +375,12 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		if (pc == NativeTbdText::SetupPublicsExit)
 		{
-			NativeTbdText::ObserveSetupPublicsExit();
+			NativeTbdText::Process().ObserveSetupPublicsExit();
+		}
+		if (pc == NativeTbdText::DrawnTextPc)
+		{
+			if (const std::optional<u32> now = NativeTbdText::Process().InPlaceOf(cpuRegs.GPR.n.t6.UL[0], NativeTbdText::Access::Guest()))
+				cpuRegs.GPR.n.t6.UD[0] = *now;
 		}
 		if (pc == NativeDrawnItems::TextLettersPc)
 		{
@@ -389,7 +396,7 @@ namespace AVPE::NativeEeExecutionHooks
 					NativePromptOverlay::Process().ConfirmCapWidth(), NativePromptGap::Access::Guest());
 			}
 			NativeDrawnItems::Process().ObserveLabel(cpuRegs.GPR.n.a1.UL[0], text, GuestObjects::ReadBytes);
-			SharpText::Process().BeginText(text.letters, text.letters_end);
+			SharpText::Process().BeginText(text.letters, text.letters_end, text.font, SharpText::Guest::Live());
 		}
 		if (pc == NativePromptPlacement::GetMatrixRectReturnPc)
 		{
@@ -423,6 +430,8 @@ namespace AVPE::NativeEeExecutionHooks
 		{
 			NativeWideView::Process().NarrowMesh(cpuRegs.GPR.n.s4.UL[0], cpuRegs.GPR.n.sp.UL[0], NativeWideView::Guest::Live());
 			MissionPortraits::Process().Light(MissionPortraits::Guest::Live(), cpuRegs.GPR.n.s4.UL[0]);
+			if (NativePromptPlacement::Process().Replaces(cpuRegs.GPR.n.s4.UL[0]))
+				MenuPanels::Hide(cpuRegs.GPR.n.sp.UL[0], MenuPanels::Guest::Live());
 			MenuPanels::Process().Take(cpuRegs.GPR.n.s4.UL[0], fpuRegs.fpr[MenuPanels::PoseRegister].f, cpuRegs.GPR.n.sp.UL[0], MenuPanels::Guest::Live());
 		}
 		else if (pc == NativeWideView::BriefingPicturePc || pc == NativeWideView::BriefingPictureEndPc)

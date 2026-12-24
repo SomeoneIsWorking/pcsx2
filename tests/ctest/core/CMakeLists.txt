@@ -28,6 +28,7 @@ add_pcsx2_test(core_test
 	avpe_glyph_trace_tests.cpp
 	avpe_panel_shape_tests.cpp
 	avpe_sharp_text_tests.cpp
+	avpe_pad_buttons_tests.cpp
 	avpe_mission_portraits_tests.cpp
 	avpe_native_wide_view_tests.cpp
 	avpe_native_minimap_tests.cpp

@@ -52,6 +52,10 @@ namespace AVPE
 		constexpr u32 EightBitFormat = 2;
 		constexpr size_t MaxSheets = 32;
 
+		// CzFont: the glyph of every byte.
+		constexpr u32 FontGlyphOf = 0x24;
+		constexpr u8 NoGlyph = 0xFF;
+
 		constexpr u32 SlotScale = 0x40;
 		constexpr u32 WindowSlots = 8;
 
@@ -105,10 +109,14 @@ namespace AVPE
 		return known;
 	}
 
-	void SharpText::BeginText(const u32 first, const u32 end)
+	void SharpText::BeginText(const u32 first, const u32 end, const u32 font, const Guest& guest)
 	{
 		m_first = first;
 		m_end = end;
+		std::array<u8, PadButtons::Count> buttons{};
+		m_buttons.reset();
+		if (Read(guest, font + FontGlyphOf + PadButtons::FirstLetter, &buttons) && std::ranges::find(buttons, NoGlyph) == buttons.end())
+			m_buttons = buttons;
 	}
 
 	void SharpText::TakeLetters(const u32 packet, const u32 end, const u32 element, const u32 key, const Guest& guest)
@@ -133,6 +141,13 @@ namespace AVPE
 		const std::shared_ptr<const Sheet>& sheet = found->second;
 		if (sheet == nullptr)
 			return;
+		u16 glyph = 0;
+		std::optional<PadButton> button;
+		if (m_buttons.has_value() && Read(guest, element, &glyph))
+		{
+			if (const auto found_button = std::ranges::find(*m_buttons, glyph); found_button != m_buttons->end())
+				button = static_cast<PadButton>(found_button - m_buttons->begin());
+		}
 		for (float& part : colour)
 			part = std::clamp(part / FullColour, 0.0f, 1.0f);
 		for (u32 address = packet + PacketQuads; address < end; address += QuadSize)
@@ -145,7 +160,7 @@ namespace AVPE
 			const Box box{texel(quad[4]), texel(quad[5]), texel(quad[6]), texel(quad[7])};
 			if (box.left < 0 || box.top < 0 || box.right > sheet->size || box.bottom > sheet->size || box.right <= box.left || box.bottom <= box.top)
 				continue;
-			m_taken.push_back({{sheet, box, origin[0] + place[0] + quad[0] / QuadUnit, origin[1] + place[1] + quad[1] / QuadUnit, colour, {}}, window});
+			m_taken.push_back({{sheet, box, origin[0] + place[0] + quad[0] / QuadUnit, origin[1] + place[1] + quad[1] / QuadUnit, colour, {}, button}, window});
 			constexpr std::array<s16, 4> Nothing{};
 			guest.write(address, Nothing.data(), sizeof(Nothing));
 		}
@@ -265,8 +280,20 @@ namespace AVPE
 		m_scale_x = across * m_shown.narrowing;
 		m_scale_y = down;
 		ImDrawList* const draw = ImGui::GetBackgroundDrawList();
+		const PadFamily family = PadButtons::Family();
 		for (const Letter& letter : m_shown.letters)
 		{
+			if (letter.button.has_value())
+			{
+				const float left = display.left + letter.left * across;
+				const float top = display.top + letter.top * down;
+				draw->PushClipRect({display.left + letter.clip.left * across, display.top + letter.clip.top * down},
+					{display.left + letter.clip.right * across, display.top + letter.clip.bottom * down}, true);
+				PadButtons::Draw(draw, {left, top, left + static_cast<float>(letter.box.right - letter.box.left) * m_scale_x, top + static_cast<float>(letter.box.bottom - letter.box.top) * m_scale_y},
+					*letter.button, family, letter.colour[3]);
+				draw->PopClipRect();
+				continue;
+			}
 			const float place = std::round((display.left + letter.left * across) * Phases);
 			const float column = std::floor(place / Phases);
 			const Glyph* const glyph = Find(letter, static_cast<int>(place - column * Phases));

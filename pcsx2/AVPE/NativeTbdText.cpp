@@ -5,6 +5,7 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/InputLayout.h"
 #include "AVPE/NativeKeyLabels.h"
+#include "AVPE/PadButtons.h"
 
 #include "vtlb.h"
 
@@ -12,7 +13,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace AVPE
@@ -23,6 +26,17 @@ namespace AVPE
 		constexpr u32 MaxBucketEntries = 4096;
 		// Enough of a string to tell that it is none of the originals.
 		constexpr size_t PrefixSize = 8;
+		// Of a text that is drawn, to know it by.
+		constexpr size_t MaxLength = 255;
+
+		// GScrollingTextManager: its texts, the first one's height, that of a line.
+		constexpr u32 ScrollingTexts = 0x34;
+		constexpr u32 ScrollingTop = 0x48;
+		constexpr u32 ScrollingLine = 0x54;
+		constexpr s32 MaxScrollingTexts = 32;
+		// One of them: its height, the text it was made of.
+		constexpr u32 ScrollingTextTop = 0x70;
+		constexpr u32 ScrollingTextWords = 0x7C;
 
 		struct Bucket
 		{
@@ -181,8 +195,7 @@ namespace AVPE
 				"This closes the game!\nAre you sure?"},
 			{"Your Xbox doesn't have enough free blocks to save games.\n You need to free %d more blocks.",
 				"There is no room for more saved games.\nYou need to free %d more blocks."},
-			// The tutorials teach the controls. These bytes are the Triangle, Circle, Square, Cross, R1, R2, L1, L2 and d-pad buttons,
-			// in this order from 0xA9.
+			// The tutorials teach the controls. The bytes from 0xA9 are the buttons, as PadButton has them.
 			{"BASIC TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
 				"BASIC TUTORIAL\n\nThis tutorial uses the mouse and the keyboard.", true},
 			{"ADVANCED TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
@@ -299,7 +312,7 @@ namespace AVPE
 			Symbol::CProfile_DescribeTarget_Slot2, Symbol::CProfile_DescribeTarget_Pocketstation1, Symbol::CProfile_DescribeTarget_Pocketstation2};
 
 		static_assert(std::ranges::all_of(WordingTable, [](const NativeTbdText::Wording& wording) {
-			return wording.original.size() >= PrefixSize && wording.replacement.size() - 2 * std::ranges::count(wording.replacement, '{') <= wording.original.size();
+			return wording.original.size() >= PrefixSize && wording.original.size() <= MaxLength && wording.replacement.size() - 2 * std::ranges::count(wording.replacement, '{') <= wording.original.size();
 		}));
 
 		void Put(std::string& text, const std::string_view token, const std::string& value)
@@ -308,13 +321,14 @@ namespace AVPE
 				text.replace(at, token.size(), value);
 		}
 
-		std::string WithKeys(std::string text, const KeyBindings& keys, std::string (*label)(u32))
+		std::string WithKeys(std::string text, const NativeTbdText::Controls& controls, std::string (*label)(u32))
 		{
 			constexpr std::array scroll{GameKey::ScrollUp, GameKey::ScrollLeft, GameKey::ScrollDown, GameKey::ScrollRight};
-			const bool arrows = std::ranges::all_of(scroll, [&keys](const GameKey key) { return keys.KeyOf(key) == KeyBindings::Default(key); });
+			const auto key_of = [&controls](const GameKey key) { return controls.keys[static_cast<size_t>(key)]; };
+			const bool arrows = std::ranges::all_of(scroll, [&key_of](const GameKey key) { return key_of(key) == KeyBindings::Default(key); });
 			std::string scroll_keys = arrows ? "the arrow keys" : "";
 			for (size_t index = 0; !arrows && index < scroll.size(); index++)
-				scroll_keys += (index == 0 ? "" : " ") + label(keys.KeyOf(scroll[index]));
+				scroll_keys += (index == 0 ? "" : " ") + label(key_of(scroll[index]));
 			// What follows a token is found as it was, whatever keys went in before it: a wording has one at most.
 			for (size_t action = 0; action < KeyBindings::Count; action++)
 			{
@@ -322,47 +336,60 @@ namespace AVPE
 				const std::string token = "{" + KeyBindings::Label(KeyBindings::Default(key)) + "}";
 				if (text.find(token) == std::string::npos)
 					continue;
-				Put(text, token, label(keys.KeyOf(key)));
+				Put(text, token, label(key_of(key)));
 				break;
 			}
 			Put(text, NativeTbdText::ScrollToken, scroll_keys);
 			return text;
 		}
 
-		bool RewriteText(const u32 text, const std::string_view confirm_label, const NativeTbdText::Access& access, const bool keyboard, const KeyBindings& keys)
+		// Nothing when no key is known for it or it has no room.
+		std::optional<std::string> WordsFor(const NativeTbdText::Wording& wording, const NativeTbdText::Controls& controls)
 		{
-			std::array<char, PrefixSize> prefix{};
-			if (!GuestObjects::IsPlausibleAddress(text) || !access.read(text, prefix.data(), PrefixSize))
-				return false;
-			for (const NativeTbdText::Wording& wording : WordingTable)
+			if (wording.keyboard_only && !controls.keyboard)
+				return std::string(wording.original);
+			std::string words(wording.replacement);
+			if (words.find(NativeTbdText::ConfirmToken) != std::string::npos)
 			{
-				if (wording.keyboard_only && !keyboard)
-					continue;
-				if (!wording.original.starts_with(std::string_view(prefix.data(), PrefixSize)))
-					continue;
-				std::vector<char> held(wording.original.size() + 1);
-				if (!access.read(text, held.data(), static_cast<u32>(held.size())) || held.back() != '\0' ||
-					std::string_view(held.data(), held.size() - 1) != wording.original)
-				{
-					continue;
-				}
-				std::string replacement(wording.replacement);
-				if (const size_t key = replacement.find(NativeTbdText::ConfirmToken); key != std::string::npos)
-				{
-					if (confirm_label.empty())
-						return false;
-					replacement.replace(key, NativeTbdText::ConfirmToken.size(), confirm_label);
-				}
-				const std::string named = WithKeys(replacement, keys, KeyBindings::Label);
-				replacement = named.size() < held.size() ? named : WithKeys(replacement, keys, KeyBindings::ShortLabel);
-				if (replacement.size() >= held.size())
-					return false;
-				replacement.resize(held.size(), '\0');
-				return access.write(text, replacement.data(), static_cast<u32>(replacement.size()));
+				if (controls.confirm.empty())
+					return std::nullopt;
+				Put(words, NativeTbdText::ConfirmToken, controls.confirm);
 			}
-			return false;
+			const std::string named = WithKeys(words, controls, KeyBindings::Label);
+			words = named.size() <= wording.original.size() ? named : WithKeys(words, controls, KeyBindings::ShortLabel);
+			return words.size() <= wording.original.size() ? std::optional(words) : std::nullopt;
+		}
+
+		bool Write(const u32 text, const NativeTbdText::Wording& wording, std::string words, const NativeTbdText::Access& access)
+		{
+			words.resize(wording.original.size() + 1, '\0');
+			return access.write(text, words.data(), static_cast<u32>(words.size()));
+		}
+
+		bool Holds(const u32 text, const std::string_view words, const NativeTbdText::Access& access)
+		{
+			std::vector<char> held(words.size() + 1);
+			return access.read(text, held.data(), static_cast<u32>(held.size())) && held.back() == '\0' &&
+			       std::string_view(held.data(), words.size()) == words;
 		}
 	} // namespace
+
+	bool NativeTbdText::RewriteText(const u32 text, const Controls& controls, const Access& access)
+	{
+		std::array<char, PrefixSize> prefix{};
+		if (!GuestObjects::IsPlausibleAddress(text) || !access.read(text, prefix.data(), PrefixSize))
+			return false;
+		for (const Wording& wording : WordingTable)
+		{
+			if (!wording.original.starts_with(std::string_view(prefix.data(), PrefixSize)) || !Holds(text, wording.original, access))
+				continue;
+			const std::string words = WordsFor(wording, controls).value_or(std::string(wording.original));
+			if (wording.keyboard_only || wording.replacement.find(ConfirmToken) != std::string_view::npos)
+				m_told.insert_or_assign(text, Told{&wording, words, {}});
+			return words != wording.original && Write(text, wording, words, access);
+		}
+		return false;
+	}
 
 	constinit const std::span<const NativeTbdText::Wording> NativeTbdText::Wordings = WordingTable;
 
@@ -374,7 +401,22 @@ namespace AVPE
 		};
 	}
 
-	std::optional<u32> NativeTbdText::Rewrite(const std::string_view confirm_label, const Access& access, const bool keyboard, const KeyBindings& keys)
+	NativeTbdText::Controls NativeTbdText::Controls::Of(std::string confirm, const bool keyboard, const KeyBindings& keys)
+	{
+		Controls controls{.confirm = std::move(confirm), .keyboard = keyboard};
+		for (size_t action = 0; action < controls.keys.size(); action++)
+			controls.keys[action] = keys.KeyOf(static_cast<GameKey>(action));
+		return controls;
+	}
+
+	NativeTbdText::Controls NativeTbdText::Controls::Live()
+	{
+		if (InputLayout::Process().IsController())
+			return Of(std::string(PadButtons::StartName(PadButtons::Family())), false);
+		return Of(NativeKeyLabels::Process().Get(NativeMenuInput::Action::Activate));
+	}
+
+	std::optional<u32> NativeTbdText::Rewrite(const Controls& controls, const Access& access)
 	{
 		u32 table = 0;
 		std::array<u32, 2> header{};
@@ -385,7 +427,7 @@ namespace AVPE
 		}
 		u32 rewritten = 0;
 		for (const u32 program_text : ProgramTexts)
-			rewritten += RewriteText(program_text, confirm_label, access, keyboard, keys);
+			rewritten += RewriteText(program_text, controls, access);
 		std::vector<Entry> entries;
 		for (u32 index = 0; index <= header[0]; ++index)
 		{
@@ -401,19 +443,109 @@ namespace AVPE
 				return std::nullopt;
 			}
 			for (const Entry& entry : entries)
-				rewritten += RewriteText(entry.value, confirm_label, access, keyboard, keys);
+				rewritten += RewriteText(entry.value, controls, access);
 		}
 		return rewritten;
 	}
 
+	bool NativeTbdText::Follow(const Controls& controls, const Access& access)
+	{
+		if (controls == m_controls)
+			return false;
+		m_controls = controls;
+		// A file may have gone since, and something else be where its texts were.
+		std::erase_if(m_told, [&access](const auto& entry) { return !Holds(entry.first, entry.second.shown, access); });
+		for (auto& [text, told] : m_told)
+		{
+			std::optional<std::string> words = WordsFor(*told.wording, controls);
+			if (!words.has_value() || *words == told.shown || !Write(text, *told.wording, *words, access))
+				continue;
+			told.before.insert(std::exchange(told.shown, *std::move(words)));
+			told.before.erase(told.shown);
+		}
+		ListReplaced();
+		return true;
+	}
+
+	void NativeTbdText::ListReplaced()
+	{
+		m_replaced.clear();
+		for (const auto& [text, told] : m_told)
+		{
+			for (const std::string& words : told.before)
+				m_replaced.insert_or_assign(words, text);
+		}
+	}
+
+	std::optional<u32> NativeTbdText::InPlaceOf(const u32 text, const Access& access) const
+	{
+		if (m_replaced.empty())
+			return std::nullopt;
+		std::array<char, MaxLength + 1> held{};
+		if (!access.read(text, held.data(), static_cast<u32>(held.size())))
+			return std::nullopt;
+		const auto found = m_replaced.find(std::string_view(held.data(), strnlen(held.data(), held.size())));
+		if (found == m_replaced.end() || !Holds(found->second, m_told.at(found->second).shown, access))
+			return std::nullopt;
+		return found->second;
+	}
+
 	void NativeTbdText::ObserveSetupPublicsExit()
 	{
-		const bool controller = InputLayout::Process().IsController();
-		const std::string confirm = controller ? std::string(ControllerConfirm) : NativeKeyLabels::Process().Get(NativeMenuInput::Action::Activate);
-		const std::optional<u32> rewritten = Rewrite(confirm, Access::Guest(), !controller);
+		const Access guest = Access::Guest();
+		const Controls controls = Controls::Live();
+		Follow(controls, guest);
+		const std::optional<u32> rewritten = Rewrite(controls, guest);
+		ListReplaced();
 		if (!rewritten.has_value())
 			lucent::warn("avpe-text", "the game's symbol table is unreadable; its PS2 texts stay");
 		else if (*rewritten != 0)
 			lucent::info("avpe-text", "gave {} PS2 texts their PC wording", *rewritten);
+	}
+
+	void NativeTbdText::AlignTutorialTexts(const Access& access)
+	{
+		struct Texts
+		{
+			u32 entries;
+			s32 count;
+		} texts{};
+		u32 manager = 0;
+		float top = 0.0f;
+		float line = 0.0f;
+		if (!access.read(Symbol::pThe__21GScrollingTextManager, &manager, sizeof(manager)) || !GuestObjects::IsPlausibleAddress(manager) ||
+			!access.read(manager + ScrollingTexts, &texts, sizeof(texts)) || !access.read(manager + ScrollingTop, &top, sizeof(top)) ||
+			!access.read(manager + ScrollingLine, &line, sizeof(line)))
+		{
+			return;
+		}
+		int lines = 0;
+		for (s32 index = 0; index < std::min(texts.count, MaxScrollingTexts); index++)
+		{
+			u32 entry = 0;
+			u32 text = 0;
+			std::array<char, MaxLength + 1> words{};
+			if (!access.read(texts.entries + static_cast<u32>(index) * sizeof(u32), &entry, sizeof(entry)) || !GuestObjects::IsPlausibleAddress(entry) ||
+				!access.read(entry + ScrollingTextWords, &text, sizeof(text)) || !access.read(text, words.data(), static_cast<u32>(words.size())))
+			{
+				return;
+			}
+			const float place = top + line * static_cast<float>(index + lines);
+			access.write(entry + ScrollingTextTop, &place, sizeof(place));
+			lines += static_cast<int>(std::count(words.data(), words.data() + strnlen(words.data(), words.size()), '\n'));
+		}
+	}
+
+	void NativeTbdText::ObserveFrame()
+	{
+		const Access guest = Access::Guest();
+		if (Follow(Controls::Live(), guest))
+			AlignTutorialTexts(guest);
+	}
+
+	NativeTbdText& NativeTbdText::Process()
+	{
+		static NativeTbdText s_process_text;
+		return s_process_text;
 	}
 } // namespace AVPE

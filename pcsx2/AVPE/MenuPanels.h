@@ -65,6 +65,8 @@ namespace AVPE
 
 		// EE thread. PS2ProcessVerts has its copy of the mesh's matrix, the wide view's changes in it: `stack` is its frame.
 		// `pose` is the mesh's animation frame: a slider's level is one, between two of them the mesh is blended.
+		// Has the mesh at MeshPc drawn as a single point.
+		static void Hide(u32 stack, const Guest& guest);
 		void Take(u32 submesh, float pose, u32 stack, const Guest& guest);
 		// After the wide view has placed the windows.
 		void EndFrame(const Guest& guest);

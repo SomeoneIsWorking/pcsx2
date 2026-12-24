@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeWideView.h"
+#include "AVPE/PadButtons.h"
 #include "AVPE/PresentedDisplay.h"
 
 #include "common/Pcsx2Types.h"
@@ -14,6 +15,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -58,6 +60,8 @@ namespace AVPE
 			// 0 to 1.
 			std::array<float, 4> colour;
 			DisplayRect clip;
+			// A picture of a controller's button, for which the one in use is drawn.
+			std::optional<PadButton> button = {};
 		};
 
 		struct Frame
@@ -70,8 +74,8 @@ namespace AVPE
 
 		explicit SharpText(Publisher publisher);
 
-		// EE thread. The letters CzFont::Render laid out, as addresses.
-		void BeginText(u32 first, u32 end);
+		// EE thread. The letters CzFont::Render laid out, as addresses, and their font.
+		void BeginText(u32 first, u32 end, u32 font, const Guest& guest);
 		// A packet is complete: when it holds letters of that text they are taken and it draws nothing.
 		void TakeLetters(u32 packet, u32 end, u32 element, u32 key, const Guest& guest);
 		// After the wide view has placed the windows.
@@ -125,6 +129,8 @@ namespace AVPE
 		bool m_blank = true;
 		u32 m_first = 0;
 		u32 m_end = 0;
+		// The glyphs of the buttons in the text's font, by PadButton; none in most fonts.
+		std::optional<std::array<u8, PadButtons::Count>> m_buttons;
 		std::vector<Taken> m_taken;
 		// By the texture's address, for this frame, and by content.
 		std::map<u32, std::shared_ptr<const Sheet>> m_frame_sheets;

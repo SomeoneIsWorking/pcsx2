@@ -129,6 +129,19 @@ namespace
 		placement.ObserveGetMatrixRect(Workspace, Stack, ReadFake);
 	}
 
+	TEST(NativePromptPlacementTest, TheGamesOwnGlyphIsReplaced)
+	{
+		constexpr u32 Parts = 0x01E00000;
+		BuildPauseMenu();
+		Write<u32>(SelectMesh + NativePromptGlyphs::MeshPartCount, 2);
+		Write<u32>(SelectMesh + NativePromptGlyphs::MeshParts, Parts);
+		NativePromptPlacement placement([](PromptFrame) {});
+		placement.ObserveFrameKick(ReadFake);
+		EXPECT_TRUE(placement.Replaces(Parts));
+		EXPECT_TRUE(placement.Replaces(Parts + NativePromptGlyphs::PartSize));
+		EXPECT_FALSE(placement.Replaces(Parts + 2 * NativePromptGlyphs::PartSize));
+	}
+
 	TEST(NativePromptPlacementTest, DrawOffsetIsTheEndFrameOriginLessTheCentres)
 	{
 		const NativePromptPlacement::DrawOffset offset =

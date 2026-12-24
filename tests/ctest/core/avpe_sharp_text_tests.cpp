@@ -72,6 +72,13 @@ namespace
 	constexpr u32 Packet = 0x100000;
 	constexpr u32 Element = 0x200000;
 	constexpr u32 Key = 0x201000;
+	constexpr u32 Font = 0x202000;
+
+	void PutButtons(Memory& memory, const u8 first)
+	{
+		for (u32 index = 0; index < AVPE::PadButtons::Count; index++)
+			memory.Put<u8>(Font + 0x24 + AVPE::PadButtons::FirstLetter + index, first == 0xFF ? 0xFF : static_cast<u8>(first + index));
+	}
 
 	// One letter of 8 by 8 texels, whose sheet is 16 by 16.
 	void PutLetter(Memory& memory)
@@ -85,6 +92,7 @@ namespace
 		memory.Put<u32>(0x320000 + 16 * 4, 0x80ABCDEF);
 		memory.Put(Key + 0x0C, Texture);
 		memory.Put(Packet + 0x10, Window);
+		PutButtons(memory, 0xFF);
 		memory.Put(Packet + 0x2C, std::array<float, 4>{0.0f, 0.0f, -1.0f, 1.0f});
 		memory.Put(Packet + 0x3C, std::array<float, 4>{100.0f, 50.0f, 0.0f, 1.0f});
 		memory.Put(Packet + 0x4C, std::array<float, 4>{127.0f, 63.5f, 0.0f, 127.0f});
@@ -98,7 +106,7 @@ namespace
 		PutLetter(memory);
 		std::optional<SharpText::Frame> frame;
 		SharpText text([&](SharpText::Frame made) { frame = std::move(made); });
-		text.BeginText(Element, Element + 0x18);
+		text.BeginText(Element, Element + 0x18, Font, memory.Guest());
 		text.TakeLetters(Packet, Packet + 0x70, Element, Key, memory.Guest());
 		EXPECT_EQ(memory.Get<u64>(Packet + 0x60), 0u);
 		text.EndFrame(memory.Guest(), 1.0f);
@@ -113,6 +121,26 @@ namespace
 		EXPECT_EQ(letter.sheet->texels[16 + 2], 0x80ABCDEFu);
 	}
 
+	TEST(SharpTextTest, AButtonsPictureIsKnown)
+	{
+		Memory memory;
+		PutWindow(memory);
+		PutLetter(memory);
+		memory.Put<u16>(Element, 73);
+		std::optional<SharpText::Frame> frame;
+		SharpText text([&](SharpText::Frame made) { frame = std::move(made); });
+		const auto button = [&] {
+			text.BeginText(Element, Element + 0x18, Font, memory.Guest());
+			text.TakeLetters(Packet, Packet + 0x70, Element, Key, memory.Guest());
+			text.EndFrame(memory.Guest(), 1.0f);
+			return frame->letters.at(0).button;
+		};
+		EXPECT_FALSE(button().has_value());
+		PutLetter(memory);
+		PutButtons(memory, 70);
+		EXPECT_EQ(button(), AVPE::PadButton::Cross);
+	}
+
 	TEST(SharpTextTest, OtherSpritesStayTheGames)
 	{
 		Memory memory;
@@ -120,7 +148,7 @@ namespace
 		PutLetter(memory);
 		std::optional<SharpText::Frame> frame;
 		SharpText text([&](SharpText::Frame made) { frame = std::move(made); });
-		text.BeginText(Element + 0x18, Element + 0x30);
+		text.BeginText(Element + 0x18, Element + 0x30, Font, memory.Guest());
 		text.TakeLetters(Packet, Packet + 0x70, Element, Key, memory.Guest());
 		EXPECT_NE(memory.Get<u64>(Packet + 0x60), 0u);
 		text.EndFrame(memory.Guest(), 1.0f);

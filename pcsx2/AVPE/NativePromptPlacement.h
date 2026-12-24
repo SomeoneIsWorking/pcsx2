@@ -84,6 +84,8 @@ namespace AVPE
 
 		void ObserveGetMatrixRect(u32 workspace, u32 sp, GuestReader read);
 		void ObserveFrameKick(GuestReader read);
+		// Whether a submesh belongs to a glyph, in whose place NativePromptOverlay draws.
+		bool Replaces(u32 submesh) const { return m_glyphs.HasPart(submesh); }
 		void Reset();
 		PromptFrame Capture() const;
 

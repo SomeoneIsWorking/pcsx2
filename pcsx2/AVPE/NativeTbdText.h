@@ -6,15 +6,19 @@
 #include "AVPE/GuestSymbols.h"
 #include "common/Pcsx2Defs.h"
 
+#include <array>
 #include <functional>
+#include <map>
 #include <optional>
+#include <set>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace AVPE
 {
 	// Rewrites published TBD strings in place as each file loads, before its objects
-	// read them. The same text is published under another symbol by every menu that has
+	// read them, and again when the player changes between keyboard and controller. The same text is published under another symbol by every menu that has
 	// it, so a string is known by its words. A replacement never grows the string.
 	class NativeTbdText final
 	{
@@ -43,15 +47,57 @@ namespace AVPE
 			bool keyboard_only = false;
 		};
 		static inline constexpr std::string_view ConfirmToken = "{key}";
-		// The controller button that does what those texts say.
-		static inline constexpr std::string_view ControllerConfirm = "START";
 		static inline constexpr std::string_view ScrollToken = "{scroll}";
 		static const std::span<const Wording> Wordings;
 
+		// What the player has in hand.
+		struct Controls
+		{
+			// Of the key or button that does what the texts with ConfirmToken say.
+			std::string confirm;
+			bool keyboard = true;
+			std::array<u32, KeyBindings::Count> keys{};
+
+			bool operator==(const Controls&) const = default;
+			static Controls Live();
+			static Controls Of(std::string confirm, bool keyboard = true, const KeyBindings& keys = KeyBindings::Process());
+		};
+
 		// Gives every published PS2 text its PC wording; returns how many changed, or
 		// nothing when the symbol table is unreadable.
-		static std::optional<u32> Rewrite(std::string_view confirm_label, const Access& access, bool keyboard = true,
-			const KeyBindings& keys = KeyBindings::Process());
-		static void ObserveSetupPublicsExit();
+		std::optional<u32> Rewrite(const Controls& controls, const Access& access);
+		// Changes the wording of those texts when the player takes up other controls; true when it did.
+		bool Follow(const Controls& controls, const Access& access);
+		// The game draws copies of its texts. For one with the wording of other controls than the
+		// player's, where the text is that has the right one.
+		std::optional<u32> InPlaceOf(u32 text, const Access& access) const;
+
+		// The tutorials' texts stand under each other, and new words can have more or fewer lines.
+		static void AlignTutorialTexts(const Access& access);
+
+		void ObserveSetupPublicsExit();
+		void ObserveFrame();
+		// CzFont::Render before its first letter; $t6 is the text.
+		static inline constexpr u32 DrawnTextPc = Symbol::CzFont_Render_text;
+
+		static NativeTbdText& Process();
+
+	private:
+		// A text whose words depend on the controls.
+		struct Told
+		{
+			const Wording* wording = nullptr;
+			std::string shown;
+			// What it said before, which copies may still say.
+			std::set<std::string, std::less<>> before;
+		};
+
+		bool RewriteText(u32 text, const Controls& controls, const Access& access);
+		void ListReplaced();
+
+		Controls m_controls;
+		std::map<u32, Told> m_told;
+		// Texts of other controls, and where the right one is.
+		std::map<std::string, u32, std::less<>> m_replaced;
 	};
 } // namespace AVPE

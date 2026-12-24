@@ -282,10 +282,14 @@ namespace AVPE
 			m_taken.push_back(taken);
 		if (*kind != Kind::Ground)
 		{
-			// Drawn as a single point.
-			constexpr std::array<float, 12> Nothing{};
-			guest.write(stack + MeshMatrix, Nothing.data(), sizeof(Nothing));
+			Hide(stack, guest);
 		}
+	}
+
+	void MenuPanels::Hide(const u32 stack, const Guest& guest)
+	{
+		constexpr std::array<float, 12> Nothing{};
+		guest.write(stack + MeshMatrix, Nothing.data(), sizeof(Nothing));
 	}
 
 	void MenuPanels::EndFrame(const Guest& guest)

@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <bit>
 #include <cstring>
 #include <map>
 #include <string>
@@ -10,6 +11,8 @@
 namespace
 {
 	using AVPE::NativeTbdText;
+	using Controls = NativeTbdText::Controls;
+
 	class NativeTbdTextTest : public testing::Test
 	{
 	protected:
@@ -20,6 +23,7 @@ namespace
 		static constexpr u32 symbol = 0x9BD83674;
 		std::map<u32, u8> memory;
 		NativeTbdText::Access access;
+		NativeTbdText texts;
 
 		void SetUp() override
 		{
@@ -98,9 +102,9 @@ namespace
 
 	TEST_F(NativeTbdTextTest, NamesTheConfirmKeyInTheTitlePrompt)
 	{
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), 1u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter"), access), 1u);
 		EXPECT_EQ(Read(text, 19), std::string("Press Enter") + std::string(8, '\0'));
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), 0u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter"), access), 0u);
 	}
 
 	TEST_F(NativeTbdTextTest, GivesEveryPs2TextItsPcWordingWhateverItsSymbol)
@@ -110,7 +114,7 @@ namespace
 		{
 			Text(text, std::string("DEMO MODE") + '\0');
 			Publish(0x12345600, other, wording.original);
-			EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), 1u) << wording.original;
+			EXPECT_EQ(texts.Rewrite(Controls::Of("Enter"), access), 1u) << wording.original;
 			const std::string held = Read(other, static_cast<u32>(wording.original.size()) + 1);
 			const std::string shown = held.substr(0, held.find('\0'));
 			for (const char* const console : {"PlayStation", "Xbox", "Pocketstation", "MEMORY CARD", "emory card", "console", "START", "\xac", "{"})
@@ -124,7 +128,7 @@ namespace
 		Text(AVPE::Symbol::CProfile_DescribeTarget_Slot1, std::string("Memory card (8MB) (for PlayStation\xae"
 																	  "2)\nMEMORY CARD slot 1") +
 															  '\0');
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), 1u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter"), access), 1u);
 		EXPECT_EQ(Read(AVPE::Symbol::CProfile_DescribeTarget_Slot1, 16), "Your saved games");
 	}
 
@@ -132,17 +136,17 @@ namespace
 	{
 		constexpr std::string_view tutorial = "Press \xad to cloak this predator.";
 		Text(text, std::string(tutorial) + '\0');
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access, false), 0u);
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), 1u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter", false), access), 0u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter"), access), 1u);
 		EXPECT_EQ(Read(text, 16), "Press Q to cloak");
 	}
 
 	TEST_F(NativeTbdTextTest, AControllerIsToldOfItsOwnButton)
 	{
-		EXPECT_EQ(NativeTbdText::Rewrite(NativeTbdText::ControllerConfirm, access, false), 1u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("START", false), access), 1u);
 		EXPECT_EQ(Read(text, 12), std::string("Press START") + '\0');
 		Text(text, std::string("Press  \xac  to Skip Intro") + '\0');
-		EXPECT_EQ(NativeTbdText::Rewrite(NativeTbdText::ControllerConfirm, access, false), 1u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("START", false), access), 1u);
 		EXPECT_EQ(Read(text, 20), std::string("Press START to Skip") + '\0');
 	}
 
@@ -158,35 +162,102 @@ namespace
 			{
 				Text(text, std::string("DEMO MODE") + '\0');
 				Publish(0x12345600, other, wording.original);
-				EXPECT_EQ(NativeTbdText::Rewrite("Enter", access, true, keys), 1u) << wording.replacement;
+				EXPECT_EQ(texts.Rewrite(Controls::Of("Enter", true, keys), access), 1u) << wording.replacement;
 			}
 		}
 		AVPE::KeyBindings keys;
 		keys.Bind(AVPE::KeyBindings::For(AVPE::HudCommand::Special), 'T');
 		keys.Bind(AVPE::GameKey::ScrollUp, 'I');
 		Publish(0x12345600, other, "Press \xad to cloak this predator.");
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access, true, keys), 1u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter", true, keys), access), 1u);
 		EXPECT_EQ(Read(other, 17), std::string("Press T to cloak."));
 		Publish(0x12345600, other, "Use the left analog stick to move the Gameplay Camera\n\nto the highlighted area. ");
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access, true, keys), 1u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter", true, keys), access), 1u);
 		EXPECT_EQ(Read(other, 21), std::string("Use I Left Down Right"));
 	}
 
 	TEST_F(NativeTbdTextTest, LeavesOtherTextAndABrokenTableAlone)
 	{
 		Text(text, std::string("Press START") + '\0');
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), 0u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter"), access), 0u);
 		EXPECT_EQ(Read(text, 12), std::string("Press START") + '\0');
 		Word(buckets + (symbol & 0xFF) * 12 + 8, 1);
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), std::nullopt);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter"), access), std::nullopt);
 		Word(NativeTbdText::SymbolTablePointer, 0);
-		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), std::nullopt);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter"), access), std::nullopt);
 	}
 
 	TEST_F(NativeTbdTextTest, NeverGrowsTheStringOrWritesWithoutALabel)
 	{
-		EXPECT_EQ(NativeTbdText::Rewrite("", access), 0u);
-		EXPECT_EQ(NativeTbdText::Rewrite("Very Long Key", access), 0u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of(""), access), 0u);
+		EXPECT_EQ(texts.Rewrite(Controls::Of("Very Long Key"), access), 0u);
 		EXPECT_EQ(Read(text, 18), "Press START button");
+	}
+
+	TEST_F(NativeTbdTextTest, TheWordsFollowTheDeviceInHand)
+	{
+		constexpr u32 other = 0x009F1E4C;
+		constexpr u32 copy = 0x01300000;
+		const Controls keyboard = Controls::Of("Enter");
+		const Controls pad = Controls::Of("Menu", false);
+		const std::string cloak = "Press \xad to cloak this predator.";
+		Publish(0x12345600, other, cloak);
+		EXPECT_EQ(texts.Rewrite(keyboard, access), 2u);
+		Text(copy, Read(other, 34) + std::string(256, '\0'));
+		EXPECT_FALSE(texts.InPlaceOf(copy, access).has_value());
+
+		EXPECT_TRUE(texts.Follow(pad, access));
+		EXPECT_FALSE(texts.Follow(pad, access));
+		EXPECT_EQ(Read(other, static_cast<u32>(cloak.size()) + 1), cloak + '\0');
+		EXPECT_EQ(Read(text, 11), std::string("Press Menu") + '\0');
+		EXPECT_EQ(texts.InPlaceOf(copy, access), other);
+
+		EXPECT_TRUE(texts.Follow(keyboard, access));
+		EXPECT_FALSE(texts.InPlaceOf(copy, access).has_value());
+		Text(copy, cloak + '\0');
+		EXPECT_EQ(texts.InPlaceOf(copy, access), other);
+
+		// Its file is gone, and something else is there.
+		Text(other, std::string("Another text altogether, and long.") + '\0');
+		EXPECT_FALSE(texts.InPlaceOf(copy, access).has_value());
+		EXPECT_TRUE(texts.Follow(pad, access));
+		EXPECT_EQ(Read(other, 12), "Another text");
+	}
+
+	TEST_F(NativeTbdTextTest, NoTwoTextsOfTheControlsAreAlike)
+	{
+		std::map<std::string_view, std::string_view> said;
+		for (const NativeTbdText::Wording& wording : NativeTbdText::Wordings)
+		{
+			if (wording.keyboard_only)
+				EXPECT_TRUE(said.emplace(wording.replacement, wording.original).second) << wording.replacement;
+		}
+	}
+
+	TEST_F(NativeTbdTextTest, TheTutorialsTextsStandUnderEachOther)
+	{
+		constexpr u32 manager = 0x01400000;
+		constexpr u32 list = 0x01400100;
+		constexpr u32 first = 0x01400200;
+		constexpr u32 second = 0x01400300;
+		Word(AVPE::Symbol::pThe__21GScrollingTextManager, manager);
+		Word(manager + 0x34, list);
+		Word(manager + 0x38, 2);
+		Word(manager + 0x48, std::bit_cast<u32>(100.0f));
+		Word(manager + 0x54, std::bit_cast<u32>(10.0f));
+		Word(list, first);
+		Word(list + 4, second);
+		Word(first + 0x7C, 0x01401000);
+		Word(second + 0x7C, 0x01402000);
+		Text(0x01401000, "one\n\ntwo" + std::string(256, '\0'));
+		Text(0x01402000, "three" + std::string(256, '\0'));
+		NativeTbdText::AlignTutorialTexts(access);
+		const auto place = [this](const u32 entry) {
+			float value = 0.0f;
+			access.read(entry + 0x70, &value, sizeof(value));
+			return value;
+		};
+		EXPECT_FLOAT_EQ(place(first), 100.0f);
+		EXPECT_FLOAT_EQ(place(second), 130.0f);
 	}
 } // namespace
