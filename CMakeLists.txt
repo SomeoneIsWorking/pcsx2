@@ -69,6 +69,7 @@ endif()
 # AVPE (fork-local): the first-run setup screen, with SDL3 and Freetype from above
 if(ENABLE_QT_UI)
 	add_subdirectory(3rdparty/setup-ui EXCLUDE_FROM_ALL)
+	target_compile_definitions(rmlui_core PUBLIC ITLIB_FLAT_MAP_NO_THROW) # exceptions are off in this tree
 endif()
 
 # tests
