@@ -141,6 +141,31 @@ namespace
 		EXPECT_EQ(button(), AVPE::PadButton::Cross);
 	}
 
+	TEST(SharpTextTest, AButtonStandsInTheMiddleOfItsLine)
+	{
+		Memory memory;
+		PutWindow(memory);
+		std::optional<SharpText::Frame> frame;
+		SharpText text([&](SharpText::Frame made) { frame = std::move(made); });
+		const auto take = [&](const u16 glyph, const float down, const s16 height) {
+			PutLetter(memory);
+			PutButtons(memory, 70);
+			memory.Put<u16>(Element, glyph);
+			memory.Put(Packet + 0x40, down);
+			memory.Put<s16>(Packet + 0x60 + 14, static_cast<s16>(25 + (height - 1) * 16 + 15));
+			text.BeginText(Element, Element + 0x18, Font, memory.Guest());
+			text.TakeLetters(Packet, Packet + 0x70, Element, Key, memory.Guest());
+		};
+		take(3, 50.0f, 8);
+		take(73, 55.0f, 4);
+		// A line further down.
+		take(3, 70.0f, 8);
+		text.EndFrame(memory.Guest(), 1.0f);
+		ASSERT_EQ(frame->letters.size(), 3u);
+		// Only the first of the letter's 8 rows has ink.
+		EXPECT_FLOAT_EQ(frame->letters[1].top, frame->letters[0].top + 0.5f - 2.0f);
+	}
+
 	TEST(SharpTextTest, OtherSpritesStayTheGames)
 	{
 		Memory memory;

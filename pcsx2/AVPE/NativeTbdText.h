@@ -45,6 +45,8 @@ namespace AVPE
 			std::string_view replacement;
 			// Tells of keys and the mouse, so a controller keeps the original.
 			bool keyboard_only = false;
+			// One line whose place has it in the middle of something.
+			bool centred = false;
 		};
 		static inline constexpr std::string_view ConfirmToken = "{key}";
 		static inline constexpr std::string_view ScrollToken = "{scroll}";
@@ -75,6 +77,9 @@ namespace AVPE
 		// The tutorials' texts stand under each other, and new words can have more or fewer lines.
 		static void AlignTutorialTexts(const Access& access);
 
+		// How far to the right a text of `font` goes, in its pixels, to have the middle of the original.
+		float CentreShift(u32 text, u32 font, const Access& access) const;
+
 		void ObserveSetupPublicsExit();
 		void ObserveFrame();
 		// CzFont::Render before its first letter; $t6 is the text.
@@ -93,11 +98,13 @@ namespace AVPE
 		};
 
 		bool RewriteText(u32 text, const Controls& controls, const Access& access);
-		void ListReplaced();
+		void ListShown();
 
 		Controls m_controls;
 		std::map<u32, Told> m_told;
 		// Texts of other controls, and where the right one is.
 		std::map<std::string, u32, std::less<>> m_replaced;
+		// The original of each centred text that is shown.
+		std::map<std::string, std::string_view, std::less<>> m_centred;
 	};
 } // namespace AVPE

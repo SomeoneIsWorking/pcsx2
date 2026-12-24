@@ -381,6 +381,10 @@ namespace AVPE::NativeEeExecutionHooks
 		{
 			if (const std::optional<u32> now = NativeTbdText::Process().InPlaceOf(cpuRegs.GPR.n.t6.UL[0], NativeTbdText::Access::Guest()))
 				cpuRegs.GPR.n.t6.UD[0] = *now;
+			// Where the next letter goes, and the next line.
+			const float shift = NativeTbdText::Process().CentreShift(cpuRegs.GPR.n.t6.UL[0], cpuRegs.GPR.n.v1.UL[0], NativeTbdText::Access::Guest());
+			fpuRegs.fpr[2].f += shift;
+			fpuRegs.fpr[3].f += shift;
 		}
 		if (pc == NativeDrawnItems::TextLettersPc)
 		{

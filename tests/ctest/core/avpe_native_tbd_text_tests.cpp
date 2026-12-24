@@ -260,4 +260,24 @@ namespace
 		EXPECT_FLOAT_EQ(place(first), 100.0f);
 		EXPECT_FLOAT_EQ(place(second), 130.0f);
 	}
+
+	TEST_F(NativeTbdTextTest, AShorterTextKeepsTheMiddle)
+	{
+		constexpr u32 font = 0x01500000;
+		constexpr u32 glyphs = 0x01501000;
+		Word(font + 4, 5);
+		Word(font + 8, 1);
+		Word(font + 0x20, glyphs);
+		for (u32 letter = 0; letter < 0x100; letter++)
+			memory[font + 0x24 + letter] = 0;
+		Word(glyphs + 0x14, 9 * 16);
+		Text(text + 19, std::string(256, '\0'));
+		const Controls keyboard = Controls::Of("Enter");
+		texts.Follow(keyboard, access);
+		texts.Rewrite(keyboard, access);
+		texts.Follow(Controls::Of("START", false), access);
+		// Without " button": a space and six letters of ten.
+		EXPECT_FLOAT_EQ(texts.CentreShift(text, font, access), 32.5f);
+		EXPECT_FLOAT_EQ(texts.CentreShift(font, font, access), 0.0f);
+	}
 } // namespace

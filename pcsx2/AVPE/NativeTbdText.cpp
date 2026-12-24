@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestObjects.h"
 #include "AVPE/InputLayout.h"
+#include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativeKeyLabels.h"
 #include "AVPE/PadButtons.h"
 
@@ -34,6 +35,14 @@ namespace AVPE
 		constexpr u32 ScrollingTop = 0x48;
 		constexpr u32 ScrollingLine = 0x54;
 		constexpr s32 MaxScrollingTexts = 32;
+
+		// CzFont: how wide a space is and what is between letters, the glyph of every byte, a glyph's width.
+		constexpr u32 FontSpaceWidth = 0x04;
+		constexpr u32 FontGlyphOf = 0x24;
+		constexpr u8 NoGlyph = 0xFF;
+		constexpr u32 GlyphSize = 0x10;
+		constexpr u32 GlyphWidth = 0x04;
+		constexpr float GlyphUnit = 16.0f;
 		// One of them: its height, the text it was made of.
 		constexpr u32 ScrollingTextTop = 0x70;
 		constexpr u32 ScrollingTextWords = 0x7C;
@@ -56,11 +65,11 @@ namespace AVPE
 		constexpr std::array WordingTable = std::to_array<NativeTbdText::Wording>({
 			// In this font 0xAC is the Cross button.
 			{"Press  \xac  to Skip Intro",
-				"Press {key} to Skip"},
+				"Press {key} to Skip", false, true},
 			{"Create Profile?",
 				"Profile Name:"},
 			{"Press START button",
-				"Press {key}"},
+				"Press {key}", false, true},
 			{"    The controller in controller port 1\n      has been removed. Reinsert the\n    controller into controller port 1\n        and press the START button\n         to continue with the game.",
 				"The controller is gone.\nConnect it again and press {key}\nto continue with the game."},
 			{"Error Loading Level\nPress START button to continue",
@@ -366,6 +375,35 @@ namespace AVPE
 			return access.write(text, words.data(), static_cast<u32>(words.size()));
 		}
 
+		std::string ReadText(const u32 text, const NativeTbdText::Access& access)
+		{
+			std::array<char, MaxLength + 1> held{};
+			if (!access.read(text, held.data(), static_cast<u32>(held.size())))
+				return {};
+			return {held.data(), strnlen(held.data(), held.size())};
+		}
+
+		// As CzFont::GetCharacterWidth does it.
+		float WidthOf(const std::string_view words, const u32 font, const NativeTbdText::Access& access)
+		{
+			std::array<s32, 2> widths{};
+			u32 glyphs = 0;
+			if (!access.read(font + FontSpaceWidth, widths.data(), sizeof(widths)) || !access.read(font + NativeDrawnItems::FontGlyphsOffset, &glyphs, sizeof(glyphs)))
+				return 0.0f;
+			float width = 0.0f;
+			for (const char letter : words)
+			{
+				u8 glyph = 0;
+				s16 across = 0;
+				if (letter == ' ')
+					width += static_cast<float>(widths[0]);
+				else if (access.read(font + FontGlyphOf + static_cast<u8>(letter), &glyph, sizeof(glyph)) && glyph != NoGlyph &&
+						 access.read(glyphs + (glyph + 1u) * GlyphSize + GlyphWidth, &across, sizeof(across)))
+					width += static_cast<float>(widths[1]) + static_cast<float>(across) / GlyphUnit;
+			}
+			return width;
+		}
+
 		bool Holds(const u32 text, const std::string_view words, const NativeTbdText::Access& access)
 		{
 			std::vector<char> held(words.size() + 1);
@@ -463,15 +501,18 @@ namespace AVPE
 			told.before.insert(std::exchange(told.shown, *std::move(words)));
 			told.before.erase(told.shown);
 		}
-		ListReplaced();
+		ListShown();
 		return true;
 	}
 
-	void NativeTbdText::ListReplaced()
+	void NativeTbdText::ListShown()
 	{
 		m_replaced.clear();
+		m_centred.clear();
 		for (const auto& [text, told] : m_told)
 		{
+			if (told.wording->centred)
+				m_centred.insert_or_assign(told.shown, told.wording->original);
 			for (const std::string& words : told.before)
 				m_replaced.insert_or_assign(words, text);
 		}
@@ -481,13 +522,19 @@ namespace AVPE
 	{
 		if (m_replaced.empty())
 			return std::nullopt;
-		std::array<char, MaxLength + 1> held{};
-		if (!access.read(text, held.data(), static_cast<u32>(held.size())))
-			return std::nullopt;
-		const auto found = m_replaced.find(std::string_view(held.data(), strnlen(held.data(), held.size())));
+		const auto found = m_replaced.find(ReadText(text, access));
 		if (found == m_replaced.end() || !Holds(found->second, m_told.at(found->second).shown, access))
 			return std::nullopt;
 		return found->second;
+	}
+
+	float NativeTbdText::CentreShift(const u32 text, const u32 font, const Access& access) const
+	{
+		if (m_centred.empty())
+			return 0.0f;
+		const std::string words = ReadText(text, access);
+		const auto found = m_centred.find(words);
+		return found == m_centred.end() ? 0.0f : (WidthOf(found->second, font, access) - WidthOf(words, font, access)) * 0.5f;
 	}
 
 	void NativeTbdText::ObserveSetupPublicsExit()
@@ -496,7 +543,7 @@ namespace AVPE
 		const Controls controls = Controls::Live();
 		Follow(controls, guest);
 		const std::optional<u32> rewritten = Rewrite(controls, guest);
-		ListReplaced();
+		ListShown();
 		if (!rewritten.has_value())
 			lucent::warn("avpe-text", "the game's symbol table is unreadable; its PS2 texts stay");
 		else if (*rewritten != 0)
@@ -524,15 +571,14 @@ namespace AVPE
 		{
 			u32 entry = 0;
 			u32 text = 0;
-			std::array<char, MaxLength + 1> words{};
 			if (!access.read(texts.entries + static_cast<u32>(index) * sizeof(u32), &entry, sizeof(entry)) || !GuestObjects::IsPlausibleAddress(entry) ||
-				!access.read(entry + ScrollingTextWords, &text, sizeof(text)) || !access.read(text, words.data(), static_cast<u32>(words.size())))
+				!access.read(entry + ScrollingTextWords, &text, sizeof(text)))
 			{
 				return;
 			}
 			const float place = top + line * static_cast<float>(index + lines);
 			access.write(entry + ScrollingTextTop, &place, sizeof(place));
-			lines += static_cast<int>(std::count(words.data(), words.data() + strnlen(words.data(), words.size()), '\n'));
+			lines += static_cast<int>(std::ranges::count(ReadText(text, access), '\n'));
 		}
 	}
 

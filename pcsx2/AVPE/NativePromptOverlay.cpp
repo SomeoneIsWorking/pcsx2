@@ -141,6 +141,10 @@ namespace AVPE
 			DisplayRect cover = MapToDisplay(prompt, m_frame, display);
 			if (controller)
 			{
+				// The original's own size.
+				const float margin_x = CoverMargin * (display.right - display.left) / m_frame.framebuffer_width;
+				const float margin_y = CoverMargin * (display.bottom - display.top) / m_frame.framebuffer_height;
+				cover = {cover.left + margin_x, cover.top + margin_y, cover.right - margin_x, cover.bottom - margin_y};
 				PadButtons::Draw(draw, cover, ButtonOf(prompt.button), family);
 				continue;
 			}

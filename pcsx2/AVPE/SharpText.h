@@ -118,6 +118,10 @@ namespace AVPE
 			int row = 0;
 		};
 
+		// The original's button pictures hang below their line; ours stand in the middle of its letters.
+		void CentreButtons();
+		// Below the letter's top: its box also has rows with nothing in them.
+		static float InkMiddle(const Letter& letter);
 		// A texture of the game's renderer; null when it is no sheet of letters.
 		std::shared_ptr<const Sheet> ReadSheet(u32 texture, const Guest& guest);
 		const Glyph* Find(const Letter& letter, int phase);

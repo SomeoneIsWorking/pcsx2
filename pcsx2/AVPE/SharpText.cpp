@@ -59,6 +59,13 @@ namespace AVPE
 		constexpr u32 SlotScale = 0x40;
 		constexpr u32 WindowSlots = 8;
 
+		// How far the tops of a line's letters are apart at most.
+		constexpr float SameLine = 9.0f;
+		// Half of the most.
+		constexpr u32 InkAlpha = 0x40;
+		// Between letters the names of the shoulder buttons are hard to read at the original's size.
+		constexpr float ShoulderSize = 1.2f;
+
 		constexpr int PageSize = 1024;
 		constexpr size_t MaxPages = 24;
 		constexpr int Phases = 4;
@@ -166,10 +173,54 @@ namespace AVPE
 		}
 	}
 
+	float SharpText::InkMiddle(const Letter& letter)
+	{
+		int first = letter.box.bottom;
+		int last = letter.box.top;
+		for (int y = letter.box.top; y < letter.box.bottom; y++)
+		{
+			const auto row = letter.sheet->texels.begin() + static_cast<ptrdiff_t>(y) * letter.sheet->size;
+			if (std::any_of(row + letter.box.left, row + letter.box.right, [](const u32 texel) { return (texel >> 24) >= InkAlpha; }))
+			{
+				first = std::min(first, y);
+				last = y + 1;
+			}
+		}
+		// A blank has its box's middle.
+		return static_cast<float>((first < last ? first + last : letter.box.top + letter.box.bottom) - 2 * letter.box.top) * 0.5f;
+	}
+
+	void SharpText::CentreButtons()
+	{
+		for (size_t index = 0; index < m_taken.size(); index++)
+		{
+			Letter& button = m_taken[index].letter;
+			if (!button.button.has_value())
+				continue;
+			// The highest letter of the line, a capital or one as tall, says where its middle is.
+			const Letter* highest = nullptr;
+			const float line = button.top;
+			const auto look = [&](const Taken& other) {
+				if (other.window != m_taken[index].window || std::abs(other.letter.top - line) > SameLine)
+					return false;
+				if (!other.letter.button.has_value() && (highest == nullptr || other.letter.top < highest->top))
+					highest = &other.letter;
+				return true;
+			};
+			for (size_t before = index; before-- > 0 && look(m_taken[before]);)
+				;
+			for (size_t after = index + 1; after < m_taken.size() && look(m_taken[after]); after++)
+				;
+			if (highest != nullptr)
+				button.top = highest->top + InkMiddle(*highest) - static_cast<float>(button.box.bottom - button.box.top) * 0.5f;
+		}
+	}
+
 	void SharpText::EndFrame(const Guest& guest, const float narrowing)
 	{
 		Frame frame{.narrowing = narrowing};
 		frame.letters.reserve(m_taken.size());
+		CentreButtons();
 		for (Taken& taken : m_taken)
 		{
 			const u32 slot = Placement::ViewportDataBase + taken.window * Placement::ViewportDataStride;
@@ -285,11 +336,15 @@ namespace AVPE
 		{
 			if (letter.button.has_value())
 			{
-				const float left = display.left + letter.left * across;
-				const float top = display.top + letter.top * down;
+				const bool shoulder = *letter.button >= PadButton::R1 && *letter.button <= PadButton::L2;
+				const float width = static_cast<float>(letter.box.right - letter.box.left) * m_scale_x;
+				const float height = static_cast<float>(letter.box.bottom - letter.box.top) * m_scale_y;
+				const float more = shoulder ? (ShoulderSize - 1.0f) * 0.5f : 0.0f;
+				const float left = display.left + letter.left * across - width * more;
+				const float top = display.top + letter.top * down - height * more;
 				draw->PushClipRect({display.left + letter.clip.left * across, display.top + letter.clip.top * down},
 					{display.left + letter.clip.right * across, display.top + letter.clip.bottom * down}, true);
-				PadButtons::Draw(draw, {left, top, left + static_cast<float>(letter.box.right - letter.box.left) * m_scale_x, top + static_cast<float>(letter.box.bottom - letter.box.top) * m_scale_y},
+				PadButtons::Draw(draw, {left, top, left + width * (1.0f + 2.0f * more), top + height * (1.0f + 2.0f * more)},
 					*letter.button, family, letter.colour[3]);
 				draw->PopClipRect();
 				continue;
