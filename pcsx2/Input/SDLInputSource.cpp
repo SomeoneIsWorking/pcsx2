@@ -741,9 +741,11 @@ void SDLInputSource::SetHints()
 
 bool SDLInputSource::InitializeSubsystem()
 {
-	if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC))
+	// SDL_INIT_HAPTIC waits for the controller that needs it: on Linux it opens and closes every input device again,
+	// which takes a third of a second.
+	if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
 	{
-		Console.Error("SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC) failed");
+		Console.Error("SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD) failed");
 		return false;
 	}
 
@@ -1463,7 +1465,8 @@ bool SDLInputSource::OpenDevice(SDL_JoystickID index, bool is_gamepad)
 	}
 	else
 	{
-		SDL_Haptic* haptic = SDL_OpenHapticFromJoystick(joystick);
+		const bool can_have_haptic = SDL_WasInit(SDL_INIT_HAPTIC) || SDL_InitSubSystem(SDL_INIT_HAPTIC);
+		SDL_Haptic* haptic = can_have_haptic ? SDL_OpenHapticFromJoystick(joystick) : nullptr;
 		if (haptic)
 		{
 			SDL_HapticEffect ef = {};
