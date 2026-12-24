@@ -182,6 +182,7 @@ namespace AVPE
 	void MissionHud::StepPortraits() const
 	{
 		std::vector<MissionPortraits::Subject> subjects;
+		subjects.reserve(m_view.shop.chosen.size() + m_view.shop.items.size() + m_view.model.units.size());
 		for (const u32 item : m_view.shop.chosen)
 			subjects.push_back({.model = m_view.shop.items[item].Model()});
 		for (const MissionHudShop::Item& item : m_view.shop.items)
@@ -315,7 +316,7 @@ namespace AVPE
 						handles.push_back(unit.handle);
 					}
 				}
-				Select(std::move(handles));
+				Select(handles);
 				return true;
 			}
 		}
@@ -353,6 +354,7 @@ namespace AVPE
 		if (!view.model.shown)
 			return false;
 		std::vector<u32> selected;
+		selected.reserve(view.model.units.size());
 		for (const MissionHudUnit& unit : view.model.units)
 			selected.push_back(unit.handle);
 		MissionSelection::AddToGroup(selected, group);
@@ -624,7 +626,7 @@ namespace AVPE
 		});
 	}
 
-	void MissionHud::Select(std::vector<u32> handles)
+	void MissionHud::Select(const std::vector<u32>& handles)
 	{
 		Cancel();
 		MissionSelection::Select(handles);

@@ -137,6 +137,15 @@ namespace
 		EXPECT_EQ(Read(text, 16), "Press Q to cloak");
 	}
 
+	TEST_F(NativeTbdTextTest, AControllerIsToldOfItsOwnButton)
+	{
+		EXPECT_EQ(NativeTbdText::Rewrite(NativeTbdText::ControllerConfirm, access, false), 1u);
+		EXPECT_EQ(Read(text, 12), std::string("Press START") + '\0');
+		Text(text, std::string("Press  \xac  to Skip Intro") + '\0');
+		EXPECT_EQ(NativeTbdText::Rewrite(NativeTbdText::ControllerConfirm, access, false), 1u);
+		EXPECT_EQ(Read(text, 20), std::string("Press START to Skip") + '\0');
+	}
+
 	TEST_F(NativeTbdTextTest, TutorialsNameTheKeysThePlayerChose)
 	{
 		constexpr u32 other = 0x009F1E4C;

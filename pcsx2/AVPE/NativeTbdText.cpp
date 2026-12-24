@@ -408,8 +408,9 @@ namespace AVPE
 
 	void NativeTbdText::ObserveSetupPublicsExit()
 	{
-		const std::optional<u32> rewritten =
-			Rewrite(NativeKeyLabels::Process().Get(NativeMenuInput::Action::Activate), Access::Guest(), !InputLayout::Process().IsController());
+		const bool controller = InputLayout::Process().IsController();
+		const std::string confirm = controller ? std::string(ControllerConfirm) : NativeKeyLabels::Process().Get(NativeMenuInput::Action::Activate);
+		const std::optional<u32> rewritten = Rewrite(confirm, Access::Guest(), !controller);
 		if (!rewritten.has_value())
 			lucent::warn("avpe-text", "the game's symbol table is unreadable; its PS2 texts stay");
 		else if (*rewritten != 0)

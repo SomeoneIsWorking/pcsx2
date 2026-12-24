@@ -43,6 +43,8 @@ namespace AVPE
 			bool keyboard_only = false;
 		};
 		static inline constexpr std::string_view ConfirmToken = "{key}";
+		// The controller button that does what those texts say.
+		static inline constexpr std::string_view ControllerConfirm = "START";
 		static inline constexpr std::string_view ScrollToken = "{scroll}";
 		static const std::span<const Wording> Wordings;
 

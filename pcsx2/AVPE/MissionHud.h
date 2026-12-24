@@ -134,7 +134,7 @@ namespace AVPE
 		void AddToShiftRoute(const View& view, bool on_map);
 		void SendRoute();
 		void SendGathering(u32 places);
-		void Select(std::vector<u32> handles);
+		void Select(const std::vector<u32>& handles);
 		void OpenShop(const MissionHudModel& model);
 		void ActInShop(HudTarget target, bool add, const View& view);
 		void Purchase(const View& view);

@@ -17,7 +17,7 @@ namespace AVPE
 	class HudAnchors final
 	{
 	public:
-		enum class Side
+		enum class Side : u8
 		{
 			Left,
 			Middle,

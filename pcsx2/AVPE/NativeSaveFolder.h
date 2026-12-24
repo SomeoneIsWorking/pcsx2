@@ -19,7 +19,7 @@ namespace AVPE
 	{
 	public:
 		// What the library's calls give back when they fail (sceMcRes...).
-		enum Failure : s32
+		enum Failure : s8
 		{
 			NoEntry = -4,
 			Denied = -5,
