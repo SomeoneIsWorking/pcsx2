@@ -9,6 +9,7 @@
 #include "AVPE/FramePace.h"
 #include "AVPE/InputLayout.h"
 #include "AVPE/LoadPace.h"
+#include "AVPE/MenuPanels.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeBiosTrace.h"
@@ -36,6 +37,7 @@
 #include "AVPE/NativeTitleTransition.h"
 #include "AVPE/NativeWideView.h"
 #include "AVPE/QuickSave.h"
+#include "AVPE/SharpText.h"
 #include "AVPE/SaveSlots.h"
 #include "AVPE/SettingsPage.h"
 #include "AVPE/NativeCameraOrbit.h"
@@ -374,6 +376,7 @@ namespace AVPE::NativeEeExecutionHooks
 					NativePromptOverlay::Process().ConfirmCapWidth(), NativePromptGap::Access::Guest());
 			}
 			NativeDrawnItems::Process().ObserveLabel(cpuRegs.GPR.n.a1.UL[0], text, GuestObjects::ReadBytes);
+			SharpText::Process().BeginText(text.letters, text.letters_end);
 		}
 		if (pc == NativePromptPlacement::GetMatrixRectReturnPc)
 		{
@@ -386,12 +389,18 @@ namespace AVPE::NativeEeExecutionHooks
 			// They read the window slots as the guest wrote them, so before the wide view.
 			NativeDrawnItems::Process().FinishFrame(GuestObjects::ReadBytes);
 			NativePromptPlacement::Process().ObserveFrameKick(GuestObjects::ReadBytes);
+			// The frame just made was narrowed by this; the next may not be.
+			const float narrowing = NativeWideView::Process().Narrowing();
 			NativeWideView::Process().EndFrame(NativeWideView::Guest::Live());
+			MenuPanels::Process().EndFrame(MenuPanels::Guest::Live());
+			SharpText::Process().EndFrame(SharpText::Guest::Live(), narrowing);
 		}
 		else if (pc == NativeWideView::SpritePacketPc)
 		{
 			NativeWideView::Process().NarrowSprites(
 				cpuRegs.GPR.n.s2.UL[0], cpuRegs.GPR.n.s4.UL[0], NativeWideView::Guest::Live());
+			SharpText::Process().TakeLetters(
+				cpuRegs.GPR.n.s2.UL[0], cpuRegs.GPR.n.s4.UL[0], cpuRegs.GPR.n.s5.UL[0], cpuRegs.GPR.n.s7.UL[0], SharpText::Guest::Live());
 		}
 		else if (pc == NativeWideView::ShapePc)
 		{
@@ -401,6 +410,7 @@ namespace AVPE::NativeEeExecutionHooks
 		{
 			NativeWideView::Process().NarrowMesh(cpuRegs.GPR.n.s4.UL[0], cpuRegs.GPR.n.sp.UL[0], NativeWideView::Guest::Live());
 			MissionPortraits::Process().Light(MissionPortraits::Guest::Live(), cpuRegs.GPR.n.s4.UL[0]);
+			MenuPanels::Process().Take(cpuRegs.GPR.n.s4.UL[0], fpuRegs.fpr[MenuPanels::PoseRegister].f, cpuRegs.GPR.n.sp.UL[0], MenuPanels::Guest::Live());
 		}
 		else if (pc == NativeWideView::BriefingPicturePc || pc == NativeWideView::BriefingPictureEndPc)
 		{

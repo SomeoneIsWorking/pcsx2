@@ -31,6 +31,8 @@ namespace AVPE
 			.accent = Colour(0xFFBE46),
 			.bad = Colour(0xFF6E5A),
 			.price = Colour(0xFFD76E),
+			.menu_ground = Colour(0x124087),
+			.menu_rim = Colour(0x4AD4DE),
 		};
 
 		constexpr MissionHudTheme Predators{
@@ -51,6 +53,8 @@ namespace AVPE
 			.accent = Colour(0xFF3C28),
 			.bad = Colour(0xFF6450),
 			.price = Colour(0xFFD070),
+			.menu_ground = Colour(0xA31C1C),
+			.menu_rim = Colour(0xD97A36),
 		};
 
 		constexpr MissionHudTheme Aliens{
@@ -71,6 +75,8 @@ namespace AVPE
 			.accent = Colour(0xE6F05A),
 			.bad = Colour(0xFF7A5A),
 			.price = Colour(0xE8E07A),
+			.menu_ground = Colour(0x2E6B1C),
+			.menu_rim = Colour(0x8FD94A),
 		};
 	} // namespace
 

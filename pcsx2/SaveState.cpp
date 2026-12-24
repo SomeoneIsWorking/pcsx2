@@ -8,6 +8,8 @@
 #include "AVPE/NativeMouseButtons.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeDragSelect.h"
+#include "AVPE/MenuPanels.h"
+#include "AVPE/SharpText.h"
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeMovieInput.h"
@@ -66,6 +68,8 @@ static void PreLoadPrep()
 	AVPE::NativeMeshBoundsTrace::Process().Reset();
 	AVPE::NativePromptPlacement::Process().Reset();
 	AVPE::NativeDrawnItems::Process().Reset();
+	AVPE::MenuPanels::Process().Reset();
+	AVPE::SharpText::Process().Reset();
 	AVPE::NativeUnitCommands::Process().Reset();
 	AVPE::MissionHud::Process().Reset();
 	AVPE::MissionPortraits::Process().Reset();
