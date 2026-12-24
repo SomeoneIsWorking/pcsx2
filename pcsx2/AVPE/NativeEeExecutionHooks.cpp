@@ -2,9 +2,11 @@
 
 #include "AVPE/NativeEeExecutionHooks.h"
 
+#include "AVPE/GuestClock.h"
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/ControlsPage.h"
+#include "AVPE/DrawListWait.h"
 #include "AVPE/DrawnPlaces.h"
 #include "AVPE/FramePace.h"
 #include "AVPE/InputLayout.h"
@@ -38,6 +40,7 @@
 #include "AVPE/QuickSave.h"
 #include "AVPE/SaveSlots.h"
 #include "AVPE/SettingsPage.h"
+#include "AVPE/TextureGate.h"
 #include "AVPE/NativeCameraOrbit.h"
 #include "AVPE/NativeProfileName.h"
 #include "R5900.h"
@@ -175,6 +178,10 @@ namespace AVPE::NativeEeExecutionHooks
 				NativeSaveCalls::Install(NativeSaveCalls::Guest::Live());
 				NativeSaveSearch::Install();
 				NativeClock::Install();
+				const auto write_word = [](const u32 address, const u32 word) { vtlb_memSafeWriteBytes(address, &word, sizeof(word)); };
+				TextureGate::Install(write_word);
+				if (GuestClock::IsDeviceSpeed())
+					DrawListWait::Install(write_word);
 				return;
 			}
 			const auto& registers = cpuRegs.GPR.n;
@@ -213,7 +220,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
-		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
+		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
 		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
@@ -223,6 +230,12 @@ namespace AVPE::NativeEeExecutionHooks
 
 	void ObserveEeExecution(const u32 pc)
 	{
+		if (DrawListWait::IsWaitLoop(pc))
+		{
+			if (GuestClock::IsDeviceSpeed())
+				PassTimeUntilNextEvent();
+			return;
+		}
 		if (FramePace::ShouldInstrumentEePc(pc))
 		{
 			KeepFramePace(pc);

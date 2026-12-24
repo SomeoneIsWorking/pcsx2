@@ -295,6 +295,28 @@ namespace
 		}
 	}
 
+	TEST(NativeSaveSearchTest, KnowsAnObjectOfTheTreeFromOneThatIsGone)
+	{
+		std::vector<u32> words(0x400 / 4);
+		const auto object = [&words](const u32 address, const u32 child, const u32 parent, const u32 next) {
+			words[(address + 0x08) / 4] = child;
+			words[(address + 0x0C) / 4] = parent;
+			words[(address + 0x10) / 4] = next;
+		};
+		constexpr u32 Root = 0x40;
+		object(Root, 0x80, 0, 0);
+		object(0x80, 0, Root, 0xC0);
+		object(0xC0, 0x100, Root, 0);
+		object(0x100, 0, 0xC0, 0);
+		// It left its parent's children and still names the parent.
+		object(0x140, 0, 0xC0, 0);
+		const std::span<const u8> memory(reinterpret_cast<const u8*>(words.data()), words.size() * 4);
+		for (const u32 there : {0x80u, 0xC0u, 0x100u})
+			EXPECT_TRUE(AVPE::NativeSaveSearch::IsInTree(memory, there, Root)) << there;
+		for (const u32 gone : {0x140u, 0x180u, 0x7FFFFFF0u, Root})
+			EXPECT_FALSE(AVPE::NativeSaveSearch::IsInTree(memory, gone, Root)) << gone;
+	}
+
 	TEST(NativeClockTest, WritesTwoDecimalDigitsInEachByte)
 	{
 		std::tm time{};

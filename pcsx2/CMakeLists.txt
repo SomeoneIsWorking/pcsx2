@@ -104,6 +104,10 @@ set(pcsx2Sources
 	AVPE/KeyBindings.cpp
 	AVPE/DrawnPlaces.cpp
 	AVPE/FramePace.cpp
+	AVPE/DrawListWait.cpp
+	AVPE/DrawListWait.h
+	AVPE/TextureGate.cpp
+	AVPE/TextureGate.h
 	AVPE/GuestClock.h
 	AVPE/LoadPace.cpp
 	AVPE/LoadTimingPoint.cpp
