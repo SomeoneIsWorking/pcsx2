@@ -68,7 +68,10 @@ namespace AVPE::FirstRun
 			if (wanted.message.empty())
 				wanted.message = wanted.disc && wanted.bios ? Welcome : wanted.disc ? "Choose your copy of the game disc, or drop it here." :
 				                                                                      "Choose a PS2 BIOS, or drop it here.";
-			if (SetupScreen::Ask(application, wanted, &files) != SetupScreen::Outcome::Chosen)
+			const SetupScreen::Outcome outcome = SetupScreen::Ask(application, wanted, &files);
+			if (outcome == SetupScreen::Outcome::Dismissed)
+				return Ready{};
+			if (outcome != SetupScreen::Outcome::Chosen)
 				return std::nullopt;
 		}
 

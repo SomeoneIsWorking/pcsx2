@@ -143,10 +143,10 @@ int main(int argc, char* argv[])
 
 	const std::optional<AVPE::FirstRun::Ready> ready = AVPE::FirstRun::Prepare(application,
 		{.disc = command->game, .bios = command->bios, .unjudged_disc = command->boot.filename});
-	if (!ready.has_value())
+	if (!ready.has_value() || ready->disc.empty())
 	{
 		AVPE::Settings::Shutdown();
-		return EXIT_FAILURE;
+		return ready.has_value() ? EXIT_SUCCESS : EXIT_FAILURE;
 	}
 	command->boot.filename = ready->disc;
 

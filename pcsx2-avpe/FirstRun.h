@@ -19,9 +19,10 @@ namespace AVPE::FirstRun
 
 	struct Ready
 	{
+		// Empty when the player closed the window.
 		std::string disc;
 	};
 
-	// Asks in a window for whatever is missing. Nothing when the player closes it or it cannot open.
+	// Asks in a window for whatever is missing. Nothing when that fails.
 	std::optional<Ready> Prepare(QApplication& application, const Named& named);
 } // namespace AVPE::FirstRun

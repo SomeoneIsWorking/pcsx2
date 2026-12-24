@@ -42,7 +42,8 @@ namespace AVPE
 		ImFont* const font = ImGuiManager::GetStandardFont();
 		const float size = std::round(height / 30.0f);
 		const ImVec2 text = font->CalcTextSizeA(size, FLT_MAX, 0.0f, Sign);
-		ImGui::GetBackgroundDrawList()->AddText(font, size, {std::round((width - text.x) * 0.5f), std::round((height - text.y) * 0.5f)},
+		// In the corner, for the game's title picture comes up under it.
+		ImGui::GetBackgroundDrawList()->AddText(font, size, {std::round(width - text.x - size), std::round(height - text.y - size)},
 			IM_COL32(200, 205, 210, 255), Sign);
 	}
 
