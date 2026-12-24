@@ -16,7 +16,7 @@ namespace AVPE::FirstRun
 {
 	namespace
 	{
-		constexpr const char* Welcome = "Choose your copies of the game disc and a PS2 BIOS. Both can be chosen at once, or dropped here.";
+		constexpr const char* Welcome = "Choose your copies of the game disc and a PS2 BIOS, or drop both here.";
 
 		// Empty when the file is what it was named as.
 		std::string WhyRefused(const std::string& path, const PlayerFiles::Kind expected)
