@@ -116,6 +116,33 @@ namespace
 		EXPECT_EQ(std::string(page.Wanted()[1].buffer.begin(), page.Wanted()[1].buffer.end() - 1), SettingsPage::Label);
 	}
 
+	TEST_F(SettingsPageTest, WhatTheGameDidNotDoIsAskedForAgain)
+	{
+		page.Step(guest, Options);
+		EXPECT_EQ(page.TakeWanted().size(), 1u);
+		page.Step(guest, Options);
+		EXPECT_TRUE(page.Wanted().empty());
+		for (u32 frame = 0; frame < SettingsPage::Patience; frame++)
+			page.Step(guest, Options);
+		EXPECT_EQ(page.TakeWanted().size(), 1u);
+
+		// Made and named, but its calls were dropped.
+		words[Audio + MissionHudModel::NextSiblingOffset] = Made;
+		Item(Made, 0, Symbol::__vt__11GMenuButton, 0, 185.0f, false);
+		page.Step(guest, Options);
+		EXPECT_EQ(page.TakeWanted().size(), 3u);
+		page.Step(guest, Options);
+		EXPECT_TRUE(page.Wanted().empty());
+		for (u32 frame = 0; frame < SettingsPage::Patience; frame++)
+			page.Step(guest, Options);
+		EXPECT_EQ(page.TakeWanted().size(), 3u);
+
+		words[Made + SettingsPage::FlagsOffset] |= SettingsPage::ShownFlag;
+		for (u32 frame = 0; frame < 2 * SettingsPage::Patience; frame++)
+			page.Step(guest, Options);
+		EXPECT_TRUE(page.Wanted().empty());
+	}
+
 	TEST_F(SettingsPageTest, SoDoesTheMainMenusWhereAudioHasAnotherName)
 	{
 		words[Audio + SettingsPage::NameOffset] = SettingsPage::FrontAudioName;

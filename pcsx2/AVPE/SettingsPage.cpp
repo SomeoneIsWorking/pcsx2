@@ -17,6 +17,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace AVPE
 {
@@ -192,7 +193,19 @@ namespace AVPE
 	{
 		const Read& read = guest.read;
 		const u32 vtable = WordAt(read, audio);
-		if (std::ranges::any_of(items, [&read](const u32 item) { return NameOf(read, item) == OwnName; }))
+		const auto is_made = [read, vtable](const u32 item) { return NameOf(read, item) == OwnName || (WordAt(read, item) == vtable && NameOf(read, item) == 0); };
+		const auto made = std::ranges::find_if(items, is_made);
+		const bool named = made != items.end() && NameOf(read, *made) == OwnName;
+		if (named && (WordAt(read, *made + FlagsOffset) & ShownFlag) != 0)
+			return;
+		if (named && m_asked != menu)
+		{
+			// Back from a menu this one opened, which shows its items again itself.
+			m_asked = menu;
+			m_waited = 0;
+		}
+		// The game may have dropped a call, for the menu was not the active one for a moment.
+		if (m_asked == menu && (named || made == items.end()) && ++m_waited < Patience)
 			return;
 		// The data this menu was made from hangs on the item that opened it.
 		u32 data = 0;
@@ -206,18 +219,18 @@ namespace AVPE
 			return;
 
 		std::vector<EECallShuttle::Request> calls;
-		const auto made = std::ranges::find_if(items, [&read, vtable](const u32 item) { return WordAt(read, item) == vtable && NameOf(read, item) == 0; });
 		if (made == items.end())
 		{
 			const u32 like = ChildData(read, data, NameOf(read, audio));
-			if (m_asked == menu || like == 0)
+			if (like == 0)
 				return;
 			EECallShuttle::Request create = Call(menu, Symbol::Create__7GObjectFUiP16EditableFillData, menu, 0);
 			// The guest compares whole registers, which hold a word with its sign.
 			create.arguments[1] = static_cast<u64>(static_cast<s64>(static_cast<s32>(WordAt(read, like + DataClassOffset))));
 			create.arguments[2] = WordAt(read, like + DataFieldsOffset);
+			// One asked for earlier may only have been late.
+			create.can_execute = [read, menu, is_made] { return NativeMenuInput::ActiveMenuObject() == menu && std::ranges::none_of(ItemsOf(read, menu), is_made); };
 			calls.push_back(std::move(create));
-			m_asked = menu;
 		}
 		else
 		{
@@ -240,28 +253,34 @@ namespace AVPE
 			calls.push_back(std::move(text));
 			calls.push_back(Call(menu, WordAt(read, vtable + DisplayVirtual), *made, 1));
 		}
+		m_asked = menu;
+		m_waited = 0;
 		std::lock_guard lock(m_mutex);
 		m_calls = std::move(calls);
 	}
 
 	void SettingsPage::Tick()
 	{
-		std::vector<EECallShuttle::Request> calls;
 		{
 			std::lock_guard lock(m_mutex);
-			calls = m_calls;
+			if (m_calls.empty())
+				return;
 		}
-		if (calls.empty())
-			return;
-		bool accepted = false;
-		EECallShuttle::RunTransaction([&](EECallShuttle::Transaction& transaction) {
-			accepted = transaction.QueueDeferredInOrder(std::move(calls)).Accepted();
+		// Taken while the guest stands still: it asks for the next calls as soon as it has done these.
+		EECallShuttle::RunTransaction([this](EECallShuttle::Transaction& transaction) {
+			std::vector<EECallShuttle::Request> calls = TakeWanted();
+			if (transaction.QueueDeferredInOrder(calls).Accepted())
+				return;
+			// Tried again on the next tick.
+			std::lock_guard lock(m_mutex);
+			m_calls = std::move(calls);
 		});
-		// Else tried again on the next tick.
-		if (!accepted)
-			return;
+	}
+
+	std::vector<EECallShuttle::Request> SettingsPage::TakeWanted()
+	{
 		std::lock_guard lock(m_mutex);
-		m_calls.clear();
+		return std::exchange(m_calls, {});
 	}
 
 	u32 SettingsPage::Input(const u32 menu, const u32 action, const bool stick, const Clock::time_point now)

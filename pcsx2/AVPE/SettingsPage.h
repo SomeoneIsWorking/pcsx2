@@ -54,6 +54,8 @@ namespace AVPE
 		static inline constexpr float ItemHeight = 40.0f;
 		static inline constexpr u32 MaxItems = 32;
 		static inline constexpr u32 MaxFields = 256;
+		// Frames after which what the game was asked for and did not do is asked for again.
+		static inline constexpr u32 Patience = 30;
 
 		// GMenu::Input: the menu, and Up 0, Down 1, Left 2, Right 3 or Activate 4.
 		static inline constexpr u32 InputPc = Symbol::Input__5GMenuF12InputActions;
@@ -98,6 +100,7 @@ namespace AVPE
 
 		// What Tick asks the game for next, for tests.
 		const std::vector<EECallShuttle::Request>& Wanted() const { return m_calls; }
+		std::vector<EECallShuttle::Request> TakeWanted();
 
 		static SettingsPage& Process();
 
@@ -113,6 +116,7 @@ namespace AVPE
 		// The menu that shows the settings, and the one whose item was asked for.
 		u32 m_page = 0;
 		u32 m_asked = 0;
+		u32 m_waited = 0;
 		// Of the pad's report as it was last, active low.
 		u32 m_buttons = 0;
 		Clock::time_point m_moved{};
