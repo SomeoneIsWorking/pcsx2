@@ -11,6 +11,7 @@
 #include <vector>
 
 class Error;
+class InputIsoFile;
 
 class IsoReader
 {
@@ -133,7 +134,9 @@ public:
 
 #pragma pack(pop)
 
+	// Reads the disc in the drive, or an image opened beside it.
 	IsoReader();
+	explicit IsoReader(InputIsoFile* image);
 	~IsoReader();
 
 	static std::string_view RemoveVersionIdentifierFromPath(const std::string_view path);
@@ -163,4 +166,5 @@ private:
 		u32 directory_record_lba, u32 directory_record_size, Error* error);
 
 	ISOPrimaryVolumeDescriptor m_pvd = {};
+	InputIsoFile* m_image = nullptr;
 };

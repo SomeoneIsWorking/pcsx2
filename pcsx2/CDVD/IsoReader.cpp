@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "CDVD/CDVDcommon.h"
+#include "CDVD/IsoFileFormats.h"
 #include "CDVD/IsoReader.h"
 
 #include "common/Assertions.h"
@@ -14,6 +15,11 @@
 #include <cctype>
 
 IsoReader::IsoReader() = default;
+
+IsoReader::IsoReader(InputIsoFile* const image)
+	: m_image(image)
+{
+}
 
 IsoReader::~IsoReader() = default;
 
@@ -33,7 +39,7 @@ bool IsoReader::Open(Error* error)
 
 bool IsoReader::ReadSector(u8* buf, u32 lsn, Error* error)
 {
-	if (DoCDVDreadSector(buf, lsn, CDVD_MODE_2048) != 0)
+	if (m_image ? !m_image->ReadUserData(buf, lsn, 1) : DoCDVDreadSector(buf, lsn, CDVD_MODE_2048) != 0)
 	{
 		Error::SetString(error, fmt::format("Failed to read sector LSN #{}", lsn));
 		return false;

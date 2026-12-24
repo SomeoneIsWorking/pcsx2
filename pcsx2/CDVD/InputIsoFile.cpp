@@ -18,6 +18,9 @@
 
 #include "fmt/format.h"
 
+#include <cstring>
+#include <vector>
+
 static const char* nameFromType(int type)
 {
 	switch (type)
@@ -65,6 +68,23 @@ int InputIsoFile::ReadSync(u8* dst, uint lsn)
 	}
 
 	return m_reader->ReadSync(dst + m_blockofs, lsn, 1);
+}
+
+bool InputIsoFile::ReadUserData(u8* const dst, const uint lsn, const uint count)
+{
+	static constexpr s32 UserDataOffset = 24;
+	static constexpr u32 UserDataSize = 2048;
+	if (lsn >= m_blocks || count > m_blocks - lsn)
+		return false;
+	const u32 skip = static_cast<u32>(UserDataOffset - m_blockofs);
+	if (m_blocksize < skip + UserDataSize)
+		return false;
+	std::vector<u8> blocks(static_cast<size_t>(count) * m_blocksize);
+	if (m_reader->ReadSync(blocks.data(), lsn, count) != static_cast<int>(blocks.size()))
+		return false;
+	for (uint i = 0; i < count; i++)
+		std::memcpy(dst + static_cast<size_t>(i) * UserDataSize, blocks.data() + static_cast<size_t>(i) * m_blocksize + skip, UserDataSize);
+	return true;
 }
 
 void InputIsoFile::BeginRead2(uint lsn)

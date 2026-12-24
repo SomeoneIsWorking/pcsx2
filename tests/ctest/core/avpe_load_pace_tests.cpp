@@ -41,3 +41,10 @@ namespace
 			EXPECT_EQ(pace.Field(), std::nullopt);
 	}
 } // namespace
+
+TEST(LoadPaceTest, TheStartOfALoadIsKnownFromWhatTheGameCalls)
+{
+	EXPECT_TRUE(LoadPace::IsWorkPc(AVPE::Symbol::ShellLoadLevel__6CShellFPCc));
+	EXPECT_TRUE(LoadPace::IsWorkPc(AVPE::Symbol::SaveGame__8CProfileFPCcPCcii));
+	EXPECT_FALSE(LoadPace::IsWorkPc(AVPE::Symbol::Process__12GInputDeviceFv));
+}

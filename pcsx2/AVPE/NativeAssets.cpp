@@ -3,6 +3,7 @@
 #include "AVPE/NativeAssets.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameDiscFiles.h"
 #include "AVPE/GameIdentity.h"
 #include "AVPE/NativeAssetByteTrace.h"
 #include "AVPE/NativeCdvdCompletion.h"
@@ -10,7 +11,10 @@
 #include "AVPE/NativeAssetStore.h"
 #include "AVPE/NativeLoadTiming.h"
 #include "AVPE/NativeMovieBiosBoundary.h"
+#include "CDVD/CDVDcommon.h"
 #include "VMManager.h"
+
+#include "fmt/format.h"
 
 #include <algorithm>
 #include <cctype>
@@ -97,6 +101,12 @@ namespace AVPE::NativeAssets
 			return guest_path;
 		}
 
+		// Set up for the tests of one unpacked store; the product reads the player's disc image.
+		bool UsesUnpackedStore()
+		{
+			return !NativeConfig::NativeAssetRoot().empty();
+		}
+
 		ParsedPath ParseSupportedPath(const std::string_view path)
 		{
 			constexpr std::string_view device = "cdrom0:";
@@ -115,8 +125,8 @@ namespace AVPE::NativeAssets
 			std::transform(relative.begin(), relative.end(), relative.begin(),
 				[](const unsigned char character) { return static_cast<char>(std::toupper(character)); });
 			const bool stream_namespace = relative.starts_with("STREAMS/");
-			const bool supported_namespace =
-				relative.starts_with("TBD/") || relative.starts_with("MOVIES/") || stream_namespace;
+			const bool supported_namespace = relative.starts_with("TBD/") || relative.starts_with("MOVIES/") ||
+			                                 stream_namespace || !UsesUnpackedStore();
 			if (!supported_namespace)
 				return {};
 			if (relative.ends_with(";1"))
@@ -150,14 +160,38 @@ namespace AVPE::NativeAssets
 				++observation->refused_count;
 		}
 
+		// What is not there falls through to the console's own driver, for its answer to that.
+		OpenResolution ResolveDiscFile(const std::string& relative)
+		{
+			if (CDVDsys_GetSourceType() != CDVD_SourceType::Iso)
+				return {};
+			const std::optional<GameDiscFiles::File> file =
+				GameDiscFiles::Process().Find(CDVDsys_GetFile(CDVD_SourceType::Iso), relative);
+			if (!file)
+				return {};
+			return {
+				.disposition = OpenDisposition::NativeFile,
+				.record =
+					{
+						.id = file->lsn,
+						.generation = file->generation,
+						.size = file->size,
+						.sha256 = fmt::format("disc sector {}", file->lsn),
+						.disc_lsn = file->lsn,
+					},
+			};
+		}
+
 		OpenResolution ResolveStoreFile(const std::string_view path, const bool streams_only)
 		{
 			const ParsedPath parsed = ParseSupportedPath(path);
 			const std::string_view configured_root = NativeConfig::NativeAssetRoot();
-			if (!IsTargetRecognized() || !parsed.supported_namespace || configured_root.empty())
+			if (!IsTargetRecognized() || !parsed.supported_namespace)
 				return {};
 			if (streams_only && !parsed.stream_namespace)
 				return {};
+			if (configured_root.empty())
+				return parsed.relative ? ResolveDiscFile(*parsed.relative) : OpenResolution{};
 			if (!parsed.relative)
 				return {.disposition = OpenDisposition::RefusedAccess};
 			if (streams_only && !parsed.relative->ends_with(".VAG") && !parsed.relative->ends_with(".ZIV"))
@@ -206,6 +240,8 @@ namespace AVPE::NativeAssets
 
 		const ParsedPath parsed = ParseSupportedPath(path);
 		if (!IsTargetRecognized() || !parsed.supported_namespace)
+			return {};
+		if ((!parsed.relative || !read_only) && !UsesUnpackedStore())
 			return {};
 		if (!parsed.relative)
 		{
@@ -340,6 +376,8 @@ namespace AVPE::NativeAssets
 
 	ReadResult Read(const NativeAssetStoreRecord& record, const u64 offset, const std::span<u8> destination)
 	{
+		if (record.disc_lsn)
+			return s_cache.ReadAt(record, offset, destination);
 		const NativeAssetStoreResult validation = s_store.Validate(record);
 		if (validation.disposition != NativeAssetStoreDisposition::Found)
 		{
@@ -454,6 +492,7 @@ namespace AVPE::NativeAssets
 		ResetGuestState();
 		s_cache.Unbind();
 		s_store.Unbind();
+		GameDiscFiles::Process().Close();
 	}
 
 	void NoteOriginalFallback(const std::string_view path)

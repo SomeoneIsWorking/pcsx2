@@ -2,7 +2,6 @@
 
 #include "AVPE/QuickSave.h"
 
-#include "AVPE/LoadPace.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionHudModel.h"
 #include "AVPE/MissionHudTheme.h"
@@ -149,10 +148,7 @@ namespace AVPE
 		// Its first argument, the mission's name, is never read.
 		EECallShuttle::Request save{.function = Symbol::SaveGame__8CProfileFPCcPCcii, .arguments = {profile, 0, 0, slot}};
 		save.can_execute = [read] {
-			if (!CanSave(read))
-				return false;
-			LoadPace::Process().Hurry();
-			return true;
+			return CanSave(read);
 		};
 		save.buffer.assign(title.begin(), title.end());
 		save.buffer.push_back(0);

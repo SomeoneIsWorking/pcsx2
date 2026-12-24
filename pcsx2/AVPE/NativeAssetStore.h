@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -30,6 +31,8 @@ namespace AVPE
 		std::filesystem::path path;
 		std::uint64_t size = 0;
 		std::string sha256;
+		// Set for a file of the disc image; it has no path, and its generation is the image's.
+		std::optional<std::uint32_t> disc_lsn;
 	};
 
 	struct NativeAssetStoreResult

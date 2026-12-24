@@ -71,6 +71,8 @@ public:
 	bool Detect(bool readType = true);
 
 	int ReadSync(u8* dst, uint lsn);
+	// The 2048 bytes a file system sees of each sector, whatever the image keeps around them.
+	bool ReadUserData(u8* dst, uint lsn, uint count);
 
 	void BeginRead2(uint lsn);
 	int FinishRead3(u8* dest, uint mode);

@@ -173,7 +173,9 @@ set(pcsx2Sources
 	AVPE/MenuPage.cpp
 	AVPE/PlayerDataFolder.cpp
 	AVPE/Firmware.cpp
+	AVPE/DiscDrive.cpp
 	AVPE/GameDisc.cpp
+	AVPE/GameDiscFiles.cpp
 	AVPE/PlayerSettings.cpp
 	AVPE/SettingsPage.cpp
 	AVPE/NativeUnitCommands.cpp

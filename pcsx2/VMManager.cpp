@@ -2943,7 +2943,7 @@ void VMManager::Internal::PollInputOnCPUThread()
 	AVPE::NativeMovieInput::PollOnCPUThread();
 	if (const std::optional<bool> fast = AVPE::LoadPace::Process().Field())
 	{
-		DevCon.WriteLn("AVPE: %s", *fast ? "loading, no speed limit" : "playing");
+		Console.WriteLn("AVPE: %s", *fast ? "loading, no speed limit" : "playing");
 		SetLimiterMode(*fast ? LimiterModeType::Unlimited : LimiterModeType::Nominal);
 	}
 

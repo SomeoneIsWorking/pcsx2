@@ -2,8 +2,11 @@
 
 #pragma once
 
+#include "AVPE/GuestSymbols.h"
 #include "common/Pcsx2Defs.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <optional>
 
@@ -16,6 +19,20 @@ namespace AVPE
 	public:
 		// Fields of the TV's 60 a second without either. A frame is two, a slow one a few more.
 		static inline constexpr u32 QuietFields = 10;
+
+		// Where the game sets out to load a level or a save, to write one or to list them. Fields need not go by to tell.
+		static inline constexpr std::array WorkPcs{
+			Symbol::ShellLoadLevel__6CShellFPCc,
+			Symbol::LoadGame__8CProfileFi,
+			Symbol::SaveGame__8CProfileFPCcPCcii,
+			Symbol::DeleteGame__8CProfileFi,
+			Symbol::BuildGameList__8CProfileFv,
+			Symbol::LoadProfile__8CProfileFi,
+			Symbol::SaveProfile__8CProfileFv,
+			Symbol::DeleteProfile__8CProfileFi,
+			Symbol::BuildProfileList__8CProfileFv,
+		};
+		static constexpr bool IsWorkPc(const u32 pc) { return std::ranges::find(WorkPcs, pc) != WorkPcs.end(); }
 
 		// The player's program only: the control tests measure loads at the guest's own speed.
 		void Enable() { m_enabled.store(true, std::memory_order_relaxed); }

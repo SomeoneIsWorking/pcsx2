@@ -81,7 +81,7 @@ namespace AVPE::NativeAssetFile
 
 	int Open(IOManFile** const file, const NativeAssetStoreRecord& record)
 	{
-		if (!file || record.generation == 0 || record.path.empty() || record.size > std::numeric_limits<s32>::max())
+		if (!file || record.generation == 0 || (record.path.empty() && !record.disc_lsn) || record.size > std::numeric_limits<s32>::max())
 			return -IOP_EIO;
 		*file = new (std::nothrow) File(record);
 		return *file ? 0 : -IOP_ENOMEM;

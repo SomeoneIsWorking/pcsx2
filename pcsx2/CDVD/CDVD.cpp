@@ -19,6 +19,7 @@
 #include "IopDma.h"
 #include "VMManager.h"
 
+#include "AVPE/DiscDrive.h"
 #include "AVPE/NativeMissionLoadTiming.h"
 
 #include "common/BitUtils.h"
@@ -76,6 +77,7 @@ static void CDVDSECTORREADY_INT(u32 eCycle)
 			eCycle *= 0.5f;
 	}
 
+	eCycle = AVPE::DiscDrive::Wait(eCycle, true);
 	AVPE::NativeMissionLoadTiming::NoteOpticalWait(
 		AVPE::NativeMissionLoadTiming::OpticalWaitKind::SectorReady, eCycle);
 	PSX_INT(IopEvt_CdvdSectorReady, eCycle);
@@ -91,6 +93,7 @@ static void CDVDREAD_INT(u32 eCycle)
 			eCycle *= 0.5f;
 	}
 
+	eCycle = AVPE::DiscDrive::Wait(eCycle, false);
 	AVPE::NativeMissionLoadTiming::NoteOpticalWait(
 		AVPE::NativeMissionLoadTiming::OpticalWaitKind::Read, eCycle);
 	PSX_INT(IopEvt_CdvdRead, eCycle);
@@ -102,6 +105,7 @@ static void CDVD_INT(int eCycle)
 		cdvdActionInterrupt();
 	else
 	{
+		eCycle = static_cast<int>(AVPE::DiscDrive::Wait(static_cast<u32>(eCycle), false));
 		AVPE::NativeMissionLoadTiming::NoteOpticalWait(
 			AVPE::NativeMissionLoadTiming::OpticalWaitKind::Action, static_cast<u32>(eCycle));
 		PSX_INT(IopEvt_Cdvd, eCycle);

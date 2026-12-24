@@ -2,6 +2,8 @@
 
 #include "AVPE/NativeAssetCache.h"
 
+#include "AVPE/GameDiscFiles.h"
+
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -141,7 +143,7 @@ namespace AVPE
 		NativeAssetCacheReadResult ReadAt(const NativeAssetStoreRecord& record, const std::uint64_t offset,
 			const std::span<std::uint8_t> destination)
 		{
-			if (record.generation == 0 || record.path.empty())
+			if (record.generation == 0 || (record.path.empty() && !record.disc_lsn))
 				return {.error = "native asset cache received an unadmitted record"};
 			SelectGeneration(record.generation);
 			if (destination.empty())
@@ -191,7 +193,17 @@ namespace AVPE
 					run_bytes += ExpectedPageBytes(record, run_page);
 				std::vector<std::uint8_t> buffer(run_bytes);
 
-				if (!source)
+				if (record.disc_lsn)
+				{
+					const GameDiscFiles::File file{
+						.lsn = *record.disc_lsn,
+						.size = static_cast<u32>(record.size),
+						.generation = record.generation,
+					};
+					if (!GameDiscFiles::Process().Read(file, run_offset, buffer))
+						return {.bytes_read = copied, .error = "the disc image could not be read"};
+				}
+				else if (!source)
 				{
 					source.emplace(record.path, std::ios::binary);
 					if (!*source)
@@ -199,16 +211,19 @@ namespace AVPE
 					transient_handles = 1;
 					peak_transient_handles = std::max(peak_transient_handles, transient_handles);
 				}
-				source->clear();
-				source->seekg(static_cast<std::streamoff>(run_offset));
-				if (!*source)
+				if (source)
 				{
-					transient_handles = 0;
-					return {.bytes_read = copied, .error = "native asset seek failed"};
+					source->clear();
+					source->seekg(static_cast<std::streamoff>(run_offset));
+					if (!*source)
+					{
+						transient_handles = 0;
+						return {.bytes_read = copied, .error = "native asset seek failed"};
+					}
+					source->read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
 				}
-				source->read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
-				const std::size_t source_bytes = static_cast<std::size_t>(source->gcount());
-				const bool source_error = source->bad();
+				const std::size_t source_bytes = source ? static_cast<std::size_t>(source->gcount()) : run_bytes;
+				const bool source_error = source && source->bad();
 
 				std::size_t installed_bytes = 0;
 				if (!source_error && source_bytes == run_bytes)
