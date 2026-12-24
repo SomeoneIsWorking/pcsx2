@@ -7,6 +7,7 @@
 #include "common/Pcsx2Defs.h"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <functional>
@@ -66,6 +67,11 @@ namespace AVPE
 			TextureMaker::Texture texture;
 		};
 
+		using Clock = std::chrono::steady_clock;
+		// A mission asks for most of its textures as it begins, when the game has much else to do.
+		static inline constexpr std::chrono::seconds Quiet{3};
+		static inline constexpr std::chrono::seconds LongestQuiet{15};
+
 		std::string PathOf(const std::string& name) const;
 		void Work();
 
@@ -81,6 +87,9 @@ namespace AVPE
 		std::mutex m_mutex;
 		std::condition_variable m_wake;
 		std::deque<Job> m_jobs;
+		// The first of these jobs, and the last.
+		Clock::time_point m_first_asked;
+		Clock::time_point m_last_asked;
 		std::vector<Finished> m_finished;
 		std::shared_ptr<const TextureMaker> m_maker;
 		std::vector<std::thread> m_workers;

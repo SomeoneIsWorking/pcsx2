@@ -34,7 +34,7 @@ namespace AVPE
 		static std::optional<PictureNetwork> Read(std::span<const u8> file);
 		static size_t FileSize();
 
-		// Nothing if stop came true, which is asked between the layers.
+		// Nothing if stop came true, which is asked at each row.
 		std::optional<Picture> Enlarge(const Picture& picture, const std::function<bool()>& stop) const;
 
 	private:

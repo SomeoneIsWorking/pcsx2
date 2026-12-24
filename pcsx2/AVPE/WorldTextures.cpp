@@ -115,6 +115,9 @@ namespace AVPE
 			for (u32 worker = 0; worker < workers; worker++)
 				m_workers.emplace_back([this] { Work(); });
 		}
+		m_last_asked = Clock::now();
+		if (m_jobs.empty())
+			m_first_asked = m_last_asked;
 		m_jobs.push_back({name, std::move(texture)});
 		m_wake.notify_one();
 	}
@@ -142,8 +145,13 @@ namespace AVPE
 			{
 				std::unique_lock lock(m_mutex);
 				m_wake.wait(lock, [this, &stop] { return stop() || !m_jobs.empty(); });
+				const auto begin = [this] { return std::min(m_last_asked + Quiet, m_first_asked + LongestQuiet); };
+				while (!stop() && Clock::now() < begin())
+					m_wake.wait_until(lock, begin());
 				if (stop())
 					return;
+				if (m_jobs.empty())
+					continue;
 				job = std::move(m_jobs.front());
 				m_jobs.pop_front();
 				if (!m_maker)
@@ -160,7 +168,7 @@ namespace AVPE
 				}
 				maker = m_maker;
 			}
-			const auto begun = std::chrono::steady_clock::now();
+			const auto begun = Clock::now();
 			std::optional<TextureMaker::Made> made = maker->Make(job.texture, stop);
 			if (!made)
 				return;
@@ -172,7 +180,7 @@ namespace AVPE
 			if (!FileSystem::WriteBinaryFile(beside.c_str(), file.data(), file.size()) || !FileSystem::RenamePath(beside.c_str(), path.c_str(), &error))
 				lucent::warn("avpe-textures", "could not keep {}: {}", path, error.GetDescription());
 			lucent::debug("avpe-textures", "{} made in {} ms", job.name,
-				std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begun).count());
+				std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - begun).count());
 			std::lock_guard lock(m_mutex);
 			m_finished.push_back({std::move(job.name), std::move(*made)});
 		}

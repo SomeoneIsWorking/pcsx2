@@ -27,89 +27,88 @@ namespace AVPE
 			std::memcpy(&lanes, from, sizeof(lanes));
 		}
 
+		// One row of a layer. A row holds the features of its pixels one after the other, with an empty pixel at each end.
 		struct Work
 		{
-			const float* input;
+			// Above, at and below it.
+			std::array<const float*, 3> input;
 			float* output;
 			u32 inputs;
 			u32 outputs;
 			u32 width;
-			u32 height;
 			const float* weights;
 			const float* bias;
 			// Null for the last layer.
 			const float* slopes;
 		};
 
-		// A picture of features with one empty pixel around it.
-		size_t PaddedSize(const u32 width, const u32 height, const u32 features)
+		size_t RowSize(const u32 width, const u32 features)
 		{
-			return static_cast<size_t>(width + 2) * (height + 2) * features;
+			return static_cast<size_t>(width + 2) * features;
 		}
 
+		// Adds what one place of the 3 by 3 gives to the group.
 		template <u32 Pixels>
-		[[gnu::always_inline]] inline void ConvolvePixels(const Work& work, const u32 group, const float* const centre, float* const output)
+		[[gnu::always_inline]] inline void AddPlace(const Work& work, const float* weights, const float* const from, float* const output)
 		{
 			Lanes sums[Pixels][GroupLanes];
 			for (u32 pixel = 0; pixel < Pixels; pixel++)
 				for (u32 lane = 0; lane < GroupLanes; lane++)
-					Load(sums[pixel][lane], work.bias + group * Group + lane * LaneCount);
-			const float* weights = work.weights + static_cast<size_t>(group) * Around * work.inputs * Group;
-			const ptrdiff_t row = static_cast<ptrdiff_t>(work.width + 2) * work.inputs;
-			for (ptrdiff_t y = -1; y <= 1; y++)
+					Load(sums[pixel][lane], output + pixel * work.outputs + lane * LaneCount);
+			for (u32 input = 0; input < work.inputs; input++, weights += Group)
 			{
-				for (ptrdiff_t x = -1; x <= 1; x++)
-				{
-					const float* const from = centre + y * row + x * static_cast<ptrdiff_t>(work.inputs);
-					for (u32 input = 0; input < work.inputs; input++, weights += Group)
-					{
-						Lanes weight[GroupLanes];
-						for (u32 lane = 0; lane < GroupLanes; lane++)
-							Load(weight[lane], weights + lane * LaneCount);
-						for (u32 pixel = 0; pixel < Pixels; pixel++)
-						{
-							const float value = from[pixel * work.inputs + input];
-							for (u32 lane = 0; lane < GroupLanes; lane++)
-							{
-#pragma clang fp contract(fast)
-								sums[pixel][lane] += weight[lane] * value;
-							}
-						}
-					}
-				}
-			}
-			const Lanes nothing = {};
-			for (u32 pixel = 0; pixel < Pixels; pixel++)
-			{
+				Lanes weight[GroupLanes];
 				for (u32 lane = 0; lane < GroupLanes; lane++)
+					Load(weight[lane], weights + lane * LaneCount);
+				for (u32 pixel = 0; pixel < Pixels; pixel++)
 				{
-					Lanes& sum = sums[pixel][lane];
-					const size_t at = group * Group + lane * LaneCount;
-					if (work.slopes)
+					const float value = from[pixel * work.inputs + input];
+					for (u32 lane = 0; lane < GroupLanes; lane++)
 					{
-						Lanes slope;
-						Load(slope, work.slopes + at);
-						sum = sum < nothing ? sum * slope : sum;
+#pragma clang fp contract(fast)
+						sums[pixel][lane] += weight[lane] * value;
 					}
-					std::memcpy(output + pixel * work.outputs + at, &sum, sizeof(sum));
 				}
 			}
+			for (u32 pixel = 0; pixel < Pixels; pixel++)
+				for (u32 lane = 0; lane < GroupLanes; lane++)
+					std::memcpy(output + pixel * work.outputs + lane * LaneCount, &sums[pixel][lane], sizeof(Lanes));
 		}
 
+		// Place by place over the whole row, so that the weights in use stay in the processor's nearest memory.
 		[[gnu::always_inline]] inline void ConvolveWith(const Work& work)
 		{
+			float* const output = work.output + work.outputs;
+			for (u32 x = 0; x < work.width; x++)
+				std::memcpy(output + static_cast<size_t>(x) * work.outputs, work.bias, work.outputs * sizeof(float));
+			const float* weights = work.weights;
 			for (u32 group = 0; group < work.outputs / Group; group++)
 			{
-				for (u32 y = 0; y < work.height; y++)
+				for (u32 place = 0; place < Around; place++, weights += static_cast<size_t>(work.inputs) * Group)
 				{
-					const size_t first = static_cast<size_t>(y + 1) * (work.width + 2) + 1;
-					const float* const centre = work.input + first * work.inputs;
-					float* const output = work.output + first * work.outputs;
+					const float* const from = work.input[place / 3] + static_cast<size_t>(place % 3) * work.inputs;
+					float* const to = output + static_cast<size_t>(group) * Group;
 					u32 x = 0;
 					for (; x + PixelsAtOnce <= work.width; x += PixelsAtOnce)
-						ConvolvePixels<PixelsAtOnce>(work, group, centre + static_cast<size_t>(x) * work.inputs, output + static_cast<size_t>(x) * work.outputs);
+						AddPlace<PixelsAtOnce>(work, weights, from + static_cast<size_t>(x) * work.inputs, to + static_cast<size_t>(x) * work.outputs);
 					for (; x < work.width; x++)
-						ConvolvePixels<1>(work, group, centre + static_cast<size_t>(x) * work.inputs, output + static_cast<size_t>(x) * work.outputs);
+						AddPlace<1>(work, weights, from + static_cast<size_t>(x) * work.inputs, to + static_cast<size_t>(x) * work.outputs);
+				}
+			}
+			if (!work.slopes)
+				return;
+			const Lanes nothing = {};
+			for (u32 x = 0; x < work.width; x++)
+			{
+				for (u32 at = 0; at < work.outputs; at += LaneCount)
+				{
+					float* const feature = output + static_cast<size_t>(x) * work.outputs + at;
+					Lanes sum;
+					Lanes slope;
+					Load(sum, feature);
+					Load(slope, work.slopes + at);
+					sum = sum < nothing ? sum * slope : sum;
+					std::memcpy(feature, &sum, sizeof(sum));
 				}
 			}
 		}
@@ -209,32 +208,56 @@ namespace AVPE
 	{
 		const u32 width = picture.width;
 		const u32 height = picture.height;
-		std::vector<float> input(PaddedSize(width, height, 3));
-		for (u32 y = 0; y < height; y++)
-			std::copy_n(picture.colours.data() + static_cast<size_t>(y) * width * 3, static_cast<size_t>(width) * 3, input.data() + (static_cast<size_t>(y + 1) * (width + 2) + 1) * 3);
-		std::vector<float> output;
+		constexpr u32 RowsKept = 3;
+		// Of each layer's input the last three rows. All layers go down the picture together, each a row behind the one before,
+		// so that little memory is in use at a time: the game and the graphics card need the way to it.
+		std::vector<std::vector<float>> kept;
 		for (const Layer& layer : m_layers)
+			kept.emplace_back(RowSize(width, layer.inputs) * RowsKept);
+		const u32 outputs = m_layers.back().outputs;
+		std::vector<float> last(RowSize(width, outputs));
+		const std::vector<float> empty(RowSize(width, Features));
+		const auto kept_row = [&kept, width, this](const u32 layer, const u32 y) { return kept[layer].data() + (y % RowsKept) * RowSize(width, m_layers[layer].inputs); };
+
+		Picture made{.width = width * Times, .height = height * Times, .colours = {}};
+		made.colours.resize(static_cast<size_t>(made.width) * made.height * 3);
+		const auto put = [&](const u32 y) {
+			for (u32 part = 0; part < Times; part++)
+			{
+				float* pixel = made.colours.data() + (static_cast<size_t>(y) * Times + part) * made.width * 3;
+				for (u32 x = 0; x < made.width; x++, pixel += 3)
+				{
+					const float* const features = last.data() + static_cast<size_t>(x / Times + 1) * outputs;
+					const float* const old = picture.colours.data() + (static_cast<size_t>(y) * width + x / Times) * 3;
+					for (u32 colour = 0; colour < 3; colour++)
+						pixel[colour] = old[colour] + features[colour * Times * Times + part * Times + x % Times];
+				}
+			}
+		};
+
+		for (u32 step = 0; step < height + Layers; step++)
 		{
 			if (stop())
 				return std::nullopt;
-			// Empty around it, whatever the last layer left there.
-			output.assign(PaddedSize(width, height, layer.outputs), 0.0f);
-			Convolve({input.data(), output.data(), layer.inputs, layer.outputs, width, height, layer.weights.data(), layer.bias.data(), layer.slopes.empty() ? nullptr : layer.slopes.data()});
-			std::swap(input, output);
-		}
-
-		const u32 outputs = m_layers.back().outputs;
-		Picture made{.width = width * Times, .height = height * Times, .colours = {}};
-		made.colours.resize(static_cast<size_t>(made.width) * made.height * 3);
-		for (u32 y = 0; y < made.height; y++)
-		{
-			for (u32 x = 0; x < made.width; x++)
+			if (step < height)
+				std::copy_n(picture.colours.data() + static_cast<size_t>(step) * width * 3, static_cast<size_t>(width) * 3, kept_row(0, step) + 3);
+			for (u32 index = 0; index < Layers; index++)
 			{
-				const float* const features = input.data() + (static_cast<size_t>(y / Times + 1) * (width + 2) + x / Times + 1) * outputs;
-				const float* const old = picture.colours.data() + (static_cast<size_t>(y / Times) * width + x / Times) * 3;
-				float* const pixel = made.colours.data() + (static_cast<size_t>(y) * made.width + x) * 3;
-				for (u32 colour = 0; colour < 3; colour++)
-					pixel[colour] = old[colour] + features[colour * Times * Times + (y % Times) * Times + x % Times];
+				if (step < index + 1 || step - index - 1 >= height)
+					continue;
+				const u32 y = step - index - 1;
+				const Layer& layer = m_layers[index];
+				const bool is_last = index + 1 == Layers;
+				Convolve({.input = {y == 0 ? empty.data() : kept_row(index, y - 1), kept_row(index, y), y + 1 == height ? empty.data() : kept_row(index, y + 1)},
+					.output = is_last ? last.data() : kept_row(index + 1, y),
+					.inputs = layer.inputs,
+					.outputs = layer.outputs,
+					.width = width,
+					.weights = layer.weights.data(),
+					.bias = layer.bias.data(),
+					.slopes = layer.slopes.empty() ? nullptr : layer.slopes.data()});
+				if (is_last)
+					put(y);
 			}
 		}
 		return made;
