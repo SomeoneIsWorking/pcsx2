@@ -154,6 +154,56 @@ static LONG NTAPI ExceptionHandler(PEXCEPTION_POINTERS exi)
 	return EXCEPTION_CONTINUE_SEARCH;
 }
 
+#ifdef _M_X64
+// Whether the way back from here leads through generated code. Windows finds no handler beyond it, so it would end the
+// process without asking the filter above.
+static bool IsUnderGeneratedCode(const CONTEXT& start)
+{
+	CONTEXT context = start;
+	for (int depth = 0; depth < 64 && context.Rip != 0; depth++)
+	{
+		PVOID module = nullptr;
+		if (!RtlPcToFileHeader(reinterpret_cast<PVOID>(context.Rip), &module))
+			return true;
+		// Other libraries may have handlers of their own.
+		if (module != GetModuleHandleW(nullptr))
+			return false;
+
+		DWORD64 image_base = 0;
+		if (const PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context.Rip, &image_base, nullptr))
+		{
+			PVOID handler_data = nullptr;
+			DWORD64 frame = 0;
+			RtlVirtualUnwind(UNW_FLAG_NHANDLER, image_base, context.Rip, function, &context, &handler_data, &frame, nullptr);
+		}
+		else
+		{
+			// A function that touches no register to be kept: the return address is on top of the stack.
+			context.Rip = *reinterpret_cast<const DWORD64*>(context.Rsp);
+			context.Rsp += sizeof(DWORD64);
+		}
+	}
+	return false;
+}
+
+static LONG NTAPI GeneratedCodeExceptionHandler(PEXCEPTION_POINTERS exi)
+{
+	switch (exi->ExceptionRecord->ExceptionCode)
+	{
+		case EXCEPTION_ACCESS_VIOLATION:
+		case EXCEPTION_ILLEGAL_INSTRUCTION:
+		case EXCEPTION_PRIV_INSTRUCTION:
+		case EXCEPTION_INT_DIVIDE_BY_ZERO:
+			if (!s_in_crash_handler && IsUnderGeneratedCode(*exi->ContextRecord))
+				return ExceptionHandler(exi);
+			break;
+		default:
+			break;
+	}
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 bool CrashHandler::Install()
 {
 	// load dbghelp at install/startup, that way we're not LoadLibrary()'ing after a crash
@@ -163,6 +213,10 @@ bool CrashHandler::Install()
 		s_dbghelp_module.Adopt(mod);
 
 	SetUnhandledExceptionFilter(ExceptionHandler);
+#ifdef _M_X64
+	// The last of its kind, behind the core's own handler for page faults.
+	AddVectoredExceptionHandler(0, GeneratedCodeExceptionHandler);
+#endif
 	return true;
 }
 
