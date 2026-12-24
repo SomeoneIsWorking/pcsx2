@@ -267,6 +267,34 @@ namespace
 		EXPECT_EQ(FindRun(same, 0, 8, 0).length, 0);
 	}
 
+	TEST(NativeSaveSearchTest, FindsWhatLookingAtEachPlaceInTurnFinds)
+	{
+		using AVPE::NativeSaveSearch::Run;
+		std::vector<u16> words(700);
+		u32 random = 1;
+		for (u16& word : words)
+		{
+			random = random * 1103515245 + 12345;
+			word = static_cast<u16>((random >> 16) % 3);
+		}
+		for (u32 next = 0; next < 640; next += 7)
+		{
+			for (const s32 at_least_over : {0, 1, 5})
+			{
+				Run expected{.length = 0};
+				for (u32 start = 0; start < next; start++)
+				{
+					s32 length = 0;
+					while (length < 31 && start + length < next && words[start + length] == words[next + length])
+						length++;
+					if (length > std::max(expected.length, at_least_over))
+						expected = {.start = start, .length = length};
+				}
+				EXPECT_EQ(AVPE::NativeSaveSearch::FindRun(words, next, 31, at_least_over), expected) << next;
+			}
+		}
+	}
+
 	TEST(NativeClockTest, WritesTwoDecimalDigitsInEachByte)
 	{
 		std::tm time{};

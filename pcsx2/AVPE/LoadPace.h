@@ -22,6 +22,8 @@ namespace AVPE
 
 		// EE thread: the game ran a frame, or decoded a film's picture.
 		void Beat();
+		// CPU thread: what comes now is work, not play, so do not wait to find out.
+		void Hurry() { m_quiet = QuietFields; }
 		// CPU thread, once a field: whether to run without a limit, when that changes.
 		std::optional<bool> Field();
 

@@ -37,6 +37,8 @@ namespace AVPE
 		// Host thread, before the game runs; without it the library is left alone.
 		void Use(std::filesystem::path root);
 		bool ShouldInstrumentEePc(u32 pc) const;
+		// CPU thread; null without one.
+		const NativeSaveFolder* Folder() const { return m_folder.has_value() ? &*m_folder : nullptr; }
 		// EE thread: makes the calls return at once; what they return is Answer's. Messages about them no longer wait.
 		static void Install(const Guest& guest);
 		// EE thread, at a call's first instruction.

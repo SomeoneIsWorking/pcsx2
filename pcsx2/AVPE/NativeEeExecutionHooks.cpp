@@ -33,6 +33,8 @@
 #include "AVPE/NativeTbdText.h"
 #include "AVPE/NativeTitleTransition.h"
 #include "AVPE/NativeWideView.h"
+#include "AVPE/QuickSave.h"
+#include "AVPE/SaveSlots.h"
 #include "AVPE/NativeCameraOrbit.h"
 #include "AVPE/NativeProfileName.h"
 #include "R5900.h"
@@ -111,7 +113,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
 		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
-		       pc == NativeMissionEnd::FirstFocusPc ||
+		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
@@ -161,9 +163,20 @@ namespace AVPE::NativeEeExecutionHooks
 		if (pc == MissionHud::FramePc)
 			NativeCameraOrbit::Process().Step(NativeCameraOrbit::Guest::Live());
 		if (pc == MissionHud::FramePc)
+			QuickSave::Process().ObserveFrame(MissionHud::Guest::Live().read);
+		if (pc == MissionHud::FramePc)
 			NativeProfileName::Process().Step(NativeProfileName::Guest::Live(), !InputLayout::Process().IsController());
 		if (pc == MissionHud::FramePc)
 			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
+		if (pc == SaveSlots::RowPc)
+		{
+			cpuRegs.GPR.n.s0.UD[0] = SaveSlots::Process().NextRow(cpuRegs.GPR.n.s0.UL[0]);
+		}
+		else if (SaveSlots::ShouldInstrumentEePc(pc))
+		{
+			SaveSlots::Process().Count(NativeProfileName::Guest::Live(), cpuRegs.GPR.n.a0.UL[0],
+				pc == SaveSlots::ActivatedPc || cpuRegs.GPR.n.a1.UL[0] != 0, QuickSave::SavesOfProfile(MissionHud::Guest::Live().read));
+		}
 		if (pc == NativeMissionEnd::FirstFocusPc)
 			NativeMissionEnd::ChooseFirst(NativeProfileName::Guest::Live(), cpuRegs.GPR.n.s1.UL[0]);
 		if (pc == NativeUnitCommands::InputProcessPc)

@@ -9,6 +9,7 @@
 namespace
 {
 	using AVPE::QuickSave;
+	using AVPE::SaveSlots;
 	using AVPE::NativeMenuInput::Result;
 	using AVPE::NativeMenuInput::Status;
 	namespace Symbol = AVPE::Symbol;
@@ -63,43 +64,43 @@ namespace
 
 	TEST_F(QuickSaveTest, OnlyAWholeSaveOfThisProfileCounts)
 	{
-		EXPECT_TRUE(QuickSave::IsListed(read));
+		EXPECT_TRUE(QuickSave::IsListed(read, 4));
 		for (const u32 address : {Def, Def + QuickSave::DefProfileOffset, Def + QuickSave::DefRevisionOffset, Def + QuickSave::DefDataSizeOffset, Defs + 16})
 		{
 			const u32 before = std::exchange(words[address], 0);
-			EXPECT_FALSE(QuickSave::IsListed(read)) << std::hex << address;
+			EXPECT_FALSE(QuickSave::IsListed(read, 4)) << std::hex << address;
 			words[address] = before;
 		}
 		words[Symbol::GameList + 4] = 4;
-		EXPECT_FALSE(QuickSave::IsListed(read));
+		EXPECT_FALSE(QuickSave::IsListed(read, 4));
 	}
 
 	TEST_F(QuickSaveTest, TheCountOfSavesIsPutBackBeforeAnythingElse)
 	{
-		for (const auto& calls : {QuickSave::SaveCalls(Profile, "Quick save", &outcome, read), QuickSave::LoadCalls(Profile, Shell, &outcome, read)})
+		for (const auto& calls : {QuickSave::SaveCalls(Profile, 4, "Quick save", &outcome, read), QuickSave::LoadCalls(Profile, 4, Shell, &outcome, read)})
 		{
-			u64 slots = QuickSave::GameSlots;
+			u64 slots = SaveSlots::OfTheGame;
 			for (const auto& call : calls)
 			{
 				if (call.function == Symbol::memset)
 				{
-					EXPECT_EQ(call.arguments[0], Profile + QuickSave::SlotsOffset);
+					EXPECT_EQ(call.arguments[0], Profile + SaveSlots::CountOffset);
 					EXPECT_EQ(call.arguments[2], 1u);
 					slots = call.arguments[1];
 				}
-				else if (slots != QuickSave::GameSlots)
+				else if (slots != SaveSlots::OfTheGame)
 				{
 					// Only the listing runs with five.
 					EXPECT_EQ(call.function, Symbol::GameName__8CProfileFi);
 				}
 			}
-			EXPECT_EQ(slots, QuickSave::GameSlots);
+			EXPECT_EQ(slots, SaveSlots::OfTheGame);
 		}
 	}
 
 	TEST_F(QuickSaveTest, WithoutASaveNothingIsLoaded)
 	{
-		const auto calls = QuickSave::LoadCalls(Profile, Shell, &outcome, read);
+		const auto calls = QuickSave::LoadCalls(Profile, 4, Shell, &outcome, read);
 		EXPECT_EQ(calls.back().function, Symbol::LoadGame__6CShellFi);
 		EXPECT_TRUE(calls.back().can_execute());
 		EXPECT_EQ(outcome.load(), QuickSave::Outcome::Done);
@@ -121,5 +122,32 @@ namespace
 		EXPECT_TRUE(QuickSave::LoadsFrom(menu, false));
 		menu.menu_vtable = Symbol::__vt__13GLoadGameMenu;
 		EXPECT_FALSE(QuickSave::LoadsFrom(menu, true));
+	}
+
+	TEST(QuickSave, AnAutosaveIsDueByTheGamesOwnTime)
+	{
+		QuickSave::PlayedTime played;
+		// The time of a loaded save, or of the mission before.
+		float time = 900.0f;
+		EXPECT_FALSE(played.Step(Hud, time));
+		const auto play = [&](const float seconds, const u32 mission) {
+			bool due = false;
+			for (const float end = time + seconds; time < end; time += 1.0f)
+				due = played.Step(mission, time);
+			return due;
+		};
+		EXPECT_FALSE(play(QuickSave::AutosaveInterval - 5.0f, Hud));
+		// The time stands still in a menu.
+		for (int frame = 0; frame < 1000; frame++)
+			EXPECT_FALSE(played.Step(Hud, time));
+		EXPECT_TRUE(play(10.0f, Hud));
+		played.Restart();
+		EXPECT_FALSE(play(10.0f, Hud));
+		EXPECT_FALSE(play(QuickSave::AutosaveInterval - 5.0f, Hud + 16));
+		// A save loaded, earlier or later.
+		time = 10.0f;
+		EXPECT_FALSE(play(QuickSave::AutosaveInterval - 5.0f, Hud + 16));
+		time += 500.0f;
+		EXPECT_FALSE(play(QuickSave::AutosaveInterval - 5.0f, Hud + 16));
 	}
 } // namespace

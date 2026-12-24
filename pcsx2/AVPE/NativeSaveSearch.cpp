@@ -103,20 +103,39 @@ namespace AVPE::NativeSaveSearch
 	Run FindRun(const std::span<const u16> words, const u32 next, const s32 longest, const s32 at_least_over)
 	{
 		Run best{.length = 0};
-		s32 over = at_least_over;
-		for (u32 start = 0; start < next; start++)
+		s32 over = std::max(at_least_over, 0);
+		const u16* const following = words.data() + next;
+		// A run that is long enough has the next words' first at its start and their last needed one after it. Few places have
+		// both, so a block at a time is asked for any, which the compiler makes one comparison of many words.
+		constexpr u32 Block = 64;
+		for (u32 start = 0; over < longest && start + static_cast<u32>(over) < next;)
 		{
-			if (words[start] != words[next])
-				continue;
-			s32 length = 1;
-			while (length < longest && start + length < next && words[start + length] == words[next + length])
-				length++;
-			if (length <= over)
-				continue;
-			best = {.start = start, .length = length};
-			over = length;
-			if (length >= longest)
-				break;
+			const u16* const first = words.data() + start;
+			const u16* const last = first + over;
+			if (start + static_cast<u32>(over) + Block <= next)
+			{
+				u16 any = 0;
+				for (u32 index = 0; index < Block; index++)
+					any |= static_cast<u16>((first[index] == following[0]) & (last[index] == following[over]));
+				if (any == 0)
+				{
+					start += Block;
+					continue;
+				}
+			}
+			const u32 end = std::min(start + Block, next);
+			for (; start < end; start++)
+			{
+				if (words[start] != following[0])
+					continue;
+				s32 length = 1;
+				while (length < longest && start + length < next && words[start + length] == following[length])
+					length++;
+				if (length <= over)
+					continue;
+				best = {.start = start, .length = length};
+				over = length;
+			}
 		}
 		return best;
 	}

@@ -1,4 +1,4 @@
-// Quick save and quick load, in a slot the game's own lists do not show. Fork-local.
+// Quick save, quick load and autosaves, by the game's own functions. Fork-local.
 
 #pragma once
 
@@ -7,6 +7,7 @@
 #include "AVPE/NativeInputCallbacks.h"
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/PresentedDisplay.h"
+#include "AVPE/SaveSlots.h"
 
 #include <atomic>
 #include <chrono>
@@ -18,21 +19,19 @@
 
 namespace AVPE
 {
-	// A profile has four saves, the files 0.SAV to 3.SAV. The game counts them by a field of its CProfile, so while that
-	// says five its own functions list, write and load a fifth, and nothing else ever touches that one.
 	class QuickSave final
 	{
 	public:
-		static inline constexpr u32 Slot = 4;
-		static inline constexpr u32 GameSlots = 4;
+		// Of the game's own time, which stands still in menus.
+		static inline constexpr float AutosaveInterval = 300.0f;
 
-		static inline constexpr u32 ProfileInstance = Symbol::pThe__8CProfile;
+		static inline constexpr u32 ProfileInstance = SaveSlots::ProfileInstance;
 		static inline constexpr u32 ShellInstance = Symbol::pThe__6CShell;
 		static inline constexpr u32 HudInstance = Symbol::pThe__11GInGameMenu;
 		static inline constexpr u32 DataSizeOffset = 0x1C;
 		static inline constexpr u32 RevisionOffset = 0x20;
-		static inline constexpr u32 SlotsOffset = 0x24;
 		// Of a CProfileDef, the record at a save's start. The revision is written last, once all else is.
+		static inline constexpr u32 DefPathOffset = 0x80;
 		static inline constexpr u32 DefProfileOffset = 0x100;
 		static inline constexpr u32 DefRevisionOffset = 0x108;
 		static inline constexpr u32 DefDataSizeOffset = 0x110;
@@ -45,8 +44,10 @@ namespace AVPE
 		// Guest state, on the CPU thread.
 		static bool CanSave(const Read& read);
 		static bool HasProfile(const Read& read);
-		// Whether the listed fifth save is whole and this profile's.
-		static bool IsListed(const Read& read);
+		// Whether the listed save is whole and this profile's.
+		static bool IsListed(const Read& read, u32 slot);
+		// Of the profile in use.
+		static std::vector<SaveSlots::Save> SavesOfProfile(const Read& read);
 		// The menus from which a load leaves nothing half done; the saves' own lists are not among them.
 		static bool LoadsFrom(const NativeMenuInput::Result& menu, bool in_mission);
 
@@ -56,9 +57,33 @@ namespace AVPE
 			Done,
 			Failed,
 		};
-		static std::vector<EECallShuttle::Request> SaveCalls(u32 profile, std::string_view title, std::atomic<Outcome>* outcome, const Read& read);
-		static std::vector<EECallShuttle::Request> LoadCalls(u32 profile, u32 shell, std::atomic<Outcome>* outcome, const Read& read);
+		static std::vector<EECallShuttle::Request> SaveCalls(
+			u32 profile, u32 slot, std::string_view title, std::atomic<Outcome>* outcome, const Read& read);
+		static std::vector<EECallShuttle::Request> LoadCalls(
+			u32 profile, u32 slot, u32 shell, std::atomic<Outcome>* outcome, const Read& read);
 
+		// Time played since the last save or load.
+		class PlayedTime final
+		{
+		public:
+			// The mission's object and the game's time; true once it is time to save.
+			bool Step(u32 mission, float game_time);
+			void Restart() { m_played = 0.0f; }
+
+		private:
+			// Seconds; more is no frame.
+			static inline constexpr float LongestStep = 5.0f;
+
+			u32 m_mission = 0;
+			float m_last = 0.0f;
+			float m_played = 0.0f;
+		};
+
+		void EnableAutosaves(bool enabled) { m_autosaves.store(enabled, std::memory_order_relaxed); }
+		bool HasAutosaves() const { return m_autosaves.load(std::memory_order_relaxed); }
+
+		// EE thread, once a frame.
+		void ObserveFrame(const Read& read);
 		// Host input thread.
 		void Save();
 		void Load();
@@ -74,10 +99,13 @@ namespace AVPE
 		{
 			None,
 			Saving,
+			Autosaving,
 			Loading,
 			// The loaded mission shows its briefing again, which the player has read.
 			Briefing,
 		};
+		bool Queue(Work work);
+		void AutosaveWhenDue();
 		void Say(std::string message);
 		void SkipBriefing();
 
@@ -85,6 +113,11 @@ namespace AVPE
 		Clock::time_point m_since;
 		Clock::time_point m_last_press;
 		std::atomic<Outcome> m_outcome{Outcome::Pending};
+		std::atomic_bool m_autosaves{true};
+		std::atomic_bool m_autosave_due{false};
+		Clock::time_point m_last_try;
+		// CPU thread.
+		PlayedTime m_played;
 
 		mutable std::mutex m_mutex;
 		std::string m_message;

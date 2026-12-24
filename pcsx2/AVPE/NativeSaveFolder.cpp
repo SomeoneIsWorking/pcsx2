@@ -170,6 +170,20 @@ namespace AVPE
 		return fs::remove(*path, error) ? 0 : Denied;
 	}
 
+	std::vector<u8> NativeSaveFolder::StartOf(const std::string_view name, const size_t size) const
+	{
+		const std::optional<fs::path> path = PathOf(name);
+		std::vector<u8> bytes;
+		if (!path.has_value())
+			return bytes;
+		const auto file = FileSystem::OpenManagedCFile(path->string().c_str(), "rb");
+		if (!file)
+			return bytes;
+		bytes.resize(size);
+		bytes.resize(std::fread(bytes.data(), 1, size, file.get()));
+		return bytes;
+	}
+
 	std::vector<NativeSaveFolder::Entry> NativeSaveFolder::List(const std::string_view pattern) const
 	{
 		const size_t slash = pattern.rfind('/');

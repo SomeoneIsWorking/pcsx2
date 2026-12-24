@@ -1,10 +1,13 @@
-// Quick save and quick load, in a slot the game's own lists do not show. Fork-local.
+// Quick save, quick load and autosaves, by the game's own functions. Fork-local.
 
 #include "AVPE/QuickSave.h"
 
+#include "AVPE/LoadPace.h"
 #include "AVPE/MissionHud.h"
+#include "AVPE/MissionHudModel.h"
 #include "AVPE/MissionHudTheme.h"
 #include "AVPE/MissionIntro.h"
+#include "AVPE/NativeSaveCalls.h"
 #include "ImGui/ImGuiManager.h"
 
 #include "imgui.h"
@@ -13,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <ctime>
 #include <utility>
@@ -28,6 +32,8 @@ namespace AVPE
 		constexpr auto LongestCall = 10s;
 		constexpr auto LongestBriefing = 30s;
 		constexpr auto PressInterval = 300ms;
+		// While something keeps an autosave that is due from being made.
+		constexpr auto RetryInterval = 1s;
 
 		QuickSave s_process_quick_save;
 
@@ -46,28 +52,32 @@ namespace AVPE
 			return ReadByte(read, address, &value) && value == 0;
 		}
 
-		// Lists the saves, the fifth too. The game's own lists are made anew each time they are shown.
-		std::vector<EECallShuttle::Request> ListCalls(const u32 profile)
+		// Lists the saves up to this one. The game's own lists are made anew each time they are shown.
+		std::vector<EECallShuttle::Request> ListCalls(const u32 profile, const u32 slot)
 		{
 			const auto count = [profile](const u32 slots) {
-				return EECallShuttle::Request{.function = Symbol::memset, .arguments = {profile + QuickSave::SlotsOffset, slots, 1, 0}};
+				return EECallShuttle::Request{.function = Symbol::memset, .arguments = {profile + SaveSlots::CountOffset, slots, 1, 0}};
 			};
 			constexpr u64 Forget = ~u64{0};
 			return {
 				{.function = Symbol::SetTarget__8CProfileFi, .arguments = {profile, 0, 0, 0}},
 				{.function = Symbol::GameName__8CProfileFi, .arguments = {profile, Forget, 0, 0}},
-				count(QuickSave::Slot + 1),
-				{.function = Symbol::GameName__8CProfileFi, .arguments = {profile, QuickSave::Slot, 0, 0}},
-				count(QuickSave::GameSlots),
+				count(std::max(slot + 1, SaveSlots::OfTheGame)),
+				{.function = Symbol::GameName__8CProfileFi, .arguments = {profile, slot, 0, 0}},
+				count(SaveSlots::OfTheGame),
 			};
 		}
 
-		std::string Title()
+		std::tm Now()
 		{
 			const std::time_t now = std::time(nullptr);
-			std::array<char, 64> text{};
-			std::strftime(text.data(), text.size(), "Quick save\n%Y/%m/%d %H:%M", std::localtime(&now));
-			return text.data();
+			std::tm parts{};
+#ifdef _WIN32
+			localtime_s(&parts, &now);
+#else
+			localtime_r(&now, &parts);
+#endif
+			return parts;
 		}
 	} // namespace
 
@@ -84,14 +94,14 @@ namespace AVPE
 		       IsByteClear(read, hud + HudBusyOffset + 1) && IsByteClear(read, MissionOverAddress) && !MissionIntro::Runs(read.word);
 	}
 
-	bool QuickSave::IsListed(const Read& read)
+	bool QuickSave::IsListed(const Read& read, const u32 slot)
 	{
 		u32 defs = 0;
 		u32 count = 0;
 		u32 def = 0;
 		u32 profile = 0;
-		if (!read.word(Symbol::GameList, &defs) || !read.word(Symbol::GameList + 4, &count) || count <= Slot ||
-			!read.word(defs + Slot * sizeof(u32), &def) || !read.is_address(def) || !read.word(ProfileInstance, &profile))
+		if (!read.word(Symbol::GameList, &defs) || !read.word(Symbol::GameList + 4, &count) || count <= slot ||
+			!read.word(defs + slot * sizeof(u32), &def) || !read.is_address(def) || !read.word(ProfileInstance, &profile))
 		{
 			return false;
 		}
@@ -105,6 +115,25 @@ namespace AVPE
 		       same(def + DefRevisionOffset, profile + RevisionOffset) && same(def + DefDataSizeOffset, profile + DataSizeOffset);
 	}
 
+	std::vector<SaveSlots::Save> QuickSave::SavesOfProfile(const Read& read)
+	{
+		const NativeSaveFolder* const folder = NativeSaveCalls::Process().Folder();
+		if (folder == nullptr || !HasProfile(read))
+			return {};
+		return SaveSlots::In(*folder, MissionHudModel::ReadText(read, Symbol::CurrentProfile + DefPathOffset));
+	}
+
+	bool QuickSave::PlayedTime::Step(const u32 mission, const float game_time)
+	{
+		const float step = game_time - std::exchange(m_last, game_time);
+		// Another mission, or a save loaded.
+		if (std::exchange(m_mission, mission) != mission || step < 0.0f || step > LongestStep)
+			m_played = 0.0f;
+		else
+			m_played += step;
+		return m_played >= AutosaveInterval;
+	}
+
 	bool QuickSave::LoadsFrom(const NativeMenuInput::Result& menu, const bool in_mission)
 	{
 		if (menu.status == NativeMenuInput::Status::MenuUnavailable)
@@ -114,30 +143,35 @@ namespace AVPE
 	}
 
 	std::vector<EECallShuttle::Request> QuickSave::SaveCalls(
-		const u32 profile, const std::string_view title, std::atomic<Outcome>* const outcome, const Read& read)
+		const u32 profile, const u32 slot, const std::string_view title, std::atomic<Outcome>* const outcome, const Read& read)
 	{
-		std::vector<EECallShuttle::Request> calls = ListCalls(profile);
+		std::vector<EECallShuttle::Request> calls = ListCalls(profile, slot);
 		// Its first argument, the mission's name, is never read.
-		EECallShuttle::Request save{.function = Symbol::SaveGame__8CProfileFPCcPCcii, .arguments = {profile, 0, 0, Slot}};
-		save.can_execute = [read] { return CanSave(read); };
+		EECallShuttle::Request save{.function = Symbol::SaveGame__8CProfileFPCcPCcii, .arguments = {profile, 0, 0, slot}};
+		save.can_execute = [read] {
+			if (!CanSave(read))
+				return false;
+			LoadPace::Process().Hurry();
+			return true;
+		};
 		save.buffer.assign(title.begin(), title.end());
 		save.buffer.push_back(0);
 		save.buffer_argument = 2;
 		calls.push_back(std::move(save));
-		calls.push_back({.function = Symbol::GameName__8CProfileFi, .arguments = {profile, ~u64{0}, 0, 0}, .can_execute = [read, outcome] {
-							 outcome->store(IsListed(read) ? Outcome::Done : Outcome::Failed);
+		calls.push_back({.function = Symbol::GameName__8CProfileFi, .arguments = {profile, ~u64{0}, 0, 0}, .can_execute = [read, slot, outcome] {
+							 outcome->store(IsListed(read, slot) ? Outcome::Done : Outcome::Failed);
 							 return true;
 						 }});
 		return calls;
 	}
 
 	std::vector<EECallShuttle::Request> QuickSave::LoadCalls(
-		const u32 profile, const u32 shell, std::atomic<Outcome>* const outcome, const Read& read)
+		const u32 profile, const u32 slot, const u32 shell, std::atomic<Outcome>* const outcome, const Read& read)
 	{
-		std::vector<EECallShuttle::Request> calls = ListCalls(profile);
+		std::vector<EECallShuttle::Request> calls = ListCalls(profile, slot);
 		// It asks the game's main loop to load. A save that cannot be loaded would end the mission all the same.
-		calls.push_back({.function = Symbol::LoadGame__6CShellFi, .arguments = {shell, Slot, 0, 0}, .can_execute = [read, outcome] {
-							 const bool listed = IsListed(read);
+		calls.push_back({.function = Symbol::LoadGame__6CShellFi, .arguments = {shell, slot, 0, 0}, .can_execute = [read, slot, outcome] {
+							 const bool listed = IsListed(read, slot);
 							 outcome->store(listed ? Outcome::Done : Outcome::Failed);
 							 return listed;
 						 }});
@@ -151,25 +185,57 @@ namespace AVPE
 		m_said = Clock::now();
 	}
 
-	void QuickSave::Save()
+	bool QuickSave::Queue(const Work work)
 	{
-		if (m_work != Work::None)
-			return;
+		const bool automatic = work == Work::Autosaving;
 		bool accepted = false;
 		m_outcome.store(Outcome::Pending);
 		EECallShuttle::RunTransaction([&](EECallShuttle::Transaction& transaction) {
 			const Read read = MissionHud::Guest::Live().read;
 			u32 profile = 0;
-			accepted = CanSave(read) && read.word(ProfileInstance, &profile) && read.is_address(profile) &&
-			           transaction.QueueDeferredInOrder(SaveCalls(profile, Title(), &m_outcome, read)).Accepted();
+			if (!CanSave(read) || !read.word(ProfileInstance, &profile) || !read.is_address(profile))
+				return;
+			const std::string mission = SaveSlots::MissionName(read);
+			// A tutorial is not worth one.
+			if (automatic && mission.empty())
+				return;
+			const std::vector<SaveSlots::Save> saves = SavesOfProfile(read);
+			const u32 slot = automatic ? SaveSlots::ForAutosave(saves) : SaveSlots::ForQuickSave(saves);
+			const std::string title = SaveSlots::TitleOf(automatic ? SaveSlots::AutosaveTitle : SaveSlots::QuickSaveTitle, mission, Now());
+			m_played.Restart();
+			m_autosave_due.store(false, std::memory_order_relaxed);
+			accepted = transaction.QueueDeferredInOrder(SaveCalls(profile, slot, title, &m_outcome, read)).Accepted();
 		});
-		if (!accepted)
+		if (accepted)
 		{
-			Say("The game cannot be saved now");
-			return;
+			m_work = work;
+			m_since = Clock::now();
 		}
-		m_work = Work::Saving;
-		m_since = Clock::now();
+		return accepted;
+	}
+
+	void QuickSave::Save()
+	{
+		if (m_work == Work::None && !Queue(Work::Saving))
+			Say("The game cannot be saved now");
+	}
+
+	void QuickSave::ObserveFrame(const Read& read)
+	{
+		u32 hud = 0;
+		u32 time = 0;
+		if (read.word(HudInstance, &hud) && read.is_object(hud) && read.word(Symbol::tGameTime__10CGameTimer, &time))
+			m_autosave_due.store(m_played.Step(hud, std::bit_cast<float>(time)), std::memory_order_relaxed);
+	}
+
+	void QuickSave::AutosaveWhenDue()
+	{
+		const Clock::time_point now = Clock::now();
+		if (!m_autosave_due.load(std::memory_order_relaxed) || !HasAutosaves() || now - m_last_try < RetryInterval)
+			return;
+		m_last_try = now;
+		if (NativeMenuInput::Inspect().status == NativeMenuInput::Status::MenuUnavailable)
+			Queue(Work::Autosaving);
 	}
 
 	void QuickSave::Load()
@@ -186,7 +252,7 @@ namespace AVPE
 			u32 shell = 0;
 			accepted = HasProfile(read) && read.word(HudInstance, &hud) && LoadsFrom(menu, read.is_object(hud)) &&
 			           read.word(ProfileInstance, &profile) && read.is_address(profile) && read.word(ShellInstance, &shell) && read.is_address(shell) &&
-			           transaction.QueueDeferredInOrder(LoadCalls(profile, shell, &m_outcome, read)).Accepted();
+			           transaction.QueueDeferredInOrder(LoadCalls(profile, SaveSlots::ForQuickSave(SavesOfProfile(read)), shell, &m_outcome, read)).Accepted();
 		});
 		if (!accepted)
 			return;
@@ -197,7 +263,10 @@ namespace AVPE
 	void QuickSave::Tick()
 	{
 		if (m_work == Work::None)
+		{
+			AutosaveWhenDue();
 			return;
+		}
 		if (m_work == Work::Briefing)
 		{
 			SkipBriefing();
@@ -206,7 +275,8 @@ namespace AVPE
 		Outcome outcome = m_outcome.load();
 		if (outcome == Outcome::Pending && Clock::now() - m_since < LongestCall)
 			return;
-		const bool saving = m_work == Work::Saving;
+		const bool automatic = m_work == Work::Autosaving;
+		const bool saving = m_work == Work::Saving || automatic;
 		m_work = Work::None;
 		if (outcome == Outcome::Done && !saving)
 		{
@@ -216,11 +286,12 @@ namespace AVPE
 			return;
 		}
 		if (outcome == Outcome::Done)
-			Say("Quick save done");
+			Say(automatic ? "Autosaved" : "Quick save done");
 		else
-			Say(saving ? "The quick save failed" : "This profile has no quick save");
+			Say(automatic ? "The autosave failed" : saving ? "The quick save failed" :
+															 "This profile has no quick save");
 		if (outcome != Outcome::Done && saving)
-			lucent::warn("avpe-quick-save", "the quick save failed");
+			lucent::warn("avpe-quick-save", "{} failed", automatic ? "an autosave" : "the quick save");
 	}
 
 	void QuickSave::SkipBriefing()

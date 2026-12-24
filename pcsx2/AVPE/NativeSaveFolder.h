@@ -50,6 +50,8 @@ namespace AVPE
 		s32 Delete(std::string_view name);
 		// Sorted by name; the last part may hold * and ?.
 		std::vector<Entry> List(std::string_view pattern) const;
+		// Up to so many bytes of a file, without opening it for the game; empty when there is none.
+		std::vector<u8> StartOf(std::string_view name, size_t size) const;
 
 	private:
 		struct OpenFile
