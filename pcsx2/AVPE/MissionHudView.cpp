@@ -16,6 +16,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace AVPE::MissionHudView
 {
@@ -73,6 +74,14 @@ namespace AVPE::MissionHudView
 				const float width = Size(text, size).x;
 				Text(x, y, text, width > room ? size * room / width : size, colour, 0.5f);
 			}
+			// In one line when it has the room, else broken at the last space.
+			std::vector<std::string> Lines(const std::string& text, const float size, const float room) const
+			{
+				const size_t space = text.rfind(' ');
+				if (Size(text, size).x <= room || space == std::string::npos)
+					return {text};
+				return {text.substr(0, space), text.substr(space + 1)};
+			}
 			std::string Art(const std::string& name) const { return std::string("hud/") + t.folder + "/" + name; }
 			void Box(const DisplayRect& place, const std::string& name) const { SvgArt::Process().DrawBox(draw, Art(name), place, s); }
 			void Order(const DisplayRect& place, const HudTarget& target, const bool usable = true, const bool in_force = false) const
@@ -81,8 +90,9 @@ namespace AVPE::MissionHudView
 			}
 			// A unit's picture on lit ground, over the whole place but for `strip` below, where its name goes. Its frame
 			// is drawn over it. Without a picture there is a person.
+			// `strip` is left free below the picture, `beside` at its right.
 			void Portrait(const DisplayRect& place, const float strip, const State& state, const u32 model, const u32 unit, const HudTarget& target,
-				const bool usable = true) const;
+				const bool usable = true, const float beside = 0.0f) const;
 			// Ten steps, none for nothing and the last only for all.
 			void Steps(const DisplayRect& place, const float share, const std::optional<ImU32> colour = std::nullopt) const
 			{
@@ -255,15 +265,18 @@ namespace AVPE::MissionHudView
 		};
 
 		void Painter::Portrait(const DisplayRect& place, const float strip, const State& state, const u32 model, const u32 unit, const HudTarget& target,
-			const bool usable) const
+			const bool usable, const float beside) const
 		{
 			// The guest leaves this share of a picture's lower end empty.
 			constexpr float PictureEdge = 0.085f;
 			const float edge = 2.0f * s;
 			const ImU32 tint = usable ? IM_COL32_WHITE : IM_COL32(105, 105, 105, 255);
-			const DisplayRect room{place.left + edge, place.top + edge, place.right - edge, place.bottom - strip};
-			const float side = std::min(room.right - room.left, room.bottom - room.top);
-			const float middle = (place.left + place.right) * 0.5f;
+			const DisplayRect room{place.left + edge, place.top + edge, place.right - beside - edge, place.bottom - strip};
+			// In a tall place the picture is cut at its sides.
+			constexpr float LargestCut = 1.3f;
+			const float side = std::min((room.right - room.left) * LargestCut, room.bottom - room.top);
+			draw->PushClipRect({room.left, room.top}, {room.right, room.bottom}, true);
+			const float middle = (room.left + room.right) * 0.5f;
 			const ImVec4 ground = ImGui::ColorConvertU32ToFloat4(t.ground);
 			const float shade = usable ? 1.0f : 105.0f / 255.0f;
 			draw->AddRectFilled({place.left, place.top}, {place.right, place.bottom}, ImGui::GetColorU32({ground.x * shade, ground.y * shade, ground.z * shade, 1.0f}));
@@ -272,10 +285,13 @@ namespace AVPE::MissionHudView
 				draw->AddImage(picture, {middle - side * 0.5f, room.bottom - side}, {middle + side * 0.5f, room.bottom}, {PictureEdge * 0.5f, 0.0f}, {1.0f - PictureEdge * 0.5f, 1.0f - PictureEdge}, tint);
 			else
 				Icon{*this, {middle, (room.top + room.bottom) * 0.5f}}.Person(0.0f, 0.0f, side * 0.3f / s, usable ? t.text : t.dim);
+			draw->PopClipRect();
 			if (const SvgArt::Picture* const cover = SvgArt::Process().Find(Art("tile-shade"), s))
 				draw->AddImage(cover->texture, {place.left, place.top}, {place.right, place.bottom});
 			if (strip > 0.0f)
 				draw->AddRectFilled({place.left, place.bottom - strip}, {place.right, place.bottom}, StripBack);
+			if (beside > 0.0f)
+				draw->AddRectFilled({place.right - beside, place.top}, {place.right, place.bottom}, StripBack);
 			Box(place, std::string("tile-") + (usable && IsHeld(target) ? "press" : usable && IsHot(target) ? "hover" :
 																											  "plain"));
 		}
@@ -376,14 +392,28 @@ namespace AVPE::MissionHudView
 				const DisplayRect& tile = layout.units[index];
 				const MissionHudUnit& unit = model.units[index];
 				const float width = tile.right - tile.left;
+				const float height = tile.bottom - tile.top;
+				const float health = unit.max_health > 0.0f ? unit.health / unit.max_health : 0.0f;
+				if (width > height * 1.2f)
+				{
+					// The name and the health stand beside the picture.
+					const float beside = width - height * 0.8f;
+					const float size = std::clamp(height / s / 4.6f, 9.5f, 12.0f);
+					const float left = tile.right - beside + 3.0f * s;
+					const float middle = (tile.top + tile.bottom) * 0.5f;
+					p.Portrait(tile, 0.0f, state, unit.model, 0, HudTarget{HudTarget::Kind::Unit, static_cast<u32>(index)}, true, beside);
+					DrawGroupMarks(p, tile, model, unit.handle);
+					p.FitText((left + tile.right - 5.0f * s) * 0.5f, middle - (size * 1.2f + 1.0f) * s, MissionHudLayout::UnitName(unit.vtable), size, tile.right - 5.0f * s - left, p.t.text);
+					p.Steps({left, middle + 4.0f * s, tile.right - 6.0f * s, middle + 9.0f * s}, health);
+					continue;
+				}
 				const float name_size = std::clamp(width / s / 6.0f, 9.5f, 14.0f);
 				const float steps_top = tile.bottom - (width > 60.0f * s ? 9.0f : 7.0f) * s;
 				const float strip = tile.bottom - steps_top + (name_size + 4.0f) * s;
 				p.Portrait(tile, strip, state, unit.model, 0, HudTarget{HudTarget::Kind::Unit, static_cast<u32>(index)});
 				DrawGroupMarks(p, tile, model, unit.handle);
 				p.FitText((tile.left + tile.right) * 0.5f, steps_top - (name_size * 1.2f + 1.5f) * s, MissionHudLayout::UnitName(unit.vtable), name_size, width * 0.9f, p.t.text);
-				p.Steps({tile.left + 5.0f * s, steps_top, tile.right - 5.0f * s, tile.bottom - 4.0f * s},
-					unit.max_health > 0.0f ? unit.health / unit.max_health : 0.0f);
+				p.Steps({tile.left + 5.0f * s, steps_top, tile.right - 5.0f * s, tile.bottom - 4.0f * s}, health);
 			}
 		}
 
@@ -438,6 +468,10 @@ namespace AVPE::MissionHudView
 				const bool corner = orders && upgrades;
 				const HudTarget target{orders ? HudTarget::Kind::Offer : HudTarget::Kind::Upgrade, index};
 				const Icon icon{p, {(place.left + place.right) * 0.5f, (place.top + place.bottom) * 0.5f}};
+				const float name_width = place.right - place.left - 8.0f * s;
+				std::vector<std::string> upgrade_name;
+				if (!is_unit)
+					upgrade_name = large ? p.Lines(item.good.upgrade_name, name_text, name_width) : std::vector{item.good.upgrade_name};
 				if (is_unit)
 				{
 					p.Portrait(place, (name_room + 1.0f) * s, state, item.Model(), 0, target, !dimmed);
@@ -445,7 +479,8 @@ namespace AVPE::MissionHudView
 				else
 				{
 					p.Order(place, target, can);
-					icon.Eye(cell_size / 5.0f, can ? p.t.lit : p.t.dim);
+					const bool two_lines = upgrade_name.size() > 1;
+					Icon{p, {icon.middle.x, icon.middle.y - (two_lines ? 5.0f * s : 0.0f)}}.Eye(cell_size / (two_lines ? 6.0f : 5.0f), can ? p.t.lit : p.t.dim);
 				}
 				// Over a picture the key and the price get a dark ground.
 				const auto corner_label = [&](const std::string& text, const float x, const float align, const ImU32 colour) {
@@ -460,7 +495,14 @@ namespace AVPE::MissionHudView
 					corner_label(std::to_string(orders ? item.cost : item.upgrade_cost), place.right - 6.0f * s, 1.0f, can ? p.t.price : p.t.dim);
 				else if (item.upgraded)
 					Icon{p, {place.right - 13.0f * s, place.top + 13.0f * s}}.Tick(5.0f, Green);
-				p.FitText(icon.middle.x, place.bottom - (name_room + 1.0f) * s, is_unit ? item.good.name : item.good.upgrade_name, name_text, place.right - place.left - 6.0f * s, dimmed ? p.t.dim : p.t.text);
+				const ImU32 name_ink = dimmed ? p.t.dim : p.t.text;
+				if (is_unit)
+					p.FitText(icon.middle.x, place.bottom - (name_room + 1.0f) * s, item.good.name, name_text, name_width, name_ink);
+				for (size_t line = 0; line < upgrade_name.size(); line++)
+				{
+					const float up = static_cast<float>(upgrade_name.size() - 1 - line) * name_text;
+					p.FitText(icon.middle.x, place.bottom - (name_room + 2.0f + up) * s, upgrade_name[line], name_text, name_width, name_ink);
+				}
 				if (corner)
 				{
 					const DisplayRect box{badge.left, badge.top, badge.right - 3.0f * s, badge.bottom - name_room * s};

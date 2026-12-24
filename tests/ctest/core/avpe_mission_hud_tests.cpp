@@ -54,6 +54,16 @@ namespace
 		}
 	}
 
+	TEST(MissionHudTest, ManyPicturesHaveTheirNamesBeside)
+	{
+		const auto first = [](const u32 count) { return MissionHudLayout::Make(Window, Selected(count)).units.front(); };
+		const AVPE::DisplayRect few = first(3);
+		EXPECT_LT(few.right - few.left, few.bottom - few.top);
+		const MissionHudLayout many = MissionHudLayout::Make(Window, Selected(12));
+		EXPECT_GT(many.units.front().right - many.units.front().left, (many.units.front().bottom - many.units.front().top) * 1.2f);
+		EXPECT_NEAR(many.units.back().bottom, many.selection.bottom, 0.01f);
+	}
+
 	TEST(MissionHudTest, OrdersHaveTheirOwnKeysAndPlaces)
 	{
 		std::set<char> keys;
