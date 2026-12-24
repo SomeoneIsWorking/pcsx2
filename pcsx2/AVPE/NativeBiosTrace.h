@@ -19,6 +19,7 @@ namespace AVPE::NativeBiosTrace
 	void Reset();
 	void SetEnabled(bool enabled);
 	bool IsEnabled();
+	const char* EeSyscallName(u8 number);
 
 	void RecordHandledIopImport(std::string_view library, u16 ordinal,
 		std::string_view function, u32 a0, u32 a1, u32 a2, u32 a3, s32 result,

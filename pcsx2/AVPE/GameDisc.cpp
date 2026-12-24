@@ -1,6 +1,6 @@
-// The files only the player can bring: the game's disc and the console's BIOS. Fork-local.
+// Tells the one disc this port runs from anything else. Fork-local.
 
-#include "AVPE/PlayerFiles.h"
+#include "AVPE/GameDisc.h"
 
 #include "AVPE/GameIdentity.h"
 #include "CDVD/CDVD.h"
@@ -14,7 +14,7 @@
 
 #include <fmt/format.h>
 
-namespace AVPE::PlayerFiles
+namespace AVPE::GameDisc
 {
 	// The largest console's own is 4 MB; a disc is never this small.
 	static constexpr s64 LargestBios = 16 * 1024 * 1024;
@@ -28,12 +28,12 @@ namespace AVPE::PlayerFiles
 		return IsBIOS(path.c_str(), version, description, region, zone);
 	}
 
-	static Judgement JudgeDisc(const std::string& path, const std::string& name)
+	static std::string JudgeDisc(const std::string& path, const std::string& name)
 	{
 		CDVD = &CDVDapi_Iso;
 		Error error;
 		if (!CDVD->open(path, &error))
-			return {.reason = fmt::format("{} is neither a disc image this game can read nor a PS2 BIOS.", name)};
+			return fmt::format("{} is no disc image this game can read.", name);
 		std::string serial;
 		u32 program_sum = 0;
 		DoCDVDdetectDiskType();
@@ -41,29 +41,27 @@ namespace AVPE::PlayerFiles
 		DoCDVDclose();
 
 		const std::string refusal = WhyNotTheDisc(serial, program_sum);
-		if (!refusal.empty())
-			return {.reason = fmt::format("{}: {}", name, refusal)};
-		return {.kind = Kind::Disc};
+		return refusal.empty() ? refusal : fmt::format("{}: {}", name, refusal);
 	}
 
-	Judgement Judge(const std::string& path)
+	std::string WhyNotTheDisc(const std::string& path)
 	{
 		const std::string name(Path::GetFileName(path));
 		const s64 size = FileSystem::GetPathFileSize(path.c_str());
 		if (size <= 0)
-			return {.reason = fmt::format("{} could not be read.", name)};
+			return fmt::format("{} could not be read.", name);
 
 		const std::string ending = StringUtil::toLower(Path::GetExtension(path));
 		if (ending == "cue")
-			return {.reason = fmt::format("{} only describes the disc. Choose the .bin file beside it.", name)};
+			return fmt::format("{} only describes the disc. Choose the .bin file beside it.", name);
 		if (ending == "zip" || ending == "7z" || ending == "rar")
-			return {.reason = fmt::format("{} is an archive. Unpack it, then choose the disc image in it.", name)};
+			return fmt::format("{} is an archive. Unpack it, then choose the disc image in it.", name);
 
 		if (size > LargestBios)
 			return JudgeDisc(path, name);
 		if (IsConsoleBios(path))
-			return {.kind = Kind::Bios};
-		return {.reason = fmt::format("{} is neither a disc image nor a PS2 BIOS.", name)};
+			return fmt::format("{} is a PS2 BIOS. Only the game disc is needed.", name);
+		return fmt::format("{} is no disc image.", name);
 	}
 
 	std::string WhyNotTheDisc(const std::string_view serial, const u32 program_sum)
@@ -76,26 +74,4 @@ namespace AVPE::PlayerFiles
 			return fmt::format("this is {}, but its program was changed or is damaged. Use an unchanged copy of your disc.", serial);
 		return {};
 	}
-
-	bool KeepBios(const std::string& source, const std::string& folder, std::string* const name, Error* const error)
-	{
-		*name = Path::GetFileName(source);
-		const std::string kept = Path::Combine(folder, *name);
-		if (Path::RealPath(kept) == Path::RealPath(source))
-			return true;
-		if (!FileSystem::EnsureDirectoryExists(folder.c_str(), true, error))
-			return false;
-		const std::optional<std::vector<u8>> bytes = FileSystem::ReadBinaryFile(source.c_str());
-		if (!bytes.has_value())
-		{
-			Error::SetStringFmt(error, "{} could not be read", *name);
-			return false;
-		}
-		if (!FileSystem::WriteBinaryFile(kept.c_str(), bytes->data(), bytes->size()))
-		{
-			Error::SetStringFmt(error, "{} could not be written", kept);
-			return false;
-		}
-		return true;
-	}
-} // namespace AVPE::PlayerFiles
+} // namespace AVPE::GameDisc

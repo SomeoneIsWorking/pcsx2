@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "AVPE/Firmware.h"
 #include "common/FileSystem.h"
 #include "common/Path.h"
 #include "common/StringUtil.h"
@@ -318,7 +319,14 @@ bool LoadBIOS()
 {
 	pxAssertMsg(eeMem->ROM, "PS2 system memory has not been initialized yet.");
 
-	std::string path = EmuConfig.FullpathToBios();
+	// AVPE runs on the ROM it names, and on no other when that is missing.
+	const bool named = !AVPE::Firmware::Rom().empty();
+	std::string path = named ? AVPE::Firmware::Rom() : EmuConfig.FullpathToBios();
+	if (named && !FileSystem::FileExists(path.c_str()))
+	{
+		Console.Error("The console ROM '%s' is missing.", path.c_str());
+		return false;
+	}
 	if (path.empty() || !FileSystem::FileExists(path.c_str()))
 	{
 		if (!path.empty())
@@ -359,7 +367,7 @@ bool LoadBIOS()
 
 	BiosChecksum = 0;
 	ChecksumIt(BiosChecksum, 0, Ps2MemSize::Rom);
-	BiosPath = std::move(path);
+	BiosPath = named ? AVPE::Firmware::State() : std::move(path);
 
 	//injectIRX("host.irx");	//not fully tested; still buggy
 

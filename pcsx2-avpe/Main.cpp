@@ -118,7 +118,7 @@ int main(int argc, char* argv[])
 	std::optional<CommandLine> command = ParseCommandLine(argc, argv);
 	if (!command.has_value())
 		return EXIT_FAILURE;
-	if (!AVPE::Settings::Initialize(command->data_path))
+	if (!AVPE::Settings::Initialize(command->data_path, command->bios))
 		return EXIT_FAILURE;
 	if (!command->log_path.empty())
 		VMManager::Internal::SetFileLogPath(command->log_path);
@@ -142,7 +142,7 @@ int main(int argc, char* argv[])
 	}
 
 	const std::optional<AVPE::FirstRun::Ready> ready = AVPE::FirstRun::Prepare(application,
-		{.disc = command->game, .bios = command->bios, .unjudged_disc = command->boot.filename});
+		{.disc = command->game, .unjudged_disc = command->boot.filename});
 	if (!ready.has_value() || ready->disc.empty())
 	{
 		AVPE::Settings::Shutdown();

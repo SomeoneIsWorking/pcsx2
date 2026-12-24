@@ -475,6 +475,20 @@ namespace AVPE::NativeMenuInput
 		return false;
 	}
 
+	static void AcceptTicket(Result* result, const EECallShuttle::DeferredTicket& ticket)
+	{
+		result->shuttle_status = ticket.status;
+		result->deferred_call_id = ticket.id;
+		result->deferred = ticket.Accepted();
+		if (ticket.Accepted())
+		{
+			result->status = Status::Success;
+			return;
+		}
+		result->status = ticket.status == EECallShuttle::Status::GuestMemoryError ? Status::GuestMemoryError : Status::ShuttleFailure;
+		result->error = ticket.error;
+	}
+
 	static bool PrepareMissionGoalsActivation(
 		Result* result, EECallShuttle::Transaction& transaction, const Action action)
 	{
@@ -596,7 +610,8 @@ namespace AVPE::NativeMenuInput
 	}
 
 	// The guest dispatches input only on pad events, so a queued callback would wait for one;
-	// HotKeyActivate ignores its input data.
+	// HotKeyActivate ignores its input data. It enters the title's sound work, so it runs between two
+	// frames under the guest's own scheduler, never at once.
 	static bool TryIntroSkip(Result* result, EECallShuttle::Transaction& transaction)
 	{
 		CallbackRegistry registry;
@@ -612,8 +627,7 @@ namespace AVPE::NativeMenuInput
 		result->callback_count = registry.count;
 		result->handler = target.function;
 		result->action_target = target.object;
-		if (AcceptCallResult(result, transaction.Call({.function = target.function, .arguments = {target.object, 0, 0, 0}})))
-			result->status = Status::Success;
+		AcceptTicket(result, transaction.QueueDeferred(EECallShuttle::CallOf(target.function, target.object)));
 		return true;
 	}
 
@@ -790,19 +804,7 @@ namespace AVPE::NativeMenuInput
 			// it must not monopolize the CPU in a synchronous shuttle call.
 			if (action == Action::Activate || action == Action::Cancel)
 			{
-				const EECallShuttle::DeferredTicket ticket = transaction.QueueDeferred(request);
-				result.shuttle_status = ticket.status;
-				result.deferred_call_id = ticket.id;
-				result.deferred = ticket.Accepted();
-				if (!ticket.Accepted())
-				{
-					result.status = ticket.status == EECallShuttle::Status::GuestMemoryError ?
-					                    Status::GuestMemoryError :
-					                    Status::ShuttleFailure;
-					result.error = ticket.error;
-					return;
-				}
-				result.status = Status::Success;
+				AcceptTicket(&result, transaction.QueueDeferred(request));
 				return;
 			}
 

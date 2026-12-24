@@ -145,7 +145,6 @@ namespace AVPE::EECallShuttle
 	// the EE BIOS idle thread.
 	void ObserveExecuteUntilPc(u32 pc);
 
-	// A timed-out call may have partial guest-memory effects. Loading a known
-	// state is the only operation which makes subsequent calls trustworthy.
+	// A call whose stack could not be restored leaves nothing to trust; only a loaded state takes later calls again.
 	void ResetAfterStateLoad();
 } // namespace AVPE::EECallShuttle

@@ -1,4 +1,4 @@
-// The window that asks a player for the game's disc and the console's BIOS.
+// The window that asks a player for the game's disc.
 #pragma once
 
 #include <string>
@@ -7,21 +7,6 @@ class QApplication;
 
 namespace AVPE::SetupScreen
 {
-	// Empty for a file the player has not brought yet.
-	struct Files
-	{
-		std::string disc;
-		std::string bios;
-	};
-
-	struct Wanted
-	{
-		bool disc = true;
-		bool bios = true;
-		// What the player reads under the title.
-		std::string message;
-	};
-
 	enum class Outcome
 	{
 		Chosen,
@@ -30,6 +15,6 @@ namespace AVPE::SetupScreen
 		Unavailable,
 	};
 
-	// Before the game's own window opens.
-	Outcome Ask(QApplication& application, const Wanted& wanted, Files* files);
+	// Before the game's own window opens. The message stands under the title.
+	Outcome Ask(QApplication& application, const std::string& message, std::string* disc);
 } // namespace AVPE::SetupScreen

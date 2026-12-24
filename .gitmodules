@@ -7,3 +7,6 @@
 [submodule "3rdparty/RmlUi"]
 	path = 3rdparty/RmlUi
 	url = https://github.com/mikke89/RmlUi.git
+[submodule "3rdparty/openps2bios"]
+	path = 3rdparty/openps2bios
+	url = https://github.com/SomeoneIsWorking/OpenPS2BIOS.git

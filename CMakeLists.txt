@@ -59,7 +59,12 @@ if (WIN32)
 endif()
 
 # AVPE (fork-local): loopback control channel dependency
+# The C++ library of the oldest system the package runs on has no std::format.
+set(LUCENT_FORMAT_BACKEND fmt CACHE STRING "Lucent formatting backend" FORCE)
 add_subdirectory(3rdparty/lucent EXCLUDE_FROM_ALL)
+if(NOT MSVC)
+	target_compile_options(lucent PRIVATE -fexceptions) # its sources throw, which this tree forbids itself
+endif()
 
 # AVPE (fork-local): the first-run setup screen, with SDL3 and Freetype from above
 if(ENABLE_QT_UI)

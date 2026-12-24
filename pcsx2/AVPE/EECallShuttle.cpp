@@ -288,9 +288,10 @@ namespace AVPE::EECallShuttle
 				result.status = Status::Success;
 				return result;
 			case EEExecutionResult::CycleBudgetExceeded:
+				// The registers are back as they were and the game goes on; refusing every later call would leave
+				// a player without mouse and keys.
 				result.status = Status::CycleBudgetExceeded;
-				result.error = "guest call exceeded its EE cycle budget; reload a known state before continuing";
-				s_faulted.store(true, std::memory_order_release);
+				result.error = "guest call exceeded its EE cycle budget";
 				return result;
 			case EEExecutionResult::Interrupted:
 				result.status = Status::Interrupted;

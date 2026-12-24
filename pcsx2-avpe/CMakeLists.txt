@@ -73,6 +73,33 @@ fixup_file_properties(avpe)
 setup_main_executable(avpe STANDALONE NO_DEPLOY_CODESIGN
 	INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in")
 
+# The console ROM the game runs on, built from source for the console's own processors.
+find_program(AVPE_FIRMWARE_MAKE NAMES gmake make REQUIRED)
+find_program(AVPE_FIRMWARE_PYTHON NAMES python3 REQUIRED)
+set(avpe_llvm_hints /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin /opt/homebrew/opt/lld/bin /usr/local/opt/lld/bin)
+if(NOT APPLE)
+	# Apple's own clang has no MIPS.
+	find_program(AVPE_FIRMWARE_CLANG NAMES clang clang-23 clang-22 clang-21 clang-20 REQUIRED)
+else()
+	find_program(AVPE_FIRMWARE_CLANG NAMES clang PATHS ${avpe_llvm_hints} NO_DEFAULT_PATH REQUIRED)
+endif()
+find_program(AVPE_FIRMWARE_LLD NAMES ld.lld ld.lld-23 ld.lld-22 ld.lld-21 ld.lld-20 HINTS ${avpe_llvm_hints} REQUIRED)
+find_program(AVPE_FIRMWARE_OBJCOPY NAMES llvm-objcopy llvm-objcopy-23 llvm-objcopy-22 llvm-objcopy-21 llvm-objcopy-20 HINTS ${avpe_llvm_hints} REQUIRED)
+set(avpe_firmware_source "${CMAKE_SOURCE_DIR}/3rdparty/openps2bios")
+set(avpe_firmware_build "${CMAKE_BINARY_DIR}/firmware")
+set(avpe_firmware "${CMAKE_BINARY_DIR}/bin/resources/firmware")
+# Make itself knows what is out of date.
+add_custom_target(avpe-firmware
+	COMMAND "${AVPE_FIRMWARE_MAKE}" --no-print-directory -s -C "${avpe_firmware_source}"
+		"BUILD=${avpe_firmware_build}" "CC=${AVPE_FIRMWARE_CLANG}" "LD=${AVPE_FIRMWARE_LLD}"
+		"OBJCOPY=${AVPE_FIRMWARE_OBJCOPY}" "PYTHON=${AVPE_FIRMWARE_PYTHON}"
+	COMMAND "${CMAKE_COMMAND}" -E make_directory "${avpe_firmware}"
+	COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${avpe_firmware_build}/OpenPS2BIOS.bin" "${avpe_firmware}/OpenPS2BIOS.bin"
+	COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${avpe_firmware_source}/LICENSE" "${avpe_firmware}/LICENSE"
+	COMMENT "Building the console ROM"
+	VERBATIM)
+add_dependencies(avpe avpe-firmware)
+
 # The AVPE host owns a relocatable install boundary for hosted/package checks.
 # PCSX2's legacy developer install rules target its source-tree bin directory;
 # this product rule keeps the standalone host packageable on every desktop OS.

@@ -12,7 +12,6 @@ namespace AVPE::FirstRun
 	{
 		// Judged and kept, as if chosen on the setup screen.
 		std::string disc;
-		std::string bios;
 		// For tests: run as it is, and nothing is asked.
 		std::string unjudged_disc;
 	};

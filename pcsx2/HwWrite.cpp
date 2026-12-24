@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/Firmware.h"
 #include "Common.h"
 #include "Hardware.h"
 #include "Gif_Unit.h"
@@ -313,6 +314,7 @@ void _hwWrite8(u32 mem, u8 value)
 		{
 			std::string output_string(ee_sio_tx_fifo.begin(), ee_sio_tx_fifo.end());
 
+			AVPE::Firmware::Hear(output_string);
 			eeConLog(ShiftJIS_ConvertString(output_string.c_str()));
 			ee_sio_tx_fifo.clear();
 		}
