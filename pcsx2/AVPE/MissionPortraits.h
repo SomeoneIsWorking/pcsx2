@@ -9,6 +9,7 @@
 #include "common/Pcsx2Defs.h"
 
 #include <array>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -114,6 +115,8 @@ namespace AVPE
 		// EE thread, around the guest drawing this node.
 		std::optional<Drawn> BeginRender(const Guest& guest, u32 node);
 		void EndRender(const Guest& guest);
+		// EE thread, in between: a part of a model is about to be drawn with its material.
+		void Light(const Guest& guest, u32 submesh);
 		// Host thread: makes the guest calls Step asks for.
 		void Tick();
 		// GS thread, before the frame is presented; the picture's part of the texture, 0 to 1.
@@ -170,6 +173,9 @@ namespace AVPE
 		std::array<u32, 2> m_drawn_place{};
 		u32 m_drawn_light = 0;
 		u32 m_drawn_flags = 0;
+		// The display's node is being drawn: materials that glow for it, and what they had.
+		bool m_drawing = false;
+		std::map<u32, Colour> m_glowing;
 
 		// Host thread only.
 		u64 m_ticket = 0;

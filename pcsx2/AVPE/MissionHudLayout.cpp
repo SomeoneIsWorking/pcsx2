@@ -132,6 +132,13 @@ namespace AVPE
 		constexpr float TabHeight = 24.0f;
 		constexpr float HeaderHeight = 26.0f;
 		constexpr float TileAspect = 1.2f;
+		// In units: a tile with its name below the picture, and one with it beside.
+		constexpr float NarrowestTall = 72.0f;
+		constexpr float NarrowestWide = 88.0f;
+		constexpr float WidestWide = 150.0f;
+		constexpr u32 MostWideRows = 3;
+		// Where there is height left.
+		constexpr float TallestAspect = 1.5f;
 		constexpr float TileGap = 6.0f;
 		constexpr float LargestTile = 95.0f;
 		// Of the well from the minimap and from the grid, and of what is in it from its edges.
@@ -170,8 +177,26 @@ namespace AVPE
 		const u32 count = shop.open ? 0 : static_cast<u32>(model.units.size());
 		if (count > 1 && width > 0.0f)
 		{
-			// The fewest rows whose tiles all fit.
-			for (u32 rows = 1; rows <= count; rows++)
+			const auto place = [&](const u32 columns, const float tile_width, const float tile_height) {
+				for (u32 unit = 0; unit < count; unit++)
+				{
+					const float left = layout.selection.left + static_cast<float>(unit % columns) * (tile_width + TileGap * s);
+					const float tile_top = layout.selection.top + HeaderHeight * s + static_cast<float>(unit / columns) * (tile_height + TileGap * s);
+					layout.units.push_back({left, tile_top, left + tile_width, tile_top + tile_height});
+				}
+			};
+			const auto width_of = [&](const u32 columns) { return (width - static_cast<float>(columns - 1) * TileGap * s) / static_cast<float>(columns); };
+			// When one row leaves no room for the names, they stand beside the pictures.
+			for (u32 rows = 2; rows <= MostWideRows && width_of(count) < NarrowestTall * s; rows++)
+			{
+				const u32 columns = (count + rows - 1) / rows;
+				if (width_of(columns) < NarrowestWide * s)
+					continue;
+				place(columns, std::min(width_of(columns), WidestWide * s), (height - static_cast<float>(rows - 1) * TileGap * s) / static_cast<float>(rows));
+				break;
+			}
+			// Else the fewest rows whose tiles all fit.
+			for (u32 rows = 1; layout.units.empty() && rows <= count; rows++)
 			{
 				const u32 columns = (count + rows - 1) / rows;
 				const float tile_width = std::min({LargestTile * s,
@@ -182,13 +207,9 @@ namespace AVPE
 					(height - static_cast<float>(rows) * TileGap * s) / static_cast<float>(rows + 1) / TileAspect});
 				if (next > tile_width)
 					continue;
-				for (u32 unit = 0; unit < count; unit++)
-				{
-					const float left = layout.selection.left + static_cast<float>(unit % columns) * (tile_width + TileGap * s);
-					const float tile_top = layout.selection.top + HeaderHeight * s +
-					                       static_cast<float>(unit / columns) * (tile_width * TileAspect + TileGap * s);
-					layout.units.push_back({left, tile_top, left + tile_width, tile_top + tile_width * TileAspect});
-				}
+				const float tile_height = std::min(tile_width * TallestAspect,
+					(height - static_cast<float>(rows - 1) * TileGap * s) / static_cast<float>(rows));
+				place(columns, tile_width, tile_height);
 				break;
 			}
 		}

@@ -413,6 +413,7 @@ namespace AVPE::NativeEeExecutionHooks
 		else if (pc == NativeWideView::MeshPc)
 		{
 			NativeWideView::Process().NarrowMesh(cpuRegs.GPR.n.s4.UL[0], cpuRegs.GPR.n.sp.UL[0], NativeWideView::Guest::Live());
+			MissionPortraits::Process().Light(MissionPortraits::Guest::Live(), cpuRegs.GPR.n.s4.UL[0]);
 		}
 		else if (pc == NativeWideView::BriefingPicturePc || pc == NativeWideView::BriefingPictureEndPc)
 		{

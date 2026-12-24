@@ -44,6 +44,13 @@ namespace AVPE
 		constexpr u32 FramesToPose = 5;
 		constexpr u32 FramesToAnswer = 90;
 		constexpr u32 TicksToRun = 30;
+		// Light from everywhere, for models that are made for the dark.
+		constexpr float Glow = 0.2f;
+		// A submesh's material, by its number in the upper half of the first word.
+		constexpr u32 SubMeshMaterial = 0x04;
+		constexpr u32 MaterialTable = 0x04;
+		constexpr u32 MaterialSize = 0x5C;
+		constexpr u32 MaterialEmissive = 0x18;
 		constexpr int LargestPicture = 180;
 		constexpr u32 Opaque = 0xFF000000;
 
@@ -345,6 +352,7 @@ namespace AVPE
 		std::lock_guard lock(m_mutex);
 		if (m_display == 0 || node != m_display + NodeOffset || !m_posed)
 			return std::nullopt;
+		m_drawing = true;
 		Drawn drawn{.node = node};
 		if (m_subject.unit != 0)
 			drawn.node = m_subject.unit + NodeOffset;
@@ -366,8 +374,28 @@ namespace AVPE
 		return drawn;
 	}
 
+	void MissionPortraits::Light(const Guest& guest, const u32 submesh)
+	{
+		u32 owner = 0;
+		u32 number = 0;
+		u32 table = 0;
+		Colour colour{};
+		if (!m_drawing || !Read(guest, submesh + SubMeshMaterial, &owner) || !Read(guest, owner, &number) || !Read(guest, owner + MaterialTable, &table))
+			return;
+		const u32 emissive = table + (number >> 16) * MaterialSize + MaterialEmissive;
+		if (!Read(guest, emissive, &colour) || !m_glowing.emplace(emissive, colour).second)
+			return;
+		for (float& part : colour)
+			part = std::min(part + Glow, 1.0f);
+		Write(guest, emissive, colour);
+	}
+
 	void MissionPortraits::EndRender(const Guest& guest)
 	{
+		m_drawing = false;
+		for (const auto& [emissive, colour] : m_glowing)
+			Write(guest, emissive, colour);
+		m_glowing.clear();
 		if (!m_drawn.has_value())
 			return;
 		const Drawn drawn = *std::exchange(m_drawn, std::nullopt);
@@ -497,6 +525,8 @@ namespace AVPE
 		m_posed = false;
 		m_lit = false;
 		m_drawn.reset();
+		m_drawing = false;
+		m_glowing.clear();
 	}
 
 	MissionPortraits& MissionPortraits::Process()
