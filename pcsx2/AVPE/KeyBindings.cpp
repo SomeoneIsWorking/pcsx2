@@ -47,6 +47,8 @@ namespace AVPE
 			{"ScrollRight", KeyBindings::Right},
 			{"LastBattle", KeyBindings::Space},
 			{"Base", KeyBindings::Backspace},
+			{"QuickSave", FirstFunctionKey + 4},
+			{"QuickLoad", FirstFunctionKey + 8},
 		}};
 		constexpr std::array<const char*, KeyBindings::Orders> OrderNames{"Move", "Attack", "Patrol", "Follow", "Waypoints", "Aggressive",
 			"Defensive", "StandGround", "NoAttack", "Stop", "Gather", "Special", "SecondSpecial", "Reinforce"};

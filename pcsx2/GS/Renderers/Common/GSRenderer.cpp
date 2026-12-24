@@ -8,6 +8,7 @@
 #include "AVPE/NativePromptOverlay.h"
 #include "AVPE/NativeWideView.h"
 #include "AVPE/PresentedDisplay.h"
+#include "AVPE/QuickSave.h"
 #include "ImGui/FullscreenUI.h"
 #include "ImGui/ImGuiManager.h"
 #include "GS/Renderers/Common/GSRenderer.h"
@@ -587,6 +588,7 @@ void GSRenderer::EndPresentFrame()
 		AVPE::NativePromptOverlay::Process().Render(AVPE::PresentedDisplay::Flat(*display));
 		AVPE::MissionHud::Process().Render(*display);
 		AVPE::ControlsPage::Process().Render(*display);
+		AVPE::QuickSave::Process().Render(*display);
 	}
 	AVPE::LoadPace::Process().RenderSign(static_cast<float>(g_gs_device->GetWindowWidth()), static_cast<float>(g_gs_device->GetWindowHeight()));
 	ImGuiManager::RenderOSD();

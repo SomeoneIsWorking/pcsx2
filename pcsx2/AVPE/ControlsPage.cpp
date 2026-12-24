@@ -22,7 +22,7 @@ namespace AVPE
 		constexpr float Top = 206.0f;
 		constexpr float Bottom = 602.0f;
 		constexpr float Margin = 20.0f;
-		constexpr float RowHeight = 26.0f;
+		constexpr float RowHeight = 24.5f;
 		constexpr float KeySize = 15.0f;
 		constexpr float TextSize = 17.0f;
 		constexpr float TitleSize = 19.0f;
@@ -87,6 +87,10 @@ namespace AVPE
 					return "Go to the last battle";
 				case GameKey::Base:
 					return "Go to your base";
+				case GameKey::QuickSave:
+					return "Quick save";
+				case GameKey::QuickLoad:
+					return "Quick load";
 				default:
 					break;
 			}
@@ -113,10 +117,10 @@ namespace AVPE
 		const auto order = [&own](const HudCommand command) { return own(KeyBindings::For(command)); };
 		return {
 			{{"Camera", {own(GameKey::ScrollUp), own(GameKey::ScrollDown), own(GameKey::ScrollLeft), own(GameKey::ScrollRight),
-							own(GameKey::LastBattle), own(GameKey::Base), {"Wheel", "Zoom"}, {"Minimap", "Click to go there"}}},
-				{"Game", {{"Esc", "Pause, back"}, {"Enter", "Select, skip"}, {"F11", "Full screen or window"}}}},
-			{{"Selection", {{"Click", "Select a unit"}, {"Drag", "Select all in a box"}, {"Double-click", "Select all of a kind"},
-							   {"Shift+click", "Add or remove a unit"}, {"Ctrl+1 - 4", "Make a group"}, {"1 - 4", "Select a group, twice to go there"}}},
+							own(GameKey::LastBattle), own(GameKey::Base)}},
+				{"Game", {{"Esc", "Pause, back"}, {"Enter", "Select, skip"}, own(GameKey::QuickSave), own(GameKey::QuickLoad), {"F11", "Full screen or window"}}}},
+			{{"Mouse and groups", {{"Click", "Select a unit"}, {"Drag", "Select all in a box"}, {"Double-click", "Select all of a kind"},
+									  {"Shift+click", "Add or remove a unit"}, {"Wheel", "Zoom"}, {"Minimap", "Click to go there"}, {"Ctrl+1 - 4", "Make a group"}, {"1 - 4", "Select it, twice to go there"}}},
 				{"Stances", {order(HudCommand::Aggressive), order(HudCommand::Defensive), order(HudCommand::StandGround), order(HudCommand::NoAttack)}}},
 			{{"Orders", {{"Right-click", "Move, attack, use"}, {"Shift+right-click", "Add to the route"}, order(HudCommand::Move),
 							order(HudCommand::Attack), order(HudCommand::Patrol), order(HudCommand::Follow), order(HudCommand::Waypoints),
@@ -347,11 +351,11 @@ namespace AVPE
 					// Those that can be changed look like buttons.
 					if (row.game.has_value())
 					{
-						draw->AddRectFilled({x, y + 1.5f * s}, {x + cap, y + 24.0f * s}, theme.cell, 4.0f * s);
-						draw->AddRect({x, y + 1.5f * s}, {x + cap, y + 24.0f * s}, waiting ? theme.accent : theme.line, 4.0f * s, (waiting ? 2.0f : 1.0f) * s);
+						draw->AddRectFilled({x, y + 1.0f * s}, {x + cap, y + 22.5f * s}, theme.cell, 4.0f * s);
+						draw->AddRect({x, y + 1.0f * s}, {x + cap, y + 22.5f * s}, waiting ? theme.accent : theme.line, 4.0f * s, (waiting ? 2.0f : 1.0f) * s);
 					}
-					text(x + (cap - key_width) * 0.5f, y + 4.0f * s, KeySize, row.game.has_value() ? theme.price : theme.dim, key);
-					text(x + keys + KeyGap * s, y + 3.0f * s, TextSize, theme.text, row.action);
+					text(x + (cap - key_width) * 0.5f, y + 3.0f * s, KeySize, row.game.has_value() ? theme.price : theme.dim, key);
+					text(x + keys + KeyGap * s, y + 2.0f * s, TextSize, theme.text, row.action);
 					y += RowHeight * s;
 				}
 				y += SectionGap * s;

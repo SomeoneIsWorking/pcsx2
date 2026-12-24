@@ -24,6 +24,8 @@ namespace AVPE
 		ScrollRight,
 		LastBattle,
 		Base,
+		QuickSave,
+		QuickLoad,
 		FirstOrder,
 	};
 

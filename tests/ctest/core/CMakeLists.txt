@@ -13,6 +13,7 @@ add_pcsx2_test(core_test
 	avpe_controls_page_tests.cpp
 	avpe_key_bindings_tests.cpp
 	avpe_load_pace_tests.cpp
+	avpe_quick_save_tests.cpp
 	avpe_native_mission_end_tests.cpp
 	avpe_native_profile_name_tests.cpp
 	avpe_mission_hud_tests.cpp

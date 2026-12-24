@@ -13,6 +13,7 @@
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/NativeProfileName.h"
 #include "AVPE/NativePromptPlacement.h"
+#include "AVPE/QuickSave.h"
 
 #include <lucent/log.h>
 
@@ -78,6 +79,14 @@ namespace AVPE
 			return true;
 		if (ControlsPage::Process().Key(static_cast<u32>(event.key()), event.isAutoRepeat()))
 		{
+			m_consumed_keys.insert(event.key());
+			return true;
+		}
+		// From the main menu, a pause and a mission's end too, but no letter: those are the menus' own there.
+		if (KeyBindings::Process().ActionOf(static_cast<u32>(event.key())) == GameKey::QuickLoad && event.text().trimmed().isEmpty())
+		{
+			if (!event.isAutoRepeat())
+				QuickSave::Process().Load();
 			m_consumed_keys.insert(event.key());
 			return true;
 		}
@@ -153,6 +162,12 @@ namespace AVPE
 		}
 		NativeUnitCommands& commands = NativeUnitCommands::Process();
 		const std::optional<GameKey> action = KeyBindings::Process().ActionOf(static_cast<u32>(key));
+		if (action == GameKey::QuickSave || action == GameKey::QuickLoad)
+		{
+			action == GameKey::QuickSave ? QuickSave::Process().Save() : QuickSave::Process().Load();
+			m_consumed_keys.insert(key);
+			return true;
+		}
 		bool accepted = false;
 		// As in StarCraft: a number recalls its group, Ctrl+number assigns it. The original has four groups.
 		if (key >= Qt::Key_1 && key <= Qt::Key_4)

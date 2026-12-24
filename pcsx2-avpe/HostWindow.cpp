@@ -5,6 +5,7 @@
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeProfileName.h"
+#include "AVPE/QuickSave.h"
 #include "AVPE/PresentedDisplay.h"
 
 #include "pcsx2-avpe/HostBackend.h"
@@ -55,6 +56,7 @@ namespace AVPE
 			MissionHud::Process().Tick();
 			MissionPortraits::Process().Tick();
 			NativeProfileName::Process().Tick();
+			QuickSave::Process().Tick();
 		});
 		m_input_timer.start();
 		m_backend.ConnectWindow(*this);
