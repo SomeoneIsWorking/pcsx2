@@ -119,8 +119,9 @@ namespace
 
 int main(int argc, char* argv[])
 {
+#ifndef _WIN32
 	CrashHandler::Install();
-#ifdef _WIN32
+#else
 	// Letters as this program's file names have them; numbers stay as every file of the game writes them.
 	std::setlocale(LC_CTYPE, ".UTF-8");
 #endif
@@ -138,6 +139,11 @@ int main(int argc, char* argv[])
 		return EXIT_FAILURE;
 	if (!AVPE::Settings::Initialize(command->data_path, command->bios))
 		return Refuse("The game cannot start: its own files are not beside it, or its folder for saves and settings cannot be written.");
+#ifdef _WIN32
+	// Its files go to the player's data, which is known from here on, and never to the folder the program was started from.
+	CrashHandler::Install();
+	CrashHandler::SetWriteDirectory(EmuFolders::DataRoot);
+#endif
 	if (!command->log_path.empty())
 		VMManager::Internal::SetFileLogPath(command->log_path);
 	if (command->test_config)
