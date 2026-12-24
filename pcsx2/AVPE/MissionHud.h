@@ -48,9 +48,6 @@ namespace AVPE
 		// CGatherResourcesMessage, whose places follow with the reach of the first between them.
 		static inline constexpr std::array<u32, 3> GatherMessage{0x7A, 0, 8};
 		static inline constexpr float GatherReach = 10.0f;
-		// GfsPointer's virtuals to select nothing and to add one unit.
-		static inline constexpr u32 DeselectVirtual = 0xB8;
-		static inline constexpr u32 AddSelectVirtual = 0xFC;
 		// GUnit's virtuals to tell its class and to take an upgrade, its two marks that exclude it, and
 		// the player's list of units.
 		static inline constexpr u32 IsDerivedVirtual = 0x24;
@@ -79,6 +76,9 @@ namespace AVPE
 		void Point(std::optional<NormalizedPoint> point);
 		bool Press(bool primary, NativeInput::SelectionMode mode);
 		bool Key(u32 key, bool shift = false);
+		// Both do nothing and tell so while this HUD is away.
+		bool AddToGroup(u32 group) const;
+		bool SelectOnScreen();
 		// Esc: drops an order that waits for its place, or closes the shop.
 		bool Cancel();
 		// Shift is up: the units go the way that was clicked with it held.
@@ -100,9 +100,6 @@ namespace AVPE
 			const std::optional<Place3>& elsewhere = std::nullopt);
 		// The guest call that has the units gather around the first place, and for Aliens bring it to the second.
 		static EECallShuttle::Request GatherCall(u32 pointer, const Place3& from, const Place3& to);
-		// The guest calls that select exactly these units.
-		static std::vector<EECallShuttle::Request> SelectCalls(
-			const std::vector<u32>& handles, u32 hud, u32 pointer, u32 deselect, u32 add_select);
 
 		// The guest call that buys the units already written to SelectedCRC.
 		static EECallShuttle::Request PurchaseCall(u32 cost, u32 supply, u32 base);

@@ -54,6 +54,17 @@ namespace AVPE::EECallShuttle
 		u32 buffer_argument = 0;
 	};
 
+	// The guest compares whole registers, where a 32-bit value is sign-extended.
+	inline u64 Argument(const u32 value)
+	{
+		return static_cast<u64>(static_cast<s64>(static_cast<s32>(value)));
+	}
+
+	inline Request CallOf(const u32 function, const u32 a0, const u32 a1 = 0)
+	{
+		return {.function = function, .arguments = {Argument(a0), Argument(a1), 0, 0}};
+	}
+
 	struct Result
 	{
 		Status status = Status::Interrupted;

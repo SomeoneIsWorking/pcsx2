@@ -51,6 +51,29 @@ namespace AVPE
 		}
 	}
 
+	// Which of the original's four groups a key in the row of digits stands for. With Shift, or on a French
+	// keyboard, such a key is no digit to Qt, so its place decides.
+	static std::optional<u32> GroupKey(const QKeyEvent& event)
+	{
+		constexpr int Groups = 4;
+		if (event.key() >= Qt::Key_1 && event.key() < Qt::Key_1 + Groups)
+			return static_cast<u32>(event.key() - Qt::Key_1);
+#ifdef __APPLE__
+		// The virtual keys kVK_ANSI_1 to 4 follow each other.
+		const u32 place = event.nativeVirtualKey();
+		constexpr u32 First = 0x12;
+#else
+		const u32 place = event.nativeScanCode();
+#ifdef _WIN32
+		constexpr u32 First = 2;
+#else
+		// The kernel's KEY_1 and the eight that X11 adds to every key.
+		constexpr u32 First = 2 + 8;
+#endif
+#endif
+		return place >= First && place < First + Groups ? std::optional<u32>(place - First) : std::nullopt;
+	}
+
 	// The game's font has no accents.
 	static char PlainLetter(const QString& text)
 	{
@@ -151,7 +174,13 @@ namespace AVPE
 		const int key = event.key();
 		if (event.isAutoRepeat())
 			return m_consumed_keys.contains(key);
-		if (MissionHud::Process().Key(static_cast<u32>(key), event.modifiers().testFlag(Qt::ShiftModifier)))
+		const bool shift = event.modifiers().testFlag(Qt::ShiftModifier);
+		const bool control = event.modifiers().testFlag(Qt::ControlModifier);
+		const std::optional<u32> group = GroupKey(event);
+		// Before the bar and the camera, which have the plain keys.
+		if ((group.has_value() && shift && MissionHud::Process().AddToGroup(*group)) ||
+			(key == Qt::Key_A && control && MissionHud::Process().SelectOnScreen()) ||
+			MissionHud::Process().Key(static_cast<u32>(key), shift))
 		{
 			m_consumed_keys.insert(key);
 			return true;
@@ -170,13 +199,9 @@ namespace AVPE
 			return true;
 		}
 		bool accepted = false;
-		// As in StarCraft: a number recalls its group, Ctrl+number assigns it. The original has four groups.
-		if (key >= Qt::Key_1 && key <= Qt::Key_4)
-		{
-			const u32 group = static_cast<u32>(key - Qt::Key_1);
-			accepted = event.modifiers().testFlag(Qt::ControlModifier) ? commands.AssignGroup(group) :
-			                                                             commands.RecallGroup(group);
-		}
+		// As in StarCraft: a number recalls its group, Ctrl+number assigns it, with Shift it adds to it.
+		if (group.has_value())
+			accepted = control ? commands.AssignGroup(*group) : commands.RecallGroup(*group);
 		else if (key == Qt::Key_Escape)
 			accepted = commands.Pause();
 		else if (action == GameKey::LastBattle)

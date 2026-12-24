@@ -8,6 +8,7 @@
 #include "AVPE/MissionHudView.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/MissionRecords.h"
+#include "AVPE/MissionSelection.h"
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/NativeMinimap.h"
 #include "AVPE/NativeWideView.h"
@@ -28,28 +29,18 @@ namespace AVPE
 {
 	namespace
 	{
+		using EECallShuttle::CallOf;
 		constexpr float GuestWidth = 640.0f;
 		constexpr float GuestHeight = 448.0f;
 		// The window GMiniMap is drawn in.
 		constexpr u32 MapWindow = 0;
 		constexpr u32 HumanPlayer = 1;
 
-		// The guest compares whole registers, where a 32-bit value is sign-extended.
-		u64 Argument(const u32 value)
-		{
-			return static_cast<u64>(static_cast<s64>(static_cast<s32>(value)));
-		}
-
-		EECallShuttle::Request Call(const u32 function, const u32 a0, const u32 a1 = 0)
-		{
-			return {.function = function, .arguments = {Argument(a0), Argument(a1), 0, 0}};
-		}
-
 		// The callee's second argument points at these bytes.
 		template <typename T>
 		EECallShuttle::Request CallWith(const u32 function, const u32 a0, const T& data)
 		{
-			EECallShuttle::Request request = Call(function, a0);
+			EECallShuttle::Request request = CallOf(function, a0);
 			request.buffer.resize(sizeof(data));
 			std::memcpy(request.buffer.data(), &data, sizeof(data));
 			request.buffer_argument = 1;
@@ -356,6 +347,30 @@ namespace AVPE
 		return action.has_value() || letter;
 	}
 
+	bool MissionHud::AddToGroup(const u32 group) const
+	{
+		const View view = Capture();
+		if (!view.model.shown)
+			return false;
+		std::vector<u32> selected;
+		for (const MissionHudUnit& unit : view.model.units)
+			selected.push_back(unit.handle);
+		MissionSelection::AddToGroup(selected, group);
+		return true;
+	}
+
+	bool MissionHud::SelectOnScreen()
+	{
+		const View view = Capture();
+		const std::optional<DisplayRect> display = PresentedDisplay::Process().Load();
+		if (!view.model.shown || !display.has_value())
+			return false;
+		Cancel();
+		const float bar = MissionHudLayout::Make(*display, view.model, view.shop).bar.top;
+		MissionSelection::SelectOnScreen((bar - display->top) / (display->bottom - display->top));
+		return true;
+	}
+
 	bool MissionHud::Cancel()
 	{
 		std::lock_guard lock(m_mutex);
@@ -419,7 +434,7 @@ namespace AVPE
 	{
 		// The move orders look up the pointer's place themselves when they are given nowhere.
 		const auto at_place = [&](const u32 function, const u32 object, const u32 here) {
-			return elsewhere.has_value() ? CallWith(function, object, *elsewhere) : Call(function, object, here);
+			return elsewhere.has_value() ? CallWith(function, object, *elsewhere) : CallOf(function, object, here);
 		};
 		const u32 place = pointer + PointerPlaceOffset;
 		switch (command)
@@ -427,22 +442,22 @@ namespace AVPE
 			case HudCommand::Move:
 				return {at_place(Symbol::CommandMove__11GAvPPointerF7CVector, pointer, Symbol::NowhereVector)};
 			case HudCommand::Attack:
-				return {on_enemy && !elsewhere.has_value() ? Call(Symbol::CommandAttack__11GAvPPointerFb, pointer, 0) :
-								   at_place(Symbol::CommandAttackMove__11GAvPPointerF7CVector, pointer, Symbol::NowhereVector)};
+				return {on_enemy && !elsewhere.has_value() ? CallOf(Symbol::CommandAttack__11GAvPPointerFb, pointer, 0) :
+															 at_place(Symbol::CommandAttackMove__11GAvPPointerF7CVector, pointer, Symbol::NowhereVector)};
 			case HudCommand::Patrol:
 				// As GCommandListMenu does with one place, when it closes.
-				return {Call(Symbol::RemoveAll__19ZArray_7CVector_32_Fb, hud + PatrolOffset),
+				return {CallOf(Symbol::RemoveAll__19ZArray_7CVector_32_Fb, hud + PatrolOffset),
 					at_place(Symbol::Add__19ZArray_7CVector_32_F7CVector, hud + PatrolOffset, place),
 					at_place(Symbol::AddPatrolMarker__11GAvPPointerFR7CVector, pointer, place),
-					Call(Symbol::AddPatrol__11GAvPPointerFP17CZArray_7CVector_, pointer, hud + PatrolOffset),
-					Call(Symbol::WaypointSetDone__11GAvPPointerFv, pointer)};
+					CallOf(Symbol::AddPatrol__11GAvPPointerFP17CZArray_7CVector_, pointer, hud + PatrolOffset),
+					CallOf(Symbol::WaypointSetDone__11GAvPPointerFv, pointer)};
 			case HudCommand::Follow:
-				return {Call(Symbol::CommandGuard__11GAvPPointerFv, pointer)};
+				return {CallOf(Symbol::CommandGuard__11GAvPPointerFv, pointer)};
 			case HudCommand::Waypoints:
 			{
 				std::vector<EECallShuttle::Request> calls;
 				if (first_place)
-					calls.push_back(Call(Symbol::RemoveAll__19ZArray_7CVector_32_Fb, hud + WaypointsOffset));
+					calls.push_back(CallOf(Symbol::RemoveAll__19ZArray_7CVector_32_Fb, hud + WaypointsOffset));
 				calls.push_back(at_place(Symbol::Add__19ZArray_7CVector_32_F7CVector, hud + WaypointsOffset, place));
 				calls.push_back(at_place(Symbol::AddWaypointMarker__11GAvPPointerF7CVector, pointer, place));
 				return calls;
@@ -451,7 +466,7 @@ namespace AVPE
 			{
 				std::vector<EECallShuttle::Request> calls;
 				if (first_place)
-					calls.push_back(Call(Symbol::RemoveAll__19ZArray_7CVector_32_Fb, hud + GatherOffset));
+					calls.push_back(CallOf(Symbol::RemoveAll__19ZArray_7CVector_32_Fb, hud + GatherOffset));
 				calls.push_back(at_place(Symbol::Add__19ZArray_7CVector_32_F7CVector, hud + GatherOffset, place));
 				calls.push_back(at_place(Symbol::AddGatherMarker__11GAvPPointerF7CVector, pointer, place));
 				return calls;
@@ -460,7 +475,7 @@ namespace AVPE
 			case HudCommand::Defensive:
 			case HudCommand::StandGround:
 			case HudCommand::NoAttack:
-				return {Call(Symbol::CommandChangeAttitude__11GAvPPointerFQ25GUnit19AttitudeSettingEnum, pointer,
+				return {CallOf(Symbol::CommandChangeAttitude__11GAvPPointerFQ25GUnit19AttitudeSettingEnum, pointer,
 					static_cast<u32>(command) - static_cast<u32>(HudCommand::Aggressive))};
 			case HudCommand::Stop:
 				return {CallWith(Symbol::OnReceiveMessage__11GAvPPointerFP8CMessage, pointer, StopMessage)};
@@ -470,17 +485,6 @@ namespace AVPE
 				break;
 		}
 		return {};
-	}
-
-	std::vector<EECallShuttle::Request> MissionHud::SelectCalls(
-		const std::vector<u32>& handles, const u32 hud, const u32 pointer, const u32 deselect, const u32 add_select)
-	{
-		std::vector<EECallShuttle::Request> calls{Call(deselect, pointer)};
-		for (const u32 handle : handles)
-			calls.push_back(Call(add_select, pointer, handle));
-		// As after a selection with the pointer: the menu that fits the units.
-		calls.push_back(Call(Symbol::Refresh__11GInGameMenuFv, hud));
-		return calls;
 	}
 
 	void MissionHud::AddToShiftRoute(const View& view, const bool on_map)
@@ -521,7 +525,7 @@ namespace AVPE
 				GuestObjects::ReadWord(MissionHudModel::WorldInstance, &world);
 				if (GuestObjects::ReadWord(Symbol::pThe__10GAvPCamera, &camera) && GuestObjects::IsPlausibleObject(camera))
 					GuestObjects::ReadWord(camera + ViewportOffset, &viewport);
-				EECallShuttle::Request height = Call(Symbol::GetHeight__8GfsWorldFsR7CVector, world, viewport & 0xFFFF);
+				EECallShuttle::Request height = CallOf(Symbol::GetHeight__8GfsWorldFsR7CVector, world, viewport & 0xFFFF);
 				height.buffer.resize(sizeof(*elsewhere));
 				std::memcpy(height.buffer.data(), elsewhere->data(), sizeof(*elsewhere));
 				height.buffer_argument = 2;
@@ -612,7 +616,7 @@ namespace AVPE
 			u32 pointer = 0;
 			if (ReadOwners(&hud, &pointer))
 			{
-				Queue(transaction, {Call(Symbol::CommandMove__11GAvPPointerFP17CZArray_7CVector_, pointer, hud + WaypointsOffset)});
+				Queue(transaction, {CallOf(Symbol::CommandMove__11GAvPPointerFP17CZArray_7CVector_, pointer, hud + WaypointsOffset)});
 				u32 places = 0;
 				if (GuestObjects::ReadWord(hud + WaypointsOffset + sizeof(u32), &places))
 					MissionRecords::RouteSent(MissionRecords::Guest::Live(), places);
@@ -623,19 +627,7 @@ namespace AVPE
 	void MissionHud::Select(std::vector<u32> handles)
 	{
 		Cancel();
-		EECallShuttle::RunTransaction([&handles](EECallShuttle::Transaction& transaction) {
-			u32 hud = 0;
-			u32 pointer = 0;
-			u32 vtable = 0;
-			u32 deselect = 0;
-			u32 add_select = 0;
-			if (ReadOwners(&hud, &pointer) && GuestObjects::ReadWord(pointer, &vtable) &&
-				GuestObjects::ReadWord(vtable + DeselectVirtual, &deselect) &&
-				GuestObjects::ReadWord(vtable + AddSelectVirtual, &add_select))
-			{
-				Queue(transaction, SelectCalls(handles, hud, pointer, deselect, add_select));
-			}
-		});
+		MissionSelection::Select(handles);
 	}
 
 	EECallShuttle::Request MissionHud::PurchaseCall(const u32 cost, const u32 supply, const u32 base)
@@ -647,7 +639,7 @@ namespace AVPE
 		const std::vector<EECallShuttle::Request>& units, const bool vision, const u32 id, const u32 cost, const u32 player)
 	{
 		std::vector<EECallShuttle::Request> calls = units;
-		calls.insert(vision ? calls.begin() : calls.end(), Call(Symbol::Upgrade__10GxTechTreeFUib, id, HumanPlayer));
+		calls.insert(vision ? calls.begin() : calls.end(), CallOf(Symbol::Upgrade__10GxTechTreeFUib, id, HumanPlayer));
 		calls.push_back({.function = Symbol::DecResources__14GPlayerManagerFf, .arguments = {player}, .float_argument = static_cast<float>(cost)});
 		return calls;
 	}
@@ -657,7 +649,7 @@ namespace AVPE
 		MissionHudShop shop{.open = true, .upgrades_only = model.faction == HudFaction::Aliens};
 		EECallShuttle::RunTransaction([&shop, &model](EECallShuttle::Transaction& transaction) {
 			const auto price = [&transaction](const u32 function, const u32 name, u32* const value) {
-				const EECallShuttle::Result result = transaction.Call(Call(function, name));
+				const EECallShuttle::Result result = transaction.Call(CallOf(function, name));
 				*value = static_cast<u32>(result.v0);
 				if (!result.Succeeded())
 					lucent::warn("avpe-mission-hud", "no price for class {:08x}: {}", name, result.error);
@@ -792,13 +784,13 @@ namespace AVPE
 				if (!item.good.IsUnit())
 				{
 					if (vision != 0)
-						units.push_back(Call(Symbol::CalcVisionModeRadii__5GUnitFv, unit));
+						units.push_back(CallOf(Symbol::CalcVisionModeRadii__5GUnitFv, unit));
 					continue;
 				}
 				// Bytes +0x26A and +0x26D.
 				const bool excluded = (marks & 0x00FF'0000) != 0 || (other_marks & 0x0000'FF00) != 0;
-				if (!excluded && (transaction.Call(Call(is_derived, unit, item.good.id)).v0 & 0xFF) != 0)
-					units.push_back(Call(upgrade, unit));
+				if (!excluded && (transaction.Call(CallOf(is_derived, unit, item.good.id)).v0 & 0xFF) != 0)
+					units.push_back(CallOf(upgrade, unit));
 			}
 			Queue(transaction, UpgradeCalls(units, !item.good.IsUnit(), item.good.id, item.upgrade_cost, player));
 		});

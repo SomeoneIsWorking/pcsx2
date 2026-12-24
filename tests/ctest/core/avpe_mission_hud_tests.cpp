@@ -1,4 +1,5 @@
 #include "AVPE/MissionHud.h"
+#include "AVPE/MissionSelection.h"
 
 #include <gtest/gtest.h>
 
@@ -122,13 +123,30 @@ namespace
 		EXPECT_EQ(stand[0].arguments[1], 2u);
 	}
 
+	constexpr AVPE::MissionSelection::Owners SelectionOwners{.hud = Hud, .pointer = Pointer, .player = 0x01400000, .deselect = 0x001B4B10, .add_select = 0x001B4F00};
+
 	TEST(MissionHudTest, SelectingReplacesTheSelectionAndRefreshesTheMenu)
 	{
-		const auto calls = MissionHud::SelectCalls({7, 9}, Hud, Pointer, 0x001B4B10, 0x001B4F00);
+		const auto calls = AVPE::MissionSelection::SelectCalls({7, 9}, SelectionOwners);
 		ASSERT_EQ(calls.size(), 4u);
 		EXPECT_EQ(calls[0].function, 0x001B4B10u);
 		EXPECT_EQ(calls[2].arguments[1], 9u);
 		EXPECT_EQ(calls[3].function, Symbol::Refresh__11GInGameMenuFv);
+	}
+
+	TEST(MissionHudTest, AddingToAGroupKeepsTheSelection)
+	{
+		const auto functions = [](const std::vector<u32>& selected, const std::vector<u32>& members) {
+			std::vector<std::pair<u32, u64>> result;
+			for (const auto& call : AVPE::MissionSelection::AddToGroupCalls(selected, members, 2, SelectionOwners))
+				result.emplace_back(call.function, call.arguments[1]);
+			return result;
+		};
+		constexpr u32 Create = Symbol::CreateGroup__14GPlayerManagerFi;
+		EXPECT_EQ(functions({7}, {}), (std::vector<std::pair<u32, u64>>{{Create, 2}}));
+		EXPECT_EQ(functions({7}, {7, 9}),
+			(std::vector<std::pair<u32, u64>>{{SelectionOwners.add_select, 9}, {Create, 2}, {SelectionOwners.deselect, 0},
+				{SelectionOwners.add_select, 7}, {Symbol::Refresh__11GInGameMenuFv, 0}}));
 	}
 
 	using AVPE::MissionHudShop;

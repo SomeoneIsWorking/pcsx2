@@ -98,10 +98,10 @@ namespace AVPE
 		const auto order = [&own](const HudCommand command) { return own(KeyBindings::For(command)); };
 		return {
 			{{"Camera", {own(GameKey::ScrollUp), own(GameKey::ScrollDown), own(GameKey::ScrollLeft), own(GameKey::ScrollRight),
-							own(GameKey::LastBattle), own(GameKey::Base)}},
+							own(GameKey::LastBattle), own(GameKey::Base), {"Minimap", "Click to go there"}}},
 				{"Game", {{"Esc", "Pause, back"}, {"Enter", "Select, skip"}, own(GameKey::QuickSave), own(GameKey::QuickLoad), {"F11", "Full screen or window"}}}},
 			{{"Mouse and groups", {{"Click, drag", "Select a unit, all in a box"}, {"Double-click", "Select all of a kind"},
-									  {"Shift+click", "Add or remove a unit"}, {"Wheel", "Zoom"}, {"Middle drag", "Turn; click to straighten"}, {"Minimap", "Click to go there"}, {"Ctrl+1 - 4", "Make a group"}, {"1 - 4", "Select it, twice to go there"}}},
+									  {"Shift+click", "Add or remove a unit"}, {"Wheel", "Zoom"}, {"Middle drag", "Turn; click to straighten"}, {"Ctrl+A", "Select all on the screen"}, {"Ctrl, Shift+1 - 4", "Make, add to a group"}, {"1 - 4", "Select it, twice to go there"}}},
 				{"Stances", {order(HudCommand::Aggressive), order(HudCommand::Defensive), order(HudCommand::StandGround), order(HudCommand::NoAttack)}}},
 			{{"Orders", {{"Right-click", "Move, attack, use"}, {"Shift+right-click", "Add to the route"}, order(HudCommand::Move),
 							order(HudCommand::Attack), order(HudCommand::Patrol), order(HudCommand::Follow), order(HudCommand::Waypoints),
