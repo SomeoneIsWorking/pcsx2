@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 51 200" width="51" height="200">
+<defs>
+<linearGradient id="middle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b261c"/><stop offset="1" stop-color="#070b08"/></linearGradient>
+<linearGradient id="bone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aebd95"/><stop offset="0.3" stop-color="#5f7355"/><stop offset="0.75" stop-color="#1f2b20"/><stop offset="1" stop-color="#0a0f0b"/></linearGradient>
+</defs>
+<path d="M0 30 H51 V200 H0 Z" fill="url(#middle)"/>
+<path d="M-27 28 C-7 78 -53 128 -13 200 " fill="none" stroke="#22331f" stroke-width="5" opacity="0.55"/>
+<path d="M-28.5 28 C-9 78 -55 128 -15 200 " fill="none" stroke="#50694a" stroke-width="0.8" opacity="0.5"/>
+<path d="M24 28 C44 78 -2 128 38 200 " fill="none" stroke="#22331f" stroke-width="5" opacity="0.55"/>
+<path d="M22.5 28 C42 78 -4 128 36 200 " fill="none" stroke="#50694a" stroke-width="0.8" opacity="0.5"/>
+<path d="M75 28 C95 78 49 128 89 200 " fill="none" stroke="#22331f" stroke-width="5" opacity="0.55"/>
+<path d="M73.5 28 C93 78 47 128 87 200 " fill="none" stroke="#50694a" stroke-width="0.8" opacity="0.5"/>
+<path d="M-17 23 C-13 18 -5 18 0 23 C3 28 2 34 -2 37 C-7 40 -13 39 -16 35 C-20 31 -19 26 -17 23 Z" fill="url(#bone)" stroke="#0a0f0b" stroke-width="1"/>
+<path d="M-14 23 C-10 20.5 -6 21 -4 23 " fill="none" stroke="#dcebc4" stroke-width="1" opacity="0.55"/>
+<path d="M0 23 C4 18 12 18 17 23 C20 28 19 34 15 37 C10 40 4 39 1 35 C-3 31 -2 26 0 23 Z" fill="url(#bone)" stroke="#0a0f0b" stroke-width="1"/>
+<path d="M3 23 C7 20.5 11 21 13 23 " fill="none" stroke="#dcebc4" stroke-width="1" opacity="0.55"/>
+<path d="M17 23 C21 18 29 18 34 23 C37 28 36 34 32 37 C27 40 21 39 18 35 C14 31 15 26 17 23 Z" fill="url(#bone)" stroke="#0a0f0b" stroke-width="1"/>
+<path d="M20 23 C24 20.5 28 21 30 23 " fill="none" stroke="#dcebc4" stroke-width="1" opacity="0.55"/>
+<path d="M34 23 C38 18 46 18 51 23 C54 28 53 34 49 37 C44 40 38 39 35 35 C31 31 32 26 34 23 Z" fill="url(#bone)" stroke="#0a0f0b" stroke-width="1"/>
+<path d="M37 23 C41 20.5 45 21 47 23 " fill="none" stroke="#dcebc4" stroke-width="1" opacity="0.55"/>
+<path d="M51 23 C55 18 63 18 68 23 C71 28 70 34 66 37 C61 40 55 39 52 35 C48 31 49 26 51 23 Z" fill="url(#bone)" stroke="#0a0f0b" stroke-width="1"/>
+<path d="M54 23 C58 20.5 62 21 64 23 " fill="none" stroke="#dcebc4" stroke-width="1" opacity="0.55"/>
+</svg>

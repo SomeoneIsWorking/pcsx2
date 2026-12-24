@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 200" width="500" height="200">
+<defs>
+<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5c67"/><stop offset="0.1" stop-color="#2b3842"/><stop offset="0.55" stop-color="#19222a"/><stop offset="1" stop-color="#0c1116"/></linearGradient>
+<radialGradient id="rivet" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#9fb4c0"/><stop offset="0.5" stop-color="#4d5f6b"/><stop offset="1" stop-color="#141b20"/></radialGradient>
+<radialGradient id="lamp" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#d8f6ff"/><stop offset="0.35" stop-color="#5cc8f2"/><stop offset="1" stop-color="#5cc8f2" stop-opacity="0"/></radialGradient>
+</defs>
+<path d="M500 10 H138 L118 28 V200 H500 Z" fill="url(#body)"/>
+<path d="M500 10.8 H138 L118.8 28.8 V200 " fill="none" stroke="#8fb4c8" stroke-width="1.4" opacity="0.9"/>
+<path d="M500 14 H138 L122 32 V200 " fill="none" stroke="#0a0f13" stroke-width="1.6"/>
+<path d="M4 30 h6l-4 5h-6Z" fill="#d99a2b" opacity="0.75"/>
+<path d="M16 30 h6l-4 5h-6Z" fill="#d99a2b" opacity="0.75"/>
+<path d="M28 30 h6l-4 5h-6Z" fill="#d99a2b" opacity="0.75"/>
+<path d="M40 30 h6l-4 5h-6Z" fill="#d99a2b" opacity="0.75"/>
+<path d="M52 30 h6l-4 5h-6Z" fill="#d99a2b" opacity="0.75"/>
+<path d="M64 30 h6l-4 5h-6Z" fill="#d99a2b" opacity="0.75"/>
+<path d="M76 30 h6l-4 5h-6Z" fill="#d99a2b" opacity="0.75"/>
+<path d="M88 30 h6l-4 5h-6Z" fill="#d99a2b" opacity="0.75"/>
+<path d="M100 30 h6l-4 5h-6Z" fill="#d99a2b" opacity="0.75"/>
+<path d="M393 16 V200 " fill="none" stroke="#0a0f13" stroke-width="2"/>
+<path d="M394.6 16 V200 " fill="none" stroke="#475a66" stroke-width="0.8"/>
+<circle cx="146" cy="21" r="3.1" fill="url(#rivet)"/>
+<circle cx="384" cy="21" r="3.1" fill="url(#rivet)"/>
+<circle cx="404" cy="21" r="3.1" fill="url(#rivet)"/>
+<circle cx="492" cy="21" r="3.1" fill="url(#rivet)"/>
+<path d="M166 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M173 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M180 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M187 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M194 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M201 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M208 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M215 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M222 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M229 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M236 18.5 h4v5h-4Z" fill="#05080a"/>
+<path d="M243 18.5 h4v5h-4Z" fill="#05080a"/>
+</svg>

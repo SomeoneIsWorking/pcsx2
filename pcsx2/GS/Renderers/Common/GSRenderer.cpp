@@ -3,6 +3,7 @@
 
 #include "AVPE/ControlsPage.h"
 #include "AVPE/SettingsPage.h"
+#include "AVPE/SvgArt.h"
 #include "AVPE/LoadPace.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
@@ -83,6 +84,7 @@ void GSRenderer::Destroy()
 {
 	GSCapture::EndCapture();
 	AVPE::MissionPortraits::Process().ReleasePictures();
+	AVPE::SvgArt::Process().Release();
 }
 
 void GSRenderer::UpdateRenderFixes()

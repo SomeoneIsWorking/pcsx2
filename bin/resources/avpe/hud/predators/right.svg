@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 200" width="500" height="200">
+<defs>
+<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5a34"/><stop offset="0.09" stop-color="#4d2b18"/><stop offset="0.5" stop-color="#27130b"/><stop offset="1" stop-color="#120805"/></linearGradient>
+<linearGradient id="fang" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0b078"/><stop offset="0.4" stop-color="#8d5a33"/><stop offset="1" stop-color="#2b150b"/></linearGradient>
+</defs>
+<path d="M500 8 C359.2 6 218.4 10 148 0 C144 14 136 22 116 32 C124 68 128 118 124 200 H500 Z" fill="url(#body)"/>
+<path d="M500 8.8 C359.2 6.8 218.4 10.8 148 0.8 C144 14.8 136 22.8 116.8 32.8 C124.8 68.8 128.8 118.8 124.8 200 " fill="none" stroke="#e0ae78" stroke-width="1.4" opacity="0.9"/>
+<path d="M500 12 C359.2 10 218.4 14 148 4 C144 18 136 26 120 36 C128 72 132 122 128 200 " fill="none" stroke="#170a05" stroke-width="1.6"/>
+<g transform="translate(192 18)"><path d="M0 0L5 4L0 9M8 1V8" fill="none" stroke="#c98a52" stroke-width="1.4" opacity="0.75"/></g>
+<g transform="translate(210 18)"><path d="M0 0H7M3 4V9M7 6L10 9" fill="none" stroke="#c98a52" stroke-width="1.4" opacity="0.75"/></g>
+<g transform="translate(228 18)"><path d="M0 0V9M4 3L8 0M4 9L8 6" fill="none" stroke="#c98a52" stroke-width="1.4" opacity="0.75"/></g>
+<g transform="translate(246 18)"><path d="M0 9V3L4 0M8 0V9M4 5H8" fill="none" stroke="#c98a52" stroke-width="1.4" opacity="0.75"/></g>
+<g transform="translate(264 18)"><path d="M0 1L4 9M4 1L8 5M8 1V3" fill="none" stroke="#c98a52" stroke-width="1.4" opacity="0.75"/></g>
+<g transform="translate(440 18)"><path d="M0 0L5 4L0 9M8 1V8" fill="none" stroke="#c98a52" stroke-width="1.4" opacity="0.75"/></g>
+<g transform="translate(458 18)"><path d="M0 0H7M3 4V9M7 6L10 9" fill="none" stroke="#c98a52" stroke-width="1.4" opacity="0.75"/></g>
+<g transform="translate(476 18)"><path d="M0 0V9M4 3L8 0M4 9L8 6" fill="none" stroke="#c98a52" stroke-width="1.4" opacity="0.75"/></g>
+<path d="M393 17 V200 " fill="none" stroke="#170a05" stroke-width="2"/>
+<path d="M394.6 17 V200 " fill="none" stroke="#6b4024" stroke-width="0.8"/>
+</svg>

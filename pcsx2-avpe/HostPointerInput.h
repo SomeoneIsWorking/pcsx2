@@ -41,6 +41,7 @@ namespace AVPE
 			std::function<void(std::optional<NormalizedPoint>)> point_mission_hud;
 			// Gives the mission HUD a primary or secondary press; false when it is not for it.
 			std::function<bool(bool, NativeInput::SelectionMode)> press_mission_hud;
+			std::function<void()> release_mission_hud;
 			// The cursor is on the mission HUD, not on the world.
 			std::function<bool()> on_mission_hud;
 			std::function<NativeInput::Result(float, float)> move_pointer;

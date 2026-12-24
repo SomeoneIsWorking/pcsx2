@@ -2,6 +2,8 @@
 
 #include "AVPE/MissionHudLayout.h"
 
+#include "AVPE/MissionHudTheme.h"
+
 #include <algorithm>
 #include <cmath>
 #include <string_view>
@@ -128,10 +130,15 @@ namespace AVPE
 		constexpr float ResourcesWidth = 92.0f;
 		constexpr float TabWidth = 74.0f;
 		constexpr float TabHeight = 24.0f;
-		constexpr float HeaderHeight = 28.0f;
-		constexpr float TileAspect = 1.12f;
-		constexpr float TileGap = 5.0f;
-		constexpr float LargestTile = 84.0f;
+		constexpr float HeaderHeight = 26.0f;
+		constexpr float TileAspect = 1.2f;
+		constexpr float TileGap = 6.0f;
+		constexpr float LargestTile = 95.0f;
+		// Of the well from the minimap and from the grid, and of what is in it from its edges.
+		constexpr float WellLeft = 16.0f;
+		constexpr float WellRight = 14.0f;
+		constexpr float WellInset = 8.0f;
+		constexpr float WellTop = 6.0f;
 
 		MissionHudLayout layout;
 		const float s = layout.scale = (display.bottom - display.top) / DesignHeight;
@@ -151,7 +158,12 @@ namespace AVPE
 			const float cell_top = top + static_cast<float>(cell / Columns) * (cell_size + CellGap) * s;
 			layout.cells[cell] = {left, cell_top, left + cell_size * s, cell_top + cell_size * s};
 		}
-		layout.selection = {layout.map_room.right + Margin * s, top, grid_left - Margin * s, top + MapSize * s};
+		layout.well = {layout.map_room.right + WellLeft * s, top, grid_left - WellRight * s, top + MapSize * s};
+		layout.selection = {layout.well.left + WellInset * s, top + WellTop * s, layout.well.right - WellInset * s, top + (MapSize - WellTop) * s};
+		const MissionHudTheme& theme = MissionHudTheme::Of(model.faction);
+		layout.faction = model.faction;
+		layout.left_foot = display.left + theme.left_foot * s;
+		layout.right_foot = grid_left - theme.right_foot * s;
 
 		const float width = layout.selection.right - layout.selection.left;
 		const float height = layout.selection.bottom - layout.selection.top - HeaderHeight * s;
@@ -184,15 +196,24 @@ namespace AVPE
 		if (shop.open)
 			layout.PlaceShop(shop);
 
-		float tab = layout.selection.left;
+		float tab = layout.left_foot + WellInset * s;
+		const float tab_bottom = layout.bar.top - theme.ridge * s;
 		for (size_t group = 0; group < model.groups.size(); group++)
 		{
 			if (model.groups[group].empty())
 				continue;
-			layout.groups[group] = {tab, layout.bar.top - TabHeight * s, tab + TabWidth * s, layout.bar.top};
+			layout.groups[group] = {tab, tab_bottom - TabHeight * s, tab + TabWidth * s, tab_bottom};
 			tab += (TabWidth + CellGap) * s;
 		}
 		return layout;
+	}
+
+	float MissionHudLayout::RiseAt(const float x) const
+	{
+		if (x < bar.left || x >= bar.right)
+			return 0.0f;
+		const MissionHudTheme& theme = MissionHudTheme::Of(faction);
+		return std::max({theme.ridge, theme.CapRise((left_foot - x) / scale), theme.CapRise((x - right_foot) / scale)}) * scale;
 	}
 
 	std::vector<DisplayRect> MissionHudLayout::GroupMarks(const DisplayRect& tile, const size_t count, const float scale)
@@ -266,7 +287,7 @@ namespace AVPE
 				return {HudTarget::Kind::Group, group};
 		}
 		if (!Contains(bar, x, y))
-			return {};
+			return {y < bar.top && y >= bar.top - RiseAt(x) ? HudTarget::Kind::Bar : HudTarget::Kind::None, 0};
 		if (Contains(minimap, x, y))
 			return {HudTarget::Kind::Minimap, 0};
 		if (!offers.empty())
@@ -284,7 +305,7 @@ namespace AVPE
 					return {HudTarget::Kind::Chosen, place};
 			}
 			return {Contains(send, x, y) ? HudTarget::Kind::Send : Contains(close, x, y) ? HudTarget::Kind::Close :
-																							HudTarget::Kind::Bar,
+																						   HudTarget::Kind::Bar,
 				0};
 		}
 		for (u32 unit = 0; unit < units.size(); unit++)
