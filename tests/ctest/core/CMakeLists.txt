@@ -56,6 +56,10 @@ endif()
 target_compile_definitions(core_test PRIVATE
 	AVPE_TEST_SCRATCH_ROOT="${avpe_test_data}")
 
+if(ARCH_ARM64)
+	target_sources(core_test PRIVATE arm64_emit_test.cpp)
+endif()
+
 set(multi_isa_sources
 	GS/swizzle_test_main.cpp
 )
