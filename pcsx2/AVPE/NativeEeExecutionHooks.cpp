@@ -5,6 +5,8 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/ControlsPage.h"
+#include "AVPE/DrawnPlaces.h"
+#include "AVPE/FramePace.h"
 #include "AVPE/InputLayout.h"
 #include "AVPE/LoadPace.h"
 #include "AVPE/MissionHud.h"
@@ -39,7 +41,10 @@
 #include "AVPE/NativeCameraOrbit.h"
 #include "AVPE/NativeProfileName.h"
 #include "R5900.h"
+#include "common/Timer.h"
+#include "vtlb.h"
 
+#include <algorithm>
 #include <array>
 
 namespace AVPE::NativeEeExecutionHooks
@@ -66,6 +71,101 @@ namespace AVPE::NativeEeExecutionHooks
 				cpuRegs.GPR.n.a1.UL[0], cpuRegs.GPR.n.a3.UL[0], cpuRegs.GPR.n.sp.UL[0]);
 			NativeBiosTrace::ObserveMissionLoadError(pc, cpuRegs.GPR.n.a0.UL[0], cpuRegs.GPR.n.ra.UL[0]);
 			NativeBiosTrace::ObserveMissionBoundary(pc);
+		}
+
+		float GuestFloat(const u32 address)
+		{
+			float value = 0.0f;
+			GuestObjects::ReadBytes(address, &value, sizeof(value));
+			return value;
+		}
+
+		// The game asks for the time over and over: nothing changes before the console's next event.
+		void PassTimeUntilNextEvent()
+		{
+			cpuRegs.cycle = std::max(cpuRegs.cycle, cpuRegs.nextEventCycle);
+		}
+
+		void SetClock(const FramePace::Clock& clock)
+		{
+			vtlb_memSafeWriteBytes(Symbol::tFrameTime__10CGameTimer, &clock.play, sizeof(clock.play));
+			vtlb_memSafeWriteBytes(Symbol::tPauseFrameTime__10CGameTimer, &clock.pause, sizeof(clock.pause));
+		}
+
+		// Whether the game's rules are at work, not what is only seen.
+		bool s_rules_at_work = false;
+		// The game's clock went on, and no object had its turn since.
+		bool s_frame_begins = false;
+
+		void KeepFramePace(const u32 pc)
+		{
+			FramePace& pace = FramePace::Process();
+			if (pc == FramePace::WaitPc)
+			{
+				float& time = fpuRegs.fpr[FramePace::TimeToReachRegister].f;
+				time = pace.TimeToReach(time);
+				if (fpuRegs.fpr[FramePace::TimePassedRegister].f < time)
+					PassTimeUntilNextEvent();
+				return;
+			}
+			if (pc == FramePace::ObjectDonePc)
+			{
+				if (s_rules_at_work)
+					SetClock(pace.ClockFor(true));
+				s_rules_at_work = false;
+				return;
+			}
+			const u32 process = cpuRegs.GPR.n.t9.UL[0];
+			if (process == Symbol::Process__10CGameTimerFv)
+			{
+				s_frame_begins = true;
+				s_rules_at_work = false;
+				return;
+			}
+			if (s_frame_begins)
+			{
+				s_frame_begins = false;
+				static Common::Timer s_frame_timer;
+				pace.BeginFrame({GuestFloat(Symbol::tFrameTime__10CGameTimer), GuestFloat(Symbol::tPauseFrameTime__10CGameTimer)},
+					s_frame_timer.GetTimeSecondsAndReset());
+				if (pace.IsTurn())
+					DrawnPlaces::Process().BeginTurn(DrawnPlaces::Guest::Live());
+				else
+					DrawnPlaces::Process().Draw(DrawnPlaces::Guest::Live(), pace.PartOfTurn());
+			}
+			if (!pace.IsSixty())
+				return;
+			const bool smooth = FramePace::IsSmooth(process);
+			s_rules_at_work = !smooth && pace.IsTurn();
+			if (s_rules_at_work)
+				SetClock(pace.ClockFor(false));
+			else if (!smooth)
+				cpuRegs.GPR.n.t9.UD[0] = FramePace::NoTurn;
+		}
+
+		void PlaceObjects(const u32 pc)
+		{
+			if (!FramePace::Process().IsSixty())
+				return;
+			DrawnPlaces& places = DrawnPlaces::Process();
+			switch (pc)
+			{
+				case DrawnPlaces::DrawPc:
+					if (FramePace::Process().IsTurn())
+						places.Draw(DrawnPlaces::Guest::Live(), 0.0f);
+					break;
+				case DrawnPlaces::MadePc:
+					places.Made(cpuRegs.GPR.n.a0.UL[0]);
+					break;
+				case DrawnPlaces::SavePc:
+				case DrawnPlaces::LoadPc:
+					places.Forget(DrawnPlaces::Guest::Live());
+					break;
+				default:
+					if (s_rules_at_work)
+						places.Move(DrawnPlaces::Guest::Live(), cpuRegs.GPR.n.a0.UL[0]);
+					break;
+			}
 		}
 
 		void AnswerSaveCall(const u32 pc)
@@ -113,7 +213,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
-		       LoadPace::ShouldInstrumentEePc(pc) ||
+		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
 		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
@@ -123,8 +223,22 @@ namespace AVPE::NativeEeExecutionHooks
 
 	void ObserveEeExecution(const u32 pc)
 	{
+		if (FramePace::ShouldInstrumentEePc(pc))
+		{
+			KeepFramePace(pc);
+			return;
+		}
+		if (DrawnPlaces::ShouldInstrumentEePc(pc))
+		{
+			PlaceObjects(pc);
+			return;
+		}
 		if (LoadPace::ShouldInstrumentEePc(pc))
 			LoadPace::Process().ObserveEeExecution(pc);
+		if (pc == LoadPace::BriefingWaitPc || pc == Symbol::CGameTimer_Stall_wait_loop)
+			PassTimeUntilNextEvent();
+		if (pc == LoadPace::StartWaitPc)
+			fpuRegs.fpr[0].f = fpuRegs.fpr[20].f;
 		if (NativeSaveCalls::Process().ShouldInstrumentEePc(pc))
 		{
 			AnswerSaveCall(pc);

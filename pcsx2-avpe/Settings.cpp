@@ -6,6 +6,7 @@
 #include "pcsx2-avpe/Runtime.h"
 
 #include "pcsx2/AVPE/Firmware.h"
+#include "pcsx2/AVPE/FramePace.h"
 #include "pcsx2/AVPE/KeyBindings.h"
 #include "pcsx2/AVPE/NativeSaveCalls.h"
 #include "pcsx2/AVPE/NativeSaveImport.h"
@@ -93,6 +94,8 @@ namespace AVPE::Settings
 				return Host::GetBaseBoolSettingValue(DrawingSection, "fxaa", fallback != 0) ? 1 : 0;
 			case PlayerSetting::VerticalSync:
 				return Host::GetBaseBoolSettingValue(DrawingSection, "VsyncEnable", fallback != 0) ? 1 : 0;
+			case PlayerSetting::FrameRate:
+				return Host::GetBaseUIntSettingValue(PlayerSection, "FrameRate", fallback);
 			case PlayerSetting::Autosaves:
 				return Host::GetBaseBoolSettingValue(PlayerSection, "Autosaves", fallback != 0) ? 1 : 0;
 		}
@@ -122,6 +125,10 @@ namespace AVPE::Settings
 			case PlayerSetting::VerticalSync:
 				Host::SetBaseBoolSettingValue(DrawingSection, "VsyncEnable", value != 0);
 				break;
+			case PlayerSetting::FrameRate:
+				Host::SetBaseUIntSettingValue(PlayerSection, "FrameRate", value);
+				FramePace::Process().RunAtSixty(value != 0);
+				break;
 			case PlayerSetting::Autosaves:
 				Host::SetBaseBoolSettingValue(PlayerSection, "Autosaves", value != 0);
 				QuickSave::Process().EnableAutosaves(value != 0);
@@ -138,6 +145,7 @@ namespace AVPE::Settings
 		PlayerSettings& settings = PlayerSettings::Process();
 		settings.Load(ReadPlayerSetting);
 		QuickSave::Process().EnableAutosaves(settings.IsOn(PlayerSetting::Autosaves));
+		FramePace::Process().RunAtSixty(settings.IsOn(PlayerSetting::FrameRate));
 		// Never in the middle of the guest's own code, where a controller's choice comes from.
 		settings.OnChange([](const PlayerSetting setting) {
 			Runtime::Get()->GetEmulationThread().Post([setting] { ApplyPlayerSetting(setting); });

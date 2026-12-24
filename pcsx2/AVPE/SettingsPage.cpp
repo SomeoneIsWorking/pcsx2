@@ -28,7 +28,7 @@ namespace AVPE
 		constexpr float Width = 760.0f;
 		constexpr float Bottom = 540.0f;
 		constexpr float FirstRow = 16.0f;
-		constexpr float RowHeight = 40.0f;
+		constexpr float RowHeight = 35.0f;
 		constexpr float TextSize = 21.0f;
 		constexpr float AdviceSize = 16.0f;
 		constexpr float ValueWidth = 330.0f;

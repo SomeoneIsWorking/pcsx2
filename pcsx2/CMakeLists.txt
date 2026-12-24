@@ -102,6 +102,9 @@ set(pcsx2Sources
 	AVPE/NativeSaveSearch.cpp
 	AVPE/NativeClock.cpp
 	AVPE/KeyBindings.cpp
+	AVPE/DrawnPlaces.cpp
+	AVPE/FramePace.cpp
+	AVPE/GuestClock.h
 	AVPE/LoadPace.cpp
 	AVPE/LoadTimingPoint.cpp
 	AVPE/NativeAssetByteTrace.cpp

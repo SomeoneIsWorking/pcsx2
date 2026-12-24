@@ -3,6 +3,7 @@
 
 #include "Common.h"
 #include "AVPE/EECallShuttle.h"
+#include "AVPE/GuestClock.h"
 #include "AVPE/NativeEeExecutionHooks.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "CDVD/CDVD.h"
@@ -1301,6 +1302,9 @@ void iFlushCall(int flushtype)
 
 static u32 scaleblockcycles_calculation()
 {
+	if (AVPE::GuestClock::IsDeviceSpeed())
+		return AVPE::GuestClock::CyclesOfBlock;
+
 	const bool lowcycles = (s_nBlockCycles <= 40);
 	const s8 cyclerate = EmuConfig.Speedhacks.EECycleRate;
 	u32 scale_cycles = 0;

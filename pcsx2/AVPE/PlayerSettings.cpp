@@ -25,6 +25,7 @@ namespace AVPE
 			{"Texture filtering", "Keeps the ground sharp where it is seen from a low angle.", 0, MostTextureFilter + 1},
 			{"Edge smoothing", "Softens jagged edges, and the whole picture a little."},
 			{"Vertical sync", "Waits for the screen, against tearing when the picture moves."},
+			{"Frames a second", "The PS2 stopped at 30. 60 is smoother and asks more of the processor.", 1},
 			{"Autosaves", "Saves after every five minutes of play and keeps the last three.", 1},
 		}};
 
@@ -69,6 +70,8 @@ namespace AVPE
 			case PlayerSetting::Resolution:
 				return choice == 0 ? "Fits the window" : choice == 1 ? "As on the PS2" :
 				                                                       std::to_string(choice) + " times the PS2's";
+			case PlayerSetting::FrameRate:
+				return choice != 0 ? "60" : "30";
 			case PlayerSetting::TextureFilter:
 				return choice == 0 ? "Off" : std::to_string(1u << choice) + "x";
 			default:

@@ -43,9 +43,13 @@ namespace AVPE
 		// Fields without that wait's loop, which runs many times in each.
 		static inline constexpr u32 QuietFieldsAfterBriefing = 2;
 
+		// The start keeps the console's first picture up for five seconds. Where it asks whether they are over: the time in
+		// f0, the end in f20. The PC has shown nothing of the kind.
+		static inline constexpr u32 StartWaitPc = Symbol::GForceDelay_Create_wait_check;
+
 		static constexpr bool ShouldInstrumentEePc(const u32 pc)
 		{
-			return pc == LevelPc || pc == LevelEndPc || pc == BriefingWaitPc || IsWorkPc(pc);
+			return pc == LevelPc || pc == LevelEndPc || pc == BriefingWaitPc || pc == StartWaitPc || IsWorkPc(pc);
 		}
 		void ObserveEeExecution(u32 pc);
 

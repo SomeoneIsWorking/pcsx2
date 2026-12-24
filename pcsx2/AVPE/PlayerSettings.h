@@ -21,6 +21,8 @@ namespace AVPE
 		TextureFilter,
 		SmoothEdges,
 		VerticalSync,
+		// 0 for the PS2's 30, 1 for 60.
+		FrameRate,
 		Autosaves,
 	};
 
