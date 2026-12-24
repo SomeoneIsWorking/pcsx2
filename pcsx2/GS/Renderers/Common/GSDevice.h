@@ -5,6 +5,7 @@
 
 #include "common/HashCombine.h"
 #include "common/WindowInfo.h"
+#include "AVPE/WorldPasses.h"
 #include "GS/GS.h"
 #include "GS/Renderers/Common/GSFastList.h"
 #include "GS/Renderers/Common/GSShaderEnums.h"
@@ -797,6 +798,10 @@ struct alignas(16) GSHWDrawConfig
 				// ROVs
 				u32 rov_color : 1;
 				PS_ROV_DEPTH rov_depth : 2;
+
+				// AVP:E's world: relief from the texture, and mist that fades where something stands in it.
+				u32 world_relief : 1;
+				u32 world_mist : 1;
 			};
 
 			struct
@@ -1129,6 +1134,11 @@ struct alignas(16) GSHWDrawConfig
 		float _pad1;
 		float _pad2;
 
+		// AVP:E's world, by the camera: right, down the screen and away.
+		GSVector4 WorldLight; // the way to the light, and how strong the relief is
+		GSVector4 WorldMist; // how deep the mist fades
+		GSVector4 WorldFrame; // the middle in the picture's pixels, and one over its focal length
+
 		__fi PSConstantBuffer()
 		{
 			memset(static_cast<void*>(this), 0, sizeof(*this));
@@ -1241,6 +1251,7 @@ struct alignas(16) GSHWDrawConfig
 	GSTexture* ds;         ///< Depth stencil
 	GSTexture* tex;        ///< Source texture
 	GSTexture* pal;        ///< Palette texture
+	GSTexture* world_distance; ///< AVP:E: how far the solid world is, for its mist
 	const GSVertex* verts; ///< Vertices to draw
 	const u16* indices;    ///< Indices to draw
 	u32 nverts;            ///< Number of vertices
@@ -1492,6 +1503,12 @@ protected:
 
 	virtual void DoMerge(GSTexture* sTex[3], GSVector4* sRect, GSTexture* dTex, GSVector4* dRect, const GSRegPMODE& PMODE, const GSRegEXTBUF& EXTBUF, u32 c, const Filter filter) = 0;
 	virtual void DoInterlace(GSTexture* sTex, const GSVector4& sRect, GSTexture* dTex, const GSVector4& dRect, ShaderInterlace shader, Filter filter, const InterlaceConstantBuffer& cb) = 0;
+	// AVP:E's passes over the 3D world; false on a device without them.
+public:
+	virtual bool PrepareWorldPasses() { return false; }
+	virtual void RunWorldPass(AVPE::WorldPass pass, GSTexture* first, GSTexture* second, GSTexture* target, const AVPE::WorldConstants& constants) {}
+
+protected:
 	virtual void DoFXAA(GSTexture* sTex, GSTexture* dTex) = 0;
 	virtual void DoShadeBoost(GSTexture* sTex, GSTexture* dTex, const float params[4]) = 0;
 

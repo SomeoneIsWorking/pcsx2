@@ -22,8 +22,12 @@ namespace AVPE
 		constexpr std::array<Info, PlayerSettings::Count> Infos{{
 			{"Picture", "F11 changes this at any time.", 1},
 			{"Drawing resolution", "Higher is sharper and asks more of the graphics card.", 0, MostTimesTheResolution + 1},
-			{"Texture filtering", "Keeps the ground sharp where it is seen from a low angle.", 0, MostTextureFilter + 1},
-			{"Edge smoothing", "Softens jagged edges, and the whole picture a little."},
+			{"Look of the world", "As on the PS2 sets the choices below it aside.", 1},
+			{"Finer textures", "Made from the game's own, in the background, the first time each is seen.", 1},
+			{"Light and shade", "Soft shade where things meet, shadows, and glow around lava and shots.", 1},
+			{"Soft mist", "Mist fades where it meets the ground instead of ending in a line.", 1},
+			{"Texture filtering", "Keeps the ground sharp where it is seen from a low angle.", MostTextureFilter, MostTextureFilter + 1},
+			{"Edge smoothing", "Softens jagged edges, and the whole picture a little.", 1},
 			{"Vertical sync", "Waits for the screen, against tearing when the picture moves."},
 			{"Frames a second", "The PS2 stopped at 30. 60 is smoother and asks more of the processor.", 1},
 			{"Autosaves", "Saves after every five minutes of play and keeps the last three.", 1},
@@ -70,6 +74,8 @@ namespace AVPE
 			case PlayerSetting::Resolution:
 				return choice == 0 ? "Fits the window" : choice == 1 ? "As on the PS2" :
 				                                                       std::to_string(choice) + " times the PS2's";
+			case PlayerSetting::Look:
+				return choice != 0 ? "Improved" : "As on the PS2";
 			case PlayerSetting::FrameRate:
 				return choice != 0 ? "60" : "30";
 			case PlayerSetting::TextureFilter:
@@ -77,6 +83,11 @@ namespace AVPE
 			default:
 				return choice != 0 ? "On" : "Off";
 		}
+	}
+
+	u32 PlayerSettings::InForce(const PlayerSetting setting) const
+	{
+		return BelongsToLook(setting) && !IsOn(PlayerSetting::Look) ? 0 : ValueOf(setting);
 	}
 
 	void PlayerSettings::Choose(const PlayerSetting setting, const u32 choice)

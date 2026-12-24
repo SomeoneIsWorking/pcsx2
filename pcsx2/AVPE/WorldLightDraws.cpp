@@ -1,0 +1,80 @@
+// Tells WorldLight what the core is about to draw. Fork-local.
+
+#include "AVPE/WorldLightDraws.h"
+
+#include "AVPE/WorldLight.h"
+#include "AVPE/WorldTextureCache.h"
+#include "GS/Renderers/Common/GSRenderer.h"
+
+#include <cmath>
+#include <vector>
+
+namespace AVPE::WorldLightDraws
+{
+	namespace
+	{
+		// The round shadow under a unit is this strong, and less while the unit cloaks or fades away.
+		constexpr int RoundShadowAlpha = 50;
+
+		bool WritesDepth(const GSDrawingContext& context)
+		{
+			const bool colour_only = context.TEST.ATE != 0 && context.TEST.ATST == ATST_NEVER && context.TEST.AFAIL == AFAIL_FB_ONLY;
+			return context.ZBUF.ZMSK == 0 && !colour_only;
+		}
+
+		// One strength at all corners, laid over what is there. Mist has another at each corner, a cloaked unit's shine adds light.
+		bool IsRoundShadow(const GSDrawingContext& context, const GSVertexTrace& trace)
+		{
+			const bool lies_over = context.ALPHA.A == 0 && context.ALPHA.B == 1 && context.ALPHA.C == 0 && context.ALPHA.D == 1;
+			return trace.m_eq.a == 0xF && lies_over && static_cast<int>(trace.m_min.c.a) <= RoundShadowAlpha && !WritesDepth(context);
+		}
+	} // namespace
+
+	void Before(GSTextureCache::Target* const colour, GSTextureCache::Target* const depth, const GSVertexTrace& trace, const std::span<const GSVertex> corners, GSHWDrawConfig* const config)
+	{
+		WorldLight& light = WorldLight::Process();
+		config->world_distance = nullptr;
+		if (!light.IsOn())
+			return;
+		const GSDrawingContext& context = *g_gs_renderer->m_context;
+		WorldLight::Draw draw;
+		if (colour && depth && WorldTextureCache::IsWorldDraw())
+		{
+			draw.world = true;
+			draw.writes_depth = WritesDepth(context);
+			draw.round_shadow = IsRoundShadow(context, trace);
+			draw.scale = colour->GetScale();
+			draw.depth = depth->GetTexture();
+		}
+		draw.colour = colour ? colour->GetTexture() : nullptr;
+		light.Before(draw);
+		if (draw.world && light.WantsCorners())
+		{
+			std::vector<WorldLight::Corner> seen;
+			for (const GSVertex& vertex : corners)
+			{
+				// What stands behind the camera has no place in the picture.
+				if (vertex.RGBAQ.Q > 0.0f && vertex.RGBAQ.Q < 1.0f)
+					seen.push_back({.depth = std::ldexp(static_cast<float>(vertex.XYZ.Z), -32), .nearness = vertex.RGBAQ.Q});
+			}
+			light.See(seen);
+		}
+		if (!draw.world || !g_gs_device->PrepareWorldPasses())
+			return;
+		const WorldLight::Shading shading = light.For(draw);
+		config->cb_ps.WorldLight = GSVector4(shading.light[0], shading.light[1], shading.light[2], shading.relief);
+		config->cb_ps.WorldMist = GSVector4(shading.mist, 0.0f, 0.0f, 0.0f);
+		config->cb_ps.WorldFrame = GSVector4(shading.centre[0], shading.centre[1], 1.0f / shading.focal[0], 1.0f / shading.focal[1]);
+		config->ps.world_relief = shading.relief > 0.0f && draw.writes_depth && config->tex && !config->pal && !config->ps.tex_is_fb;
+		if (shading.mist > 0.0f && !draw.writes_depth && !draw.round_shadow && light.Distance())
+		{
+			config->ps.world_mist = 1;
+			config->world_distance = light.Distance();
+		}
+	}
+
+	void EndFrame()
+	{
+		WorldLight::Process().EndFrame();
+	}
+} // namespace AVPE::WorldLightDraws

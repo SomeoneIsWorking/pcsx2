@@ -1,0 +1,89 @@
+// The finer textures of the 3D world: made in the background, kept on disk, given to the texture cache. Fork-local.
+
+#pragma once
+
+#include "AVPE/TextureMaker.h"
+
+#include "common/Pcsx2Defs.h"
+
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace AVPE
+{
+	// The game's textures are known by a name made of what is in them. Only those the 3D world is drawn with are asked for:
+	// letters, panels and icons stay as they are.
+	class WorldTextures final
+	{
+	public:
+		// A change of what is made, or how it is kept, needs a new number.
+		static inline constexpr u32 Version = 3;
+		static inline constexpr size_t MostGraphicsMemory = 512u * 1024 * 1024;
+
+		struct Finished
+		{
+			std::string name;
+			TextureMaker::Made made;
+		};
+
+		~WorldTextures();
+
+		// Any thread. The file is the network's.
+		void Use(const std::string& folder, std::string network_file);
+		void TurnOn(bool on) { m_on.store(on, std::memory_order_relaxed); }
+		bool IsOn() const { return m_on.load(std::memory_order_relaxed) && m_can.load(std::memory_order_relaxed); }
+
+		// GS thread. What an earlier play made, from the disk.
+		std::optional<TextureMaker::Made> Find(const std::string& name) const;
+		bool IsAsked(const std::string& name) const { return m_asked.contains(name); }
+		void Ask(const std::string& name, TextureMaker::Texture texture);
+		std::vector<Finished> TakeFinished();
+		// Whether the textures now on the graphics card, seen or not, may stay there.
+		static bool Keeps(const size_t graphics_memory) { return graphics_memory < MostGraphicsMemory; }
+		// Whether it was turned on or off since the last call.
+		bool HasChanged();
+
+		void Stop();
+
+		static std::vector<u8> ToFile(const TextureMaker::Made& made);
+		static std::optional<TextureMaker::Made> FromFile(std::vector<u8> file);
+
+		static WorldTextures& Process();
+
+	private:
+		struct Job
+		{
+			std::string name;
+			TextureMaker::Texture texture;
+		};
+
+		std::string PathOf(const std::string& name) const;
+		void Work();
+
+		std::atomic<bool> m_on{false};
+		std::atomic<bool> m_can{false};
+		std::string m_folder;
+		std::string m_network_file;
+
+		// GS thread.
+		std::set<std::string> m_asked;
+		bool m_was_on = false;
+
+		std::mutex m_mutex;
+		std::condition_variable m_wake;
+		std::deque<Job> m_jobs;
+		std::vector<Finished> m_finished;
+		std::shared_ptr<const TextureMaker> m_maker;
+		std::vector<std::thread> m_workers;
+		std::atomic<bool> m_stop{false};
+	};
+} // namespace AVPE

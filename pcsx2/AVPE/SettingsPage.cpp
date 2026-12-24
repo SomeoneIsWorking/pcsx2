@@ -27,9 +27,9 @@ namespace AVPE
 
 		// In the units of MenuPage.
 		constexpr float Width = 760.0f;
-		constexpr float Bottom = 540.0f;
-		constexpr float FirstRow = 16.0f;
-		constexpr float RowHeight = 35.0f;
+		constexpr float Bottom = MenuPage::Bottom;
+		constexpr float FirstRow = 12.0f;
+		constexpr float RowHeight = 28.0f;
 		constexpr float TextSize = 21.0f;
 		constexpr float AdviceSize = 16.0f;
 		constexpr float ValueWidth = 330.0f;
@@ -377,11 +377,14 @@ namespace AVPE
 			const PlayerSetting setting = *targets[index].setting;
 			if (chosen)
 				draw->AddRectFilled({at.left, at.top + 1.0f * s}, {at.right, at.bottom - 1.0f * s}, theme.hot, 4.0f * s);
+			const bool counts = m_settings.IsOn(PlayerSetting::Look) || !PlayerSettings::BelongsToLook(setting);
 			const float y = at.top + (RowHeight - TextSize) * 0.5f * s;
-			page.Text(draw, font, at.left + Inset * s, y, TextSize, chosen ? theme.lit : theme.text, std::string(PlayerSettings::Title(setting)));
+			page.Text(draw, font, at.left + Inset * s, y, TextSize, chosen ? theme.lit : counts ? theme.text :
+																								  theme.dim,
+				std::string(PlayerSettings::Title(setting)));
 			const std::string value = PlayerSettings::Label(setting, m_settings.ValueOf(setting));
 			const float left = at.right - ValueWidth * s;
-			page.Text(draw, font, (left + at.right - page.TextWidth(font, TextSize, value)) * 0.5f, y, TextSize, theme.price, value);
+			page.Text(draw, font, (left + at.right - page.TextWidth(font, TextSize, value)) * 0.5f, y, TextSize, counts ? theme.price : theme.dim, value);
 			const float middle = (at.top + at.bottom) * 0.5f;
 			const float tall = 7.0f * s;
 			const ImU32 arrow = chosen ? theme.lit : theme.dim;

@@ -17,6 +17,11 @@ namespace AVPE
 		FullScreen,
 		// 0 fits the window, else a multiple of the PS2's.
 		Resolution,
+		// 0 for the PS2's: then none of those down to SmoothEdges counts.
+		Look,
+		FinerTextures,
+		Light,
+		SoftMist,
 		// 0 for none, else its level is 2 to the power of this.
 		TextureFilter,
 		SmoothEdges,
@@ -43,6 +48,10 @@ namespace AVPE
 
 		u32 ValueOf(const PlayerSetting setting) const { return m_values[static_cast<size_t>(setting)].load(std::memory_order_relaxed); }
 		bool IsOn(const PlayerSetting setting) const { return ValueOf(setting) != 0; }
+
+		// The choice, or 0 for one that the PS2's look sets aside.
+		u32 InForce(PlayerSetting setting) const;
+		static bool BelongsToLook(const PlayerSetting setting) { return setting > PlayerSetting::Look && setting <= PlayerSetting::SmoothEdges; }
 
 		// Any thread. A choice there is not changes nothing.
 		void Choose(PlayerSetting setting, u32 choice);

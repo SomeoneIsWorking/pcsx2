@@ -185,6 +185,14 @@ set(pcsx2Sources
 	AVPE/GameDisc.cpp
 	AVPE/GameDiscFiles.cpp
 	AVPE/PlayerSettings.cpp
+	AVPE/PictureNetwork.cpp
+	AVPE/BlockCompression.cpp
+	AVPE/TextureMaker.cpp
+	AVPE/WorldCamera.cpp
+	AVPE/WorldLight.cpp
+	AVPE/WorldLightDraws.cpp
+	AVPE/WorldTextures.cpp
+	AVPE/WorldTextureCache.cpp
 	AVPE/SettingsPage.cpp
 	AVPE/SvgArt.cpp
 	AVPE/GlyphTrace.cpp
@@ -745,6 +753,7 @@ endif()
 if(USE_VULKAN)
 	list(APPEND pcsx2GSSources
 		GS/Renderers/Vulkan/GSDeviceVK.cpp
+		GS/Renderers/Vulkan/GSDeviceVKWorld.cpp
 		GS/Renderers/Vulkan/GSTextureVK.cpp
 		GS/Renderers/Vulkan/vk_mem_alloc.cpp
 		GS/Renderers/Vulkan/VKBuilders.cpp

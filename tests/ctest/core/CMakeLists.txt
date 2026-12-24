@@ -12,6 +12,8 @@ add_pcsx2_test(core_test
 	avpe_mission_records_tests.cpp
 	avpe_controls_page_tests.cpp
 	avpe_settings_page_tests.cpp
+	avpe_texture_tests.cpp
+	avpe_world_light_tests.cpp
 	avpe_key_bindings_tests.cpp
 	avpe_draw_list_wait_tests.cpp
 	avpe_texture_gate_tests.cpp
@@ -56,11 +58,14 @@ set_target_properties(core_test PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 set(avpe_test_data "${CMAKE_BINARY_DIR}/avpe-test-data")
+set(avpe_test_resources "${CMAKE_SOURCE_DIR}/bin/resources")
 if(CMAKE_CROSSCOMPILING)
 	set(avpe_test_data "avpe-test-data") # it runs on another computer, in a folder of its own
+	set(avpe_test_resources "resources") # beside it, as the program has them
 endif()
 target_compile_definitions(core_test PRIVATE
-	AVPE_TEST_SCRATCH_ROOT="${avpe_test_data}")
+	AVPE_TEST_SCRATCH_ROOT="${avpe_test_data}"
+	AVPE_TEST_RESOURCES="${avpe_test_resources}")
 
 set(multi_isa_sources
 	GS/swizzle_test_main.cpp

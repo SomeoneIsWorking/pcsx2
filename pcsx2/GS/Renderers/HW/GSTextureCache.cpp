@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/WorldTextureCache.h"
+#include "AVPE/WorldTextures.h"
 #include "GSTextureCache.h"
 #include "GSTextureReplacements.h"
 #include "GSRendererHW.h"
@@ -7018,6 +7020,8 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
 	// if dumping/replacing is on, we compute the clut hash regardless, since replacements aren't indexed
 	HashCacheKey key{HashCacheKey::Create(TEX0, TEXA, (dump || replace || !paltex) ? clut : nullptr, lod, region)};
 
+	const std::optional<std::string> finer = AVPE::WorldTextureCache::NameOf(key, region, lod);
+
 	// handle dumping first, this is mostly isolated.
 	if (dump)
 	{
@@ -7051,6 +7055,8 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
 		// super easy, cache hit. remove paltex if it's a replacement texture.
 		GL_CACHE("TC: HC Hit: %" PRIx64 " %" PRIx64 " R-%ux%u", key.TEX0Hash, key.CLUTHash, key.region_width, key.region_height);
 		HashCacheEntry* entry = &it->second;
+		if (finer && !entry->is_replacement)
+			AVPE::WorldTextureCache::Ask(*finer, key, TEX0, TEXA);
 		paltex &= (entry->texture->GetFormat() == GSTexture::Format::UNorm8);
 		entry->refcount++;
 		return entry;
@@ -7091,6 +7097,21 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
 			// so that when the replacement comes back, there's something for it to swap with.
 			can_cache = true;
 		}
+	}
+
+	if (finer)
+	{
+		std::pair<u8, u8> alpha_minmax;
+		if (GSTexture* const texture = AVPE::WorldTextureCache::Find(*finer, &alpha_minmax))
+		{
+			paltex = false;
+			const HashCacheEntry entry{texture, 1u, 0u, alpha_minmax, true, true};
+			m_hash_cache_replacement_memory_usage += entry.texture->GetMemUsage();
+			return &m_hash_cache.emplace(key, entry).first->second;
+		}
+		AVPE::WorldTextureCache::Ask(*finer, key, TEX0, TEXA);
+		// Its place in the cache is where the finer one goes.
+		can_cache = true;
 	}
 
 	// Using paltex without full preloading is a disaster case here. basically, unless *all* textures are
@@ -7186,7 +7207,7 @@ void GSTextureCache::AgeHashCache()
 	for (auto it = m_hash_cache.begin(); it != m_hash_cache.end();)
 	{
 		HashCacheEntry& e = it->second;
-		if (e.refcount > 0)
+		if (e.refcount > 0 || (e.is_replacement && AVPE::WorldTextures::Process().IsOn() && AVPE::WorldTextures::Keeps(m_hash_cache_replacement_memory_usage)))
 		{
 			++it;
 			continue;

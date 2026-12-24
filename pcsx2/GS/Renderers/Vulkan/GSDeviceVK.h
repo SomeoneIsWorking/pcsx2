@@ -478,6 +478,19 @@ private:
 	std::array<VkPipeline, NUM_CAS_PIPELINES> m_cas_pipelines = {};
 	VkPipeline m_imgui_pipeline = VK_NULL_HANDLE;
 
+	enum class WorldState : u8
+	{
+		Unknown,
+		Ready,
+		Broken,
+	};
+	WorldState m_world_state = WorldState::Unknown;
+	VkDescriptorSetLayout m_world_ds_layout = VK_NULL_HANDLE;
+	VkPipelineLayout m_world_pipeline_layout = VK_NULL_HANDLE;
+	std::array<VkPipeline, static_cast<size_t>(AVPE::WorldPass::Count)> m_world_pipelines = {};
+	bool CompileWorldPass(AVPE::WorldPass pass);
+	void DestroyWorldPasses();
+
 	GSHWDrawConfig::VSConstantBuffer m_vs_cb_cache;
 	GSHWDrawConfig::PSConstantBuffer m_ps_cb_cache;
 	GSHWDrawConfig::VSPushConstants m_vs_pc_cache;
@@ -492,6 +505,8 @@ private:
 		ShaderInterlace shader, Filter filter, const InterlaceConstantBuffer& cb) final;
 	void DoShadeBoost(GSTexture* sTex, GSTexture* dTex, const float params[4]) final;
 	void DoFXAA(GSTexture* sTex, GSTexture* dTex) final;
+	bool PrepareWorldPasses() final;
+	void RunWorldPass(AVPE::WorldPass pass, GSTexture* first, GSTexture* second, GSTexture* target, const AVPE::WorldConstants& constants) final;
 
 	bool DoCAS(
 		GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants) final;

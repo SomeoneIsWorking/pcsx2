@@ -1,0 +1,185 @@
+#include "AVPE/BlockCompression.h"
+#include "AVPE/PictureNetwork.h"
+#include "AVPE/TextureMaker.h"
+#include "AVPE/WorldTextures.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <numeric>
+
+namespace
+{
+	using AVPE::PictureNetwork;
+	using AVPE::TextureMaker;
+	using AVPE::WorldTextures;
+	using AVPE::BlockCompression::Colour;
+
+	const std::function<bool()> Never = [] { return false; };
+
+	std::vector<u8> NetworkFile()
+	{
+		std::ifstream file(AVPE_TEST_RESOURCES "/avpe/picture-network.dat", std::ios::binary);
+		return {std::istreambuf_iterator<char>(file), {}};
+	}
+
+	TextureMaker Maker()
+	{
+		return TextureMaker(PictureNetwork::Read(NetworkFile()).value());
+	}
+
+	// Waves that go on at the other side.
+	TextureMaker::Texture Waves(const u32 side)
+	{
+		TextureMaker::Texture texture{.width = side, .height = side, .pixels = {}};
+		for (u32 y = 0; y < side; y++)
+		{
+			for (u32 x = 0; x < side; x++)
+			{
+				const double across = 2.0 * M_PI * x / side;
+				const double down = 2.0 * M_PI * y / side;
+				texture.pixels.push_back({static_cast<u8>(110 + 60 * std::sin(across * 3 + down)), static_cast<u8>(100 + 50 * std::cos(down * 2)), static_cast<u8>(90 + 40 * std::sin(across + down * 4)), 128});
+			}
+		}
+		return texture;
+	}
+
+	TEST(BlockCompression, SmoothColoursAndASolidAlphaSurvive)
+	{
+		std::array<Colour, 16> block;
+		for (u32 pixel = 0; pixel < block.size(); pixel++)
+			block[pixel] = {static_cast<u8>(40 + pixel * 5), static_cast<u8>(60 + pixel * 3), static_cast<u8>(200 - pixel * 4), 128};
+		const std::array<Colour, 16> back = AVPE::BlockCompression::UnpackBlock(AVPE::BlockCompression::PackBlock(block));
+		for (u32 pixel = 0; pixel < block.size(); pixel++)
+		{
+			for (u32 colour = 0; colour < 3; colour++)
+				EXPECT_NEAR(back[pixel][colour], block[pixel][colour], 4);
+			EXPECT_EQ(back[pixel][3], 128);
+		}
+	}
+
+	TEST(BlockCompression, BlackStaysBlackAndClearStaysClear)
+	{
+		std::array<Colour, 16> block{};
+		EXPECT_EQ(AVPE::BlockCompression::UnpackBlock(AVPE::BlockCompression::PackBlock(block)), block);
+	}
+
+	TEST(PictureNetwork, TakesOnlyItsOwnFile)
+	{
+		std::vector<u8> file = NetworkFile();
+		ASSERT_EQ(file.size(), PictureNetwork::FileSize());
+		file.pop_back();
+		EXPECT_FALSE(PictureNetwork::Read(file).has_value());
+	}
+
+	// The same picture through PyTorch gave these.
+	TEST(PictureNetwork, GivesWhatTheOriginalGives)
+	{
+		PictureNetwork::Picture picture{.width = 7, .height = 5, .colours = {}};
+		for (u32 at = 0; at < 7 * 5 * 3; at++)
+			picture.colours.push_back(static_cast<float>(at * 37 % 101) / 100.0f);
+		const std::optional<PictureNetwork::Picture> made = PictureNetwork::Read(NetworkFile())->Enlarge(picture, Never);
+		ASSERT_TRUE(made.has_value());
+		ASSERT_EQ(made->width, 28u);
+		ASSERT_EQ(made->height, 20u);
+		EXPECT_NEAR(made->colours[(0 * 28 + 0) * 3 + 0], 0.0221f, 0.01f);
+		EXPECT_NEAR(made->colours[(3 * 28 + 9) * 3 + 1], 0.3817f, 0.01f);
+		EXPECT_NEAR(made->colours[(10 * 28 + 14) * 3 + 2], 0.3016f, 0.01f);
+		EXPECT_NEAR(made->colours[(19 * 28 + 27) * 3 + 0], 0.6219f, 0.01f);
+		EXPECT_NEAR(made->colours[(7 * 28 + 20) * 3 + 1], 0.4192f, 0.01f);
+	}
+
+	TEST(PictureNetwork, StopsWhenAsked)
+	{
+		const PictureNetwork::Picture picture{.width = 4, .height = 4, .colours = std::vector<float>(48)};
+		EXPECT_FALSE(PictureNetwork::Read(NetworkFile())->Enlarge(picture, [] { return true; }).has_value());
+	}
+
+	TEST(TextureMaker, KeepsTheColourOfEveryPlaceAndHasNoSeam)
+	{
+		const TextureMaker::Texture texture = Waves(32);
+		const std::vector<Colour> made = Maker().Enlarge(texture, Never).value();
+		constexpr u32 Side = 32 * TextureMaker::Times;
+		ASSERT_EQ(made.size(), Side * Side);
+		int seam = 0;
+		int inside = 0;
+		for (u32 y = 0; y < Side; y++)
+		{
+			seam = std::max(seam, std::abs(made[y * Side][0] - made[y * Side + Side - 1][0]));
+			for (u32 x = 0; x < Side; x++)
+				EXPECT_EQ(made[y * Side + x][3], 128);
+			for (u32 x = 1; x < Side; x++)
+				inside = std::max(inside, std::abs(made[y * Side + x][0] - made[y * Side + x - 1][0]));
+		}
+		EXPECT_LE(seam, inside);
+		for (u32 top = 0; top < 32; top += 8)
+		{
+			for (u32 left = 0; left < 32; left += 8)
+			{
+				double was = 0;
+				double is = 0;
+				for (u32 y = 0; y < 8; y++)
+					for (u32 x = 0; x < 8; x++)
+						was += texture.pixels[(top + y) * 32 + left + x][0] / 64.0;
+				for (u32 y = 0; y < 32; y++)
+					for (u32 x = 0; x < 32; x++)
+						is += made[(top * 4 + y) * Side + left * 4 + x][0] / 1024.0;
+				EXPECT_NEAR(was, is, 3.0);
+			}
+		}
+	}
+
+	TEST(TextureMaker, LeavesTakeNoColourFromWhatIsClear)
+	{
+		TextureMaker::Texture texture{.width = 16, .height = 16, .pixels = {}};
+		for (u32 at = 0; at < 256; at++)
+			texture.pixels.push_back(at % 16 < 8 ? Colour{20, 90, 20, 128} : Colour{255, 0, 255, 0});
+		const std::vector<Colour> made = Maker().Enlarge(texture, Never).value();
+		for (const Colour& pixel : made)
+		{
+			if (pixel[3] != 0)
+				EXPECT_LE(pixel[0], 24);
+		}
+	}
+
+	TEST(WorldTextures, AFileComesBackAsItWasAndADamagedOneDoesNot)
+	{
+		const TextureMaker::Made made = Maker().Make(Waves(16), Never).value();
+		EXPECT_EQ(made.blocks.size(), TextureMaker::SizeOf(16, 16));
+		EXPECT_EQ(made.alpha, (std::pair<u8, u8>{128, 128}));
+		std::vector<u8> file = WorldTextures::ToFile(made);
+		const std::optional<TextureMaker::Made> back = WorldTextures::FromFile(file);
+		ASSERT_TRUE(back.has_value());
+		EXPECT_EQ(back->blocks, made.blocks);
+		file.pop_back();
+		EXPECT_FALSE(WorldTextures::FromFile(file).has_value());
+		EXPECT_FALSE(WorldTextures::FromFile({}).has_value());
+	}
+
+	TEST(WorldTextures, WhatWasAskedForIsMadeAndKept)
+	{
+		const std::string folder = AVPE_TEST_SCRATCH_ROOT "/world-textures";
+		std::filesystem::remove_all(folder);
+		WorldTextures textures;
+		textures.Use(folder, AVPE_TEST_RESOURCES "/avpe/picture-network.dat");
+		textures.TurnOn(true);
+		EXPECT_FALSE(textures.Find("waves").has_value());
+		textures.Ask("waves", Waves(16));
+		EXPECT_TRUE(textures.IsAsked("waves"));
+		std::vector<WorldTextures::Finished> finished;
+		for (u32 wait = 0; wait < 1000 && finished.empty(); wait++)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			finished = textures.TakeFinished();
+		}
+		ASSERT_EQ(finished.size(), 1u);
+		EXPECT_EQ(finished[0].name, "waves");
+		EXPECT_EQ(textures.Find("waves")->blocks, finished[0].made.blocks);
+	}
+} // namespace
