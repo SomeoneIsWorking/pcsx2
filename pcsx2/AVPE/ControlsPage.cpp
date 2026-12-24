@@ -30,7 +30,7 @@ namespace AVPE
 		return {
 			{{"Camera", {{"Arrows", "Scroll, as the screen's edges do"}, {"Wheel", "Zoom"}, {"Minimap", "Click to go there"},
 							{"Space", "Go to the last battle"}, {"Backspace", "Go to your base"}}},
-				{"Game", {{"Esc", "Pause, back"}, {"Enter", "Select, skip"}}}},
+				{"Game", {{"Esc", "Pause, back"}, {"Enter", "Select, skip"}, {"F11", "Full screen or window"}}}},
 			{{"Selection", {{"Click", "Select a unit"}, {"Drag", "Select all in a box"}, {"Double-click", "Select all of a kind"},
 							   {"Shift+click", "Add or remove a unit"}, {"Ctrl+1 - 4", "Make a group"}, {"1 - 4", "Select a group, twice to go there"}}},
 				{"Stances", {Order(HudCommand::Aggressive), Order(HudCommand::Defensive), Order(HudCommand::StandGround), Order(HudCommand::NoAttack)}}},
