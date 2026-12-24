@@ -27,7 +27,6 @@ namespace AVPE::NativeItemPointer
 	// Points are normalized to the presented image.
 	// Focuses the item of this menu under the point, as moving to it with the pad does.
 	Result Point(u32 menu, float normalized_x, float normalized_y);
-	// Fires the item of the shown HUD menu under the point, as its pad button does. A greyed
-	// order there takes the click and does nothing.
+	// Fires the item of the shown HUD menu under the point, as its pad button does.
 	Result ClickHud(float normalized_x, float normalized_y);
 } // namespace AVPE::NativeItemPointer

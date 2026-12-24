@@ -15,10 +15,12 @@
 #include "AVPE/NativePadReadiness.h"
 #include "AVPE/NativePointerMotion.h"
 #include "AVPE/NativePromptKeys.h"
+#include "AVPE/NativePromptPlacement.h"
 #include "R5900.h"
 
 #include <array>
 #include <atomic>
+#include <optional>
 #include <string>
 
 namespace AVPE::NativeMenuInput
@@ -743,6 +745,47 @@ namespace AVPE::NativeMenuInput
 		return source == Source::MissionGoalsLoad && action == Action::Cancel ? Action::Activate : action;
 	}
 
+	static void ActivateItemOnCPUThread(Result* result, const u32 item)
+	{
+		// The order panel registers item hotkeys but no navigation callbacks, so
+		// no active menu is required; the synchronous mission-goals modal is excluded.
+		InspectOnCPUThread(result);
+		if (result->source == Source::MissionGoalsLoad)
+		{
+			result->status = Status::FocusUnavailable;
+			result->error = "item activation does not run inside the mission-goals modal";
+			return;
+		}
+		result->source = Source::CallbackRegistry;
+		CallbackRegistry registry;
+		result->status = ReadCallbackRegistry(&registry, &result->error);
+		if (result->status != Status::Success)
+			return;
+		NativeInputCallbacks::Target target;
+		result->status = NativeMenuItems::FindItemCallback(
+			registry.entries, registry.count, item, &target, &result->error);
+		if (result->status != Status::Success)
+			return;
+		result->handler = target.function;
+		result->action_target = target.object;
+		QueueRegisteredAction(result, target);
+	}
+
+	// A page without anything to choose, such as the Bestiary's stats or the pause time, owns no navigation. The words it shows
+	// for Enter and Esc still have their items.
+	static bool TryPromptedItem(Result* result, const Action action)
+	{
+		const std::optional<u32> item = NativePromptPlacement::Process().Capture().ItemForAction(action);
+		if (!item.has_value())
+			return false;
+		Result activation{.action = action};
+		ActivateItemOnCPUThread(&activation, *item);
+		if (!activation.Succeeded())
+			return false;
+		*result = activation;
+		return true;
+	}
+
 	Result Apply(const Action requested)
 	{
 		Result result{.action = requested};
@@ -759,6 +802,8 @@ namespace AVPE::NativeMenuInput
 				(TryAttractCancellation(&result) || TryLoadErrorConfirmation(&result, transaction)))
 				return;
 			if (leaves && result.status == Status::MenuUnavailable && TryIntroSkip(&result, transaction))
+				return;
+			if (leaves && result.status == Status::MenuUnavailable && TryPromptedItem(&result, action))
 				return;
 			if (result.status != Status::Success)
 				return;
@@ -821,30 +866,7 @@ namespace AVPE::NativeMenuInput
 	Result ActivateItem(const u32 item)
 	{
 		Result result{.action = Action::Activate};
-		EECallShuttle::RunTransaction([&result, item](EECallShuttle::Transaction&) {
-			// The order panel registers item hotkeys but no navigation callbacks, so
-			// no active menu is required; the synchronous mission-goals modal is excluded.
-			InspectOnCPUThread(&result);
-			if (result.source == Source::MissionGoalsLoad)
-			{
-				result.status = Status::FocusUnavailable;
-				result.error = "item activation does not run inside the mission-goals modal";
-				return;
-			}
-			result.source = Source::CallbackRegistry;
-			CallbackRegistry registry;
-			result.status = ReadCallbackRegistry(&registry, &result.error);
-			if (result.status != Status::Success)
-				return;
-			NativeInputCallbacks::Target target;
-			result.status = NativeMenuItems::FindItemCallback(
-				registry.entries, registry.count, item, &target, &result.error);
-			if (result.status != Status::Success)
-				return;
-			result.handler = target.function;
-			result.action_target = target.object;
-			QueueRegisteredAction(&result, target);
-		});
+		EECallShuttle::RunTransaction([&result, item](EECallShuttle::Transaction&) { ActivateItemOnCPUThread(&result, item); });
 		return result;
 	}
 

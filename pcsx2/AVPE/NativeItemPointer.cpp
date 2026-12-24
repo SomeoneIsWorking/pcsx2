@@ -6,7 +6,6 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativeMenuItems.h"
-#include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeUnitCommands.h"
 
 #include <algorithm>
@@ -102,19 +101,7 @@ namespace AVPE::NativeItemPointer
 			}
 		});
 		if (result.item == 0)
-		{
-			std::vector<u32> orders;
-			for (const PromptRect& prompt : NativePromptPlacement::Process().Capture().prompts)
-			{
-				if (prompt.key.kind == PromptKey::Kind::Command)
-					orders.push_back(prompt.item);
-			}
-			result.item = NativeDrawnItems::Process().ItemAt(orders, normalized_x, normalized_y);
-			if (result.item == 0)
-				return result;
-			result.status = Status::Success;
 			return result;
-		}
 		if (result.status != Status::Success)
 			return result;
 		const NativeMenuInput::Result activation = NativeMenuInput::ActivateItem(result.item);

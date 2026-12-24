@@ -7,13 +7,17 @@
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativeWideView.h"
+#include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeCameraOrbit.h"
 
 #include <lucent/log.h>
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <utility>
+#include <vector>
 
 namespace AVPE
 {
@@ -40,9 +44,22 @@ namespace AVPE
 			return NativeMenuInput::ActivateItem(prompt.item);
 		}
 
+		// On its key or on the word that goes with it.
+		std::optional<PromptRect> PromptUnder(const PromptFrame& frame, const float x, const float y)
+		{
+			if (const std::optional<PromptRect> prompt = frame.PromptAt(x, y))
+			{
+				return prompt;
+			}
+			std::vector<u32> items;
+			std::ranges::transform(frame.prompts, std::back_inserter(items), &PromptRect::item);
+			const auto prompt = std::ranges::find(frame.prompts, NativeDrawnItems::Process().ItemAt(items, x, y), &PromptRect::item);
+			return prompt == frame.prompts.end() ? std::nullopt : std::optional(*prompt);
+		}
+
 		bool ActivatePromptAt(const float x, const float y)
 		{
-			const std::optional<PromptRect> prompt = NativePromptPlacement::Process().Capture().PromptAt(x, y);
+			const std::optional<PromptRect> prompt = PromptUnder(NativePromptPlacement::Process().Capture(), x, y);
 			if (!prompt.has_value())
 			{
 				return false;

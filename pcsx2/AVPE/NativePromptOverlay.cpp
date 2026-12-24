@@ -58,6 +58,16 @@ namespace AVPE
 		return std::nullopt;
 	}
 
+	std::optional<u32> PromptFrame::ItemForAction(const NativeMenuInput::Action action) const
+	{
+		using Action = NativeMenuInput::Action;
+		if (action != Action::Activate && action != Action::Cancel)
+			return std::nullopt;
+		const PromptKey::Kind kind = action == Action::Activate ? PromptKey::Kind::Confirm : PromptKey::Kind::Back;
+		const auto prompt = std::ranges::find(prompts, kind, [](const PromptRect& drawn) { return drawn.key.kind; });
+		return prompt == prompts.end() ? std::nullopt : std::optional(prompt->item);
+	}
+
 	std::optional<PromptRect> PromptFrame::PromptAt(const float normalized_x, const float normalized_y) const
 	{
 		constexpr float Margin = NativePromptOverlay::CoverMargin;

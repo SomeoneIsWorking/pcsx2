@@ -195,6 +195,20 @@ namespace
 		EXPECT_FALSE(frame.ItemForLetter('S').has_value());
 	}
 
+	TEST(NativePromptPlacementTest, EnterAndEscTakeTheItemsDrawnWithThem)
+	{
+		using Action = AVPE::NativeMenuInput::Action;
+		PromptFrame frame;
+		EXPECT_FALSE(frame.ItemForAction(Action::Cancel).has_value());
+		frame.prompts = {{.key = {PromptKey::Kind::Command, 'S'}, .item = PatrolItem}, {.key = {PromptKey::Kind::Back}, .item = BackItem}};
+		// "Esc Exit" alone: Enter has nothing here.
+		EXPECT_EQ(frame.ItemForAction(Action::Cancel), BackItem);
+		EXPECT_FALSE(frame.ItemForAction(Action::Activate).has_value());
+		frame.prompts.push_back({.key = {PromptKey::Kind::Confirm}, .item = SelectItem});
+		EXPECT_EQ(frame.ItemForAction(Action::Activate), SelectItem);
+		EXPECT_FALSE(frame.ItemForAction(Action::Down).has_value());
+	}
+
 	TEST(NativePromptPlacementTest, AFrameWithoutGlyphsClearsThePrompts)
 	{
 		BuildPauseMenu();

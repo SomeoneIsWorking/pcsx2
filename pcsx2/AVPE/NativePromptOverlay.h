@@ -39,6 +39,8 @@ namespace AVPE
 
 		// The item whose command key is `letter`.
 		std::optional<u32> ItemForLetter(char letter) const;
+		// The item drawn with the key of this action: Enter for Activate, Esc for Cancel.
+		std::optional<u32> ItemForAction(NativeMenuInput::Action action) const;
 		// The prompt whose key cap is drawn at a point normalized to the presented image.
 		std::optional<PromptRect> PromptAt(float normalized_x, float normalized_y) const;
 	};
