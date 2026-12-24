@@ -43,6 +43,7 @@ namespace
 		bool focused = true;
 		int hud_clicks = 0;
 		bool on_hud = false;
+		bool controls_take_presses = false;
 		std::optional<AVPE::NormalizedPoint> hud_point;
 		std::vector<std::pair<bool, SelectionMode>> hud_presses;
 		int prompt_activations = 0;
@@ -72,6 +73,8 @@ namespace
 				.click_hud = [this](float, float) {
 					hud_clicks += on_item ? 1 : 0;
 					return Item(); },
+				.point_controls = [](AVPE::NormalizedPoint) {},
+				.press_controls = [this](AVPE::NormalizedPoint) { return controls_take_presses; },
 				.point_mission_hud = [this](const std::optional<AVPE::NormalizedPoint> point) { hud_point = point; },
 				.press_mission_hud = [this](const bool primary, const SelectionMode mode) {
 					if (on_hud)
@@ -256,6 +259,18 @@ namespace
 		input.Release(HostPointerInput::Button::Primary, Replace);
 		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Activate});
 		EXPECT_TRUE(edges.empty());
+	}
+
+	TEST_F(HostPointerInputTest, TheControlsPageTakesItsClicksBeforeTheMenu)
+	{
+		menu_open = true;
+		on_item = true;
+		controls_take_presses = true;
+		input.Move(0.5f, 0.5f);
+		EXPECT_TRUE(input.Press(HostPointerInput::Button::Primary, SelectionMode::Replace));
+		EXPECT_TRUE(menu_actions.empty());
+		input.Press(HostPointerInput::Button::Secondary, SelectionMode::Replace);
+		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Cancel});
 	}
 
 	TEST_F(HostPointerInputTest, ClickOnAMenuItemActivatesIt)

@@ -3,6 +3,7 @@
 #include "AVPE/MissionHud.h"
 
 #include "AVPE/InputLayout.h"
+#include "AVPE/KeyBindings.h"
 #include "AVPE/MissionHudTheme.h"
 #include "AVPE/MissionHudView.h"
 #include "AVPE/MissionPortraits.h"
@@ -330,23 +331,29 @@ namespace AVPE
 		return true;
 	}
 
-	bool MissionHud::Key(const char letter, const bool shift)
+	bool MissionHud::Key(const u32 key, const bool shift)
 	{
 		const View view = Capture();
 		if (!view.model.shown)
 			return false;
+		const bool letter = key >= 'A' && key <= 'Z';
 		if (view.shop.open)
 		{
+			if (!letter)
+				return false;
 			// Only which cell holds what matters, so any window does.
 			constexpr DisplayRect AnyWindow{0.0f, 0.0f, 1280.0f, 720.0f};
-			ActInShop(MissionHudLayout::Make(AnyWindow, view.model, view.shop).ForShopKey(letter, shift), true, view);
+			ActInShop(MissionHudLayout::Make(AnyWindow, view.model, view.shop).ForShopKey(static_cast<char>(key), shift), true, view);
 			return true;
 		}
-		const HudCommandInfo* const info = MissionHudLayout::ForKey(letter);
-		if (info != nullptr && MissionHudLayout::Offers(view.model, info->command))
-			Choose(info->command, view);
+		const std::optional<GameKey> action = KeyBindings::Process().ActionOf(key);
+		// The camera's keys and the like are not the bar's.
+		if (action.has_value() && !KeyBindings::OrderOf(*action).has_value())
+			return false;
+		if (action.has_value() && MissionHudLayout::Offers(view.model, *KeyBindings::OrderOf(*action)))
+			Choose(*KeyBindings::OrderOf(*action), view);
 		// No letter does anything else while this HUD is up.
-		return true;
+		return action.has_value() || letter;
 	}
 
 	bool MissionHud::Cancel()

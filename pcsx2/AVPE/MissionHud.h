@@ -78,7 +78,7 @@ namespace AVPE
 		// Host thread, with points normalized to the picture. True when the HUD took the input.
 		void Point(std::optional<NormalizedPoint> point);
 		bool Press(bool primary, NativeInput::SelectionMode mode);
-		bool Key(char letter, bool shift = false);
+		bool Key(u32 key, bool shift = false);
 		// Esc: drops an order that waits for its place, or closes the shop.
 		bool Cancel();
 		// Shift is up: the units go the way that was clicked with it held.

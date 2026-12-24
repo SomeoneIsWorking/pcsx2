@@ -127,6 +127,32 @@ namespace
 		EXPECT_EQ(Read(text, 16), "Press Q to cloak");
 	}
 
+	TEST_F(NativeTbdTextTest, TutorialsNameTheKeysThePlayerChose)
+	{
+		constexpr u32 other = 0x009F1E4C;
+		// The longest names there are, one on every action in turn.
+		for (size_t index = 0; index < AVPE::KeyBindings::Count; index++)
+		{
+			AVPE::KeyBindings keys;
+			keys.Bind(static_cast<AVPE::GameKey>(index), AVPE::KeyBindings::Backspace);
+			for (const NativeTbdText::Wording& wording : NativeTbdText::Wordings)
+			{
+				Text(text, std::string("DEMO MODE") + '\0');
+				Publish(0x12345600, other, wording.original);
+				EXPECT_EQ(NativeTbdText::Rewrite("Enter", access, true, keys), 1u) << wording.replacement;
+			}
+		}
+		AVPE::KeyBindings keys;
+		keys.Bind(AVPE::KeyBindings::For(AVPE::HudCommand::Special), 'T');
+		keys.Bind(AVPE::GameKey::ScrollUp, 'I');
+		Publish(0x12345600, other, "Press \xad to cloak this predator.");
+		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access, true, keys), 1u);
+		EXPECT_EQ(Read(other, 17), std::string("Press T to cloak."));
+		Publish(0x12345600, other, "Use the left analog stick to move the Gameplay Camera\n\nto the highlighted area. ");
+		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access, true, keys), 1u);
+		EXPECT_EQ(Read(other, 21), std::string("Use I Left Down Right"));
+	}
+
 	TEST_F(NativeTbdTextTest, LeavesOtherTextAndABrokenTableAlone)
 	{
 		Text(text, std::string("Press START") + '\0');

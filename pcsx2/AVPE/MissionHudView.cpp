@@ -2,6 +2,7 @@
 
 #include "AVPE/MissionHudView.h"
 
+#include "AVPE/KeyBindings.h"
 #include "AVPE/MissionHudTheme.h"
 #include "ImGui/ImGuiManager.h"
 
@@ -365,7 +366,7 @@ namespace AVPE::MissionHudView
 					5.0f, active ? 2.5f : 1.5f);
 				Icon{p, {(cell.left + cell.right) * 0.5f + 2.0f * p.s, (cell.top + cell.bottom) * 0.5f + 3.0f * p.s}}.Draw(
 					info.command);
-				p.Text(cell.left + 6.0f * p.s, cell.top + 1.0f * p.s, std::string(1, info.key), 13.0f, p.t.text);
+				p.Text(cell.left + 6.0f * p.s, cell.top + 1.0f * p.s, KeyBindings::ShortLabel(KeyBindings::Process().KeyOf(KeyBindings::For(info.command))), 13.0f, p.t.text);
 			}
 		}
 
@@ -541,19 +542,20 @@ namespace AVPE::MissionHudView
 			if (hot.kind == HudTarget::Kind::Order)
 			{
 				const HudCommandInfo& info = MissionHudLayout::Commands()[hot.index];
+				const std::string key = KeyBindings::Process().LabelOf(info.command);
 				if (info.command == HudCommand::Reinforce)
 				{
 					const HudSpecialInfo own = MissionHudLayout::Shop(model.faction);
-					return Hint{own.title, std::string(1, info.key), own.hint};
+					return Hint{own.title, key, own.hint};
 				}
 				if (info.command == HudCommand::Gather)
-					return Hint{info.title, std::string(1, info.key), MissionHudLayout::GatherHint(model.faction)};
+					return Hint{info.title, key, MissionHudLayout::GatherHint(model.faction)};
 				const bool shifted = info.command == HudCommand::ShiftedSpecial;
 				if (!shifted && info.command != HudCommand::Special)
-					return Hint{info.title, std::string(1, info.key), info.hint};
+					return Hint{info.title, key, info.hint};
 				const HudSpecialInfo& own = *MissionHudSpecials::Find(model, shifted);
 				const u32 cost = shifted ? model.shifted_special_cost : model.special_cost;
-				return Hint{own.title, std::string(1, info.key) + (cost == 0 ? "" : "   " + Counted(cost, "credit")), own.hint};
+				return Hint{own.title, key + (cost == 0 ? "" : "   " + Counted(cost, "credit")), own.hint};
 			}
 			if (hot.kind != HudTarget::Kind::Offer && hot.kind != HudTarget::Kind::Upgrade)
 				return std::nullopt;

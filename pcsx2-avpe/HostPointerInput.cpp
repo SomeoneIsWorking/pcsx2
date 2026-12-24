@@ -2,6 +2,7 @@
 
 #include "pcsx2-avpe/HostPointerInput.h"
 
+#include "AVPE/ControlsPage.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativeWideView.h"
@@ -68,6 +69,12 @@ namespace AVPE
 			.activate_prompt = [](const float x, const float y) { const NormalizedPoint point = Flat(x, y); return ActivatePromptAt(point.x, point.y); },
 			.point_item = [](const u32 menu, const float x, const float y) { const NormalizedPoint point = Flat(x, y); return NativeItemPointer::Point(menu, point.x, point.y); },
 			.click_hud = [](const float x, const float y) { const NormalizedPoint point = Flat(x, y); return NativeItemPointer::ClickHud(point.x, point.y); },
+			.point_controls = [](const NormalizedPoint point) {
+				if (const std::optional<DisplayRect> display = PresentedDisplay::Process().Load())
+					ControlsPage::Process().Point(point, *display); },
+			.press_controls = [](const NormalizedPoint point) {
+				const std::optional<DisplayRect> display = PresentedDisplay::Process().Load();
+				return display.has_value() && ControlsPage::Process().Press(point, *display); },
 			.point_mission_hud = [](const std::optional<NormalizedPoint> point) { MissionHud::Process().Point(point); },
 			.press_mission_hud = [](const bool primary, const NativeInput::SelectionMode mode) { return MissionHud::Process().Press(primary, mode); },
 			.on_mission_hud = [] { return MissionHud::Process().IsUnderPointer(); },
@@ -86,6 +93,7 @@ namespace AVPE
 	bool HostPointerInput::Move(const float normalized_x, const float normalized_y)
 	{
 		m_position = Position{normalized_x, normalized_y};
+		m_guest.point_controls(NormalizedPoint{normalized_x, normalized_y});
 		m_guest.point_mission_hud(NormalizedPoint{normalized_x, normalized_y});
 		m_mission_position.reset();
 		const NativeMenuInput::Result menu = m_guest.inspect_menu();
@@ -129,6 +137,11 @@ namespace AVPE
 			return true;
 		}
 		if (button == Button::Primary && m_position.has_value() && m_guest.activate_prompt(m_position->x, m_position->y))
+		{
+			m_item_buttons.insert(button);
+			return true;
+		}
+		if (button == Button::Primary && m_position.has_value() && m_guest.press_controls({m_position->x, m_position->y}))
 		{
 			m_item_buttons.insert(button);
 			return true;

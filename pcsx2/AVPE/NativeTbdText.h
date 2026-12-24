@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "AVPE/KeyBindings.h"
 #include "AVPE/GuestSymbols.h"
 #include "common/Pcsx2Defs.h"
 
@@ -35,17 +36,20 @@ namespace AVPE
 		struct Wording
 		{
 			std::string_view original;
-			// ConfirmToken stands for the confirm key's name.
+			// ConfirmToken stands for the confirm key's name, ScrollToken for the camera's keys, and a
+			// default key in braces for the one the player has in its place.
 			std::string_view replacement;
 			// Tells of keys and the mouse, so a controller keeps the original.
 			bool keyboard_only = false;
 		};
 		static inline constexpr std::string_view ConfirmToken = "{key}";
+		static inline constexpr std::string_view ScrollToken = "{scroll}";
 		static const std::span<const Wording> Wordings;
 
 		// Gives every published PS2 text its PC wording; returns how many changed, or
 		// nothing when the symbol table is unreadable.
-		static std::optional<u32> Rewrite(std::string_view confirm_label, const Access& access, bool keyboard = true);
+		static std::optional<u32> Rewrite(std::string_view confirm_label, const Access& access, bool keyboard = true,
+			const KeyBindings& keys = KeyBindings::Process());
 		static void ObserveSetupPublicsExit();
 	};
 } // namespace AVPE

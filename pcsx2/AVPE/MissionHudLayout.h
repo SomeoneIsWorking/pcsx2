@@ -35,7 +35,8 @@ namespace AVPE
 	struct HudCommandInfo
 	{
 		HudCommand command;
-		char key;
+		// Unless the player chose another, see KeyBindings.
+		char default_key;
 		// Column and row in the order grid.
 		u8 column;
 		u8 row;
@@ -106,7 +107,6 @@ namespace AVPE
 
 		static std::span<const HudCommandInfo> Commands();
 		static const HudCommandInfo& Info(HudCommand command);
-		static const HudCommandInfo* ForKey(char key);
 		// The shop's keys lie on the keyboard as the grid does on the screen.
 		static char CellKey(u32 cell);
 		// Shift asks for the unit's upgrade.

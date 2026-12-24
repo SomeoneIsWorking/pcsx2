@@ -4,7 +4,9 @@
 
 #include "pcsx2-avpe/HostMenuBindings.h"
 
+#include "AVPE/ControlsPage.h"
 #include "AVPE/InputLayout.h"
+#include "AVPE/KeyBindings.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeCameraInput.h"
@@ -21,26 +23,26 @@
 
 namespace AVPE
 {
-	// The unit's special ability, the top-left ability slot of a grid-hotkey RTS.
-	static constexpr int SpecialKey = Qt::Key_Q;
-
 	struct CameraVector
 	{
 		float x;
 		float y;
 	};
 
-	static constexpr std::optional<CameraVector> CameraMoveForKey(const int key)
+	static std::optional<CameraVector> CameraMoveForKey(const int key)
 	{
-		switch (key)
+		const std::optional<GameKey> action = KeyBindings::Process().ActionOf(static_cast<u32>(key));
+		if (!action.has_value())
+			return std::nullopt;
+		switch (*action)
 		{
-			case Qt::Key_Left:
+			case GameKey::ScrollLeft:
 				return CameraVector{-1.0f, 0.0f};
-			case Qt::Key_Right:
+			case GameKey::ScrollRight:
 				return CameraVector{1.0f, 0.0f};
-			case Qt::Key_Up:
+			case GameKey::ScrollUp:
 				return CameraVector{0.0f, -1.0f};
-			case Qt::Key_Down:
+			case GameKey::ScrollDown:
 				return CameraVector{0.0f, 1.0f};
 			default:
 				return std::nullopt;
@@ -74,11 +76,16 @@ namespace AVPE
 		InputLayout::Process().SeeKeyboardOrMouse();
 		if (TypeName(event))
 			return true;
+		if (ControlsPage::Process().Key(static_cast<u32>(event.key()), event.isAutoRepeat()))
+		{
+			m_consumed_keys.insert(event.key());
+			return true;
+		}
 		const std::optional<NativeMenuInput::Action> action = HostMenuBindings::ActionForKey(event.key());
-		if (!action.has_value())
-			return HandleCommandKey(event);
 		if (m_camera_keys.contains(event.key()))
 			return true;
+		if (!action.has_value())
+			return HandleCommandKey(event);
 		if (*action == NativeMenuInput::Action::Cancel && MissionHud::Process().Cancel())
 		{
 			m_consumed_keys.insert(event.key());
@@ -100,13 +107,7 @@ namespace AVPE
 			return true;
 		}
 		if (result.status == NativeMenuInput::Status::MenuUnavailable)
-		{
-			const std::optional<CameraVector> camera = CameraMoveForKey(event.key());
-			if (!camera.has_value())
-				return HandleUnitKey(event);
-			m_camera_keys.insert(event.key());
-			return ApplyCameraMove(camera->x, camera->y);
-		}
+			return HandleMissionKey(event);
 
 		lucent::warn("avpe-host-input", "native menu key {} refused: {}", event.key(), result.error);
 		m_consumed_keys.insert(event.key());
@@ -116,29 +117,17 @@ namespace AVPE
 	bool HostInputRouter::HandleCommandKey(const QKeyEvent& event)
 	{
 		const int key = event.key();
-		if (key >= Qt::Key_1 && key <= Qt::Key_4)
-			return NativeMenuInput::Inspect().status == NativeMenuInput::Status::MenuUnavailable &&
-			       HandleUnitKey(event);
-		if (key < Qt::Key_A || key > Qt::Key_Z)
-			return false;
 		if (event.isAutoRepeat())
 			return m_consumed_keys.contains(key);
-		// Qt::Key_A..Key_Z are the ASCII capitals.
-		if (NativeMenuInput::Inspect().status == NativeMenuInput::Status::MenuUnavailable &&
-			MissionHud::Process().Key(static_cast<char>(key), event.modifiers().testFlag(Qt::ShiftModifier)))
-		{
-			m_consumed_keys.insert(key);
+		if (NativeMenuInput::Inspect().status == NativeMenuInput::Status::MenuUnavailable && HandleMissionKey(event))
 			return true;
-		}
+		// Qt::Key_A..Key_Z are the ASCII capitals.
+		if (key < Qt::Key_A || key > Qt::Key_Z)
+			return false;
 		const std::optional<u32> item =
 			NativePromptPlacement::Process().Capture().ItemForLetter(static_cast<char>(key));
 		if (!item.has_value())
-		{
-			if (key == SpecialKey)
-				return NativeMenuInput::Inspect().status == NativeMenuInput::Status::MenuUnavailable &&
-				       HandleUnitKey(event);
 			return false;
-		}
 		m_consumed_keys.insert(key);
 		const NativeMenuInput::Result result = NativeMenuInput::ActivateItem(*item);
 		if (result.Succeeded())
@@ -147,29 +136,39 @@ namespace AVPE
 		return true;
 	}
 
-	bool HostInputRouter::HandleUnitKey(const QKeyEvent& event)
+	bool HostInputRouter::HandleMissionKey(const QKeyEvent& event)
 	{
 		const int key = event.key();
 		if (event.isAutoRepeat())
 			return m_consumed_keys.contains(key);
+		if (MissionHud::Process().Key(static_cast<u32>(key), event.modifiers().testFlag(Qt::ShiftModifier)))
+		{
+			m_consumed_keys.insert(key);
+			return true;
+		}
+		if (const std::optional<CameraVector> camera = CameraMoveForKey(key))
+		{
+			m_camera_keys.insert(key);
+			return ApplyCameraMove(camera->x, camera->y);
+		}
 		NativeUnitCommands& commands = NativeUnitCommands::Process();
+		const std::optional<GameKey> action = KeyBindings::Process().ActionOf(static_cast<u32>(key));
 		bool accepted = false;
-		// As in StarCraft: a number recalls its group, Ctrl+number assigns it, Space jumps
-		// to the latest event and Backspace to the base. The original has four groups.
+		// As in StarCraft: a number recalls its group, Ctrl+number assigns it. The original has four groups.
 		if (key >= Qt::Key_1 && key <= Qt::Key_4)
 		{
 			const u32 group = static_cast<u32>(key - Qt::Key_1);
 			accepted = event.modifiers().testFlag(Qt::ControlModifier) ? commands.AssignGroup(group) :
 			                                                             commands.RecallGroup(group);
 		}
-		else if (key == Qt::Key_Space)
-			accepted = commands.JumpToEvent();
-		else if (key == Qt::Key_Backspace)
-			accepted = commands.JumpToBase();
-		else if (key == SpecialKey)
-			accepted = commands.UseSpecial();
 		else if (key == Qt::Key_Escape)
 			accepted = commands.Pause();
+		else if (action == GameKey::LastBattle)
+			accepted = commands.JumpToEvent();
+		else if (action == GameKey::Base)
+			accepted = commands.JumpToBase();
+		else if (action == KeyBindings::For(HudCommand::Special))
+			accepted = commands.UseSpecial();
 		else
 			return false;
 		if (!accepted)

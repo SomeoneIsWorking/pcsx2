@@ -148,7 +148,7 @@ namespace AVPE
 			{"PREDATOR TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
 				"PREDATOR TUTORIAL\n\nThis tutorial uses the mouse and the keyboard.", true},
 			{"Use the left analog stick to move the Gameplay Camera\n\nto the highlighted area. ",
-				"Use the arrow keys or the screen edges to go\n\nto the highlighted area.", true},
+				"Use {scroll} or the screen edges\n\nto go to the highlighted area.", true},
 			{"Use the right analog stick to move the minimap cursor\n\nto the highlighted location and press \xac",
 				"Click the highlighted location on the minimap.", true},
 			{"Move your camera so that the cursor is\n\ndirectly over the nearby Marine",
@@ -166,29 +166,29 @@ namespace AVPE
 			{"Hover over the Alien Warrior, hold down\n\n\xaf and press \xac to add it.",
 				"Hold Shift and click the Alien Warrior\n\nto add it.", true},
 			{"Attack-move to the highlighted square by\n\nholding down \xaf and pressing \xaa",
-				"Press A, then click the highlighted square\n\nto attack on the way.", true},
+				"Press {A}, then click the highlighted square\n\nto attack on the way.", true},
 			{"Hold down \xae to access the commands menu.",
 				"Point at an order in the lower right.", true},
 			{"Press \xb1 to set the unit to 'Aggressive' Mode.",
-				"Press Z for the 'Aggressive' stance.", true},
+				"Press {Z} for the 'Aggressive' stance.", true},
 			{"Hold down \xae, then press \xb4 \n\nto set the unit to 'Defensive' Mode.",
-				"Press X for the 'Defensive' stance.", true},
+				"Press {X} for the 'Defensive' stance.", true},
 			{"Hold down \xae, then press \xb2 \n\nto set the unit to 'Stand Ground' Mode.",
-				"Press C for the 'Stand Ground' stance.", true},
+				"Press {C} for the 'Stand Ground' stance.", true},
 			{"Hold down \xae, then press \xb3 \n\nto set the unit to 'No Attack' Mode.",
-				"Press V for the 'No Attack' stance.", true},
+				"Press {V} for the 'No Attack' stance.", true},
 			{"Create 3 waypoints by holding down \xae \n\nand pressing \xaa for each one.",
-				"Press W and click 3 waypoints,\n\nthen right-click to go.", true},
+				"Press {W} and click 3 waypoints,\n\nthen right-click to go.", true},
 			{"Use \xab to jump to the battle event",
-				"Press Space to see the battle.", true},
+				"Press {Space} to see the battle.", true},
 			{"Use \xa9 to jump to your 'base' unit",
-				"Press Backspace to see your base.", true},
+				"Press {Backspace} to see your base.", true},
 			{"While \xb0 is pressed, press any directional button.",
 				"Press Ctrl and 1, 2, 3 or 4 to make a group.", true},
 			{"Press \xac anywhere on the background\n\nto deselect, and then select your group\n\nwith the directional button.",
 				"Click the ground to deselect,\n\nthen press the number of your group\n\nto select it.", true},
 			{"Press \xad\n\nto activate the Dropship menu.",
-				"Press R to open the Dropship menu.", true},
+				"Press {R} to open the Dropship menu.", true},
 			{"Order some Infantry units and press \xa9 to confirm the order.",
 				"Click Infantry units, then press Enter to order them.", true},
 			{"Note the dropship timer in the lower center of the screen.",
@@ -204,54 +204,81 @@ namespace AVPE
 			{"Hover over the Sentry Gun and press \xaa to pick it up.",
 				"Right-click the Sentry Gun to pick it up.", true},
 			{"Drop the Sentry Gun near the Atmo by moving\n\nthere and pressing \xad.",
-				"Move near the Atmo and press Q\n\nto drop the Sentry Gun.", true},
+				"Move near the Atmo and press {Q}\n\nto drop the Sentry Gun.", true},
 			{"Hover over the Sniper and press \xaa to heal her.",
 				"Right-click the Sniper to heal her.", true},
 			{"Select the egg and press \xad.",
-				"Select the egg and press Q.", true},
+				"Click the egg, press {Q}.", true},
 			{"With the egg selected, press and hold \xaf \n\nthen press \xad.",
-				"With the egg selected, press E.", true},
+				"With the egg selected, press {E}.", true},
 			{"With the Praetorian Egg selected, press \xad.",
-				"With the Praetorian Egg selected, press Q.", true},
+				"Click the Praetorian Egg, press {Q}.", true},
 			{"Select the Praetorian and press \xad\n\nto transform it into a Queen.",
-				"Select the Praetorian and press Q\n\nto transform it into a Queen.", true},
+				"Click the Praetorian and press {Q}\n\nto make it a Queen.", true},
 			{"With the Queen selected, press and hold \xaf\n\nthen press \xad to create an Egg Sack.",
-				"With the Queen selected, press E\n\nto create an Egg Sack.", true},
+				"With the Queen selected, press {E}\n\nto create an Egg Sack.", true},
 			{"Select the Queen and activate the\n\nupgrade menu by pressing \xad.",
-				"Select the Queen and press R\n\nto open the upgrade menu.", true},
+				"Select the Queen and press {R}\n\nto open the upgrade menu.", true},
 			{"Exit the upgrade menu by pressing \xad.",
 				"Press Esc to close the upgrade menu.", true},
 			{"Press \xad to create Hive Nodes.\n\nCreate three nodes to continue.",
-				"Press Q to create Hive Nodes.\n\nCreate three nodes to continue.", true},
+				"Press {Q} to create Hive Nodes.\n\nCreate three to continue.", true},
 			{"Press and hold \xae,\n\nthen Press \xab here and near the Queen\n\nto gather these corpses and move them there.",
-				"Press G, then click here and near the Queen\n\nto gather these corpses and move them there.", true},
+				"Press {G}, then click here and near the Queen\n\nto gather these corpses and move them there.", true},
 			{"Press \xad\n\nto activate the Shrine menu.",
-				"Press R to open the Shrine menu.", true},
+				"Press {R} to open the Shrine menu.", true},
 			{"Order some Predators and press \xa9 to confirm the order.",
 				"Click some Predators, then press Enter to order them.", true},
 			{"Exit the Shrine menu by pressing \xad.",
 				"Press Esc to close the Shrine menu.", true},
 			{"Deploy the Predator Gun by pressing \xad.",
-				"Press Q to deploy the Predator Gun.", true},
+				"Press {Q} to deploy the Gun.", true},
 			{"Place your cursor over the Marine\n\nand press \xaa to attack it.",
 				"Right-click the Marine to attack him.", true},
 			{"Place your cursor over the Marine\n\nand press \xaa to acquire his Skull.",
 				"Right-click the Marine to take his Skull.", true},
 			{"Press and hold \xae,\n\nthen press \xab to enter Gather mode.",
-				"Press G, then click the skulls to gather them.", true},
+				"Press {G}, then click the skulls.", true},
 			{"Press \xad to cloak this predator.",
-				"Press Q to cloak this predator.", true},
+				"Press {Q} to cloak.", true},
 			{"Press and hold \xaf, then\n\npress \xad to heal the Predator.",
-				"Press E to heal the Predator.", true},
+				"Press {E} to heal the Predator.", true},
 			{"Select the Shrine and press \xad\n\nto activate the ordering menu.",
-				"Select the Shrine and press R\n\nto open the ordering menu.", true},
+				"Select the Shrine and press {R}\n\nto open the ordering menu.", true},
 		});
 
 		static_assert(std::ranges::all_of(WordingTable, [](const NativeTbdText::Wording& wording) {
-			return wording.original.size() >= PrefixSize && wording.replacement.size() <= wording.original.size();
+			return wording.original.size() >= PrefixSize && wording.replacement.size() - 2 * std::ranges::count(wording.replacement, '{') <= wording.original.size();
 		}));
 
-		bool RewriteText(const u32 text, const std::string_view confirm_label, const NativeTbdText::Access& access, const bool keyboard)
+		void Put(std::string& text, const std::string_view token, const std::string& value)
+		{
+			if (const size_t at = text.find(token); at != std::string::npos)
+				text.replace(at, token.size(), value);
+		}
+
+		std::string WithKeys(std::string text, const KeyBindings& keys, std::string (*label)(u32))
+		{
+			constexpr std::array scroll{GameKey::ScrollUp, GameKey::ScrollLeft, GameKey::ScrollDown, GameKey::ScrollRight};
+			const bool arrows = std::ranges::all_of(scroll, [&keys](const GameKey key) { return keys.KeyOf(key) == KeyBindings::Default(key); });
+			std::string scroll_keys = arrows ? "the arrow keys" : "";
+			for (size_t index = 0; !arrows && index < scroll.size(); index++)
+				scroll_keys += (index == 0 ? "" : " ") + label(keys.KeyOf(scroll[index]));
+			// What follows a token is found as it was, whatever keys went in before it: a wording has one at most.
+			for (size_t action = 0; action < KeyBindings::Count; action++)
+			{
+				const GameKey key = static_cast<GameKey>(action);
+				const std::string token = "{" + KeyBindings::Label(KeyBindings::Default(key)) + "}";
+				if (text.find(token) == std::string::npos)
+					continue;
+				Put(text, token, label(keys.KeyOf(key)));
+				break;
+			}
+			Put(text, NativeTbdText::ScrollToken, scroll_keys);
+			return text;
+		}
+
+		bool RewriteText(const u32 text, const std::string_view confirm_label, const NativeTbdText::Access& access, const bool keyboard, const KeyBindings& keys)
 		{
 			std::array<char, PrefixSize> prefix{};
 			if (!GuestObjects::IsPlausibleAddress(text) || !access.read(text, prefix.data(), PrefixSize))
@@ -275,6 +302,8 @@ namespace AVPE
 						return false;
 					replacement.replace(key, NativeTbdText::ConfirmToken.size(), confirm_label);
 				}
+				const std::string named = WithKeys(replacement, keys, KeyBindings::Label);
+				replacement = named.size() < held.size() ? named : WithKeys(replacement, keys, KeyBindings::ShortLabel);
 				if (replacement.size() >= held.size())
 					return false;
 				replacement.resize(held.size(), '\0');
@@ -294,7 +323,7 @@ namespace AVPE
 		};
 	}
 
-	std::optional<u32> NativeTbdText::Rewrite(const std::string_view confirm_label, const Access& access, const bool keyboard)
+	std::optional<u32> NativeTbdText::Rewrite(const std::string_view confirm_label, const Access& access, const bool keyboard, const KeyBindings& keys)
 	{
 		u32 table = 0;
 		std::array<u32, 2> header{};
@@ -319,7 +348,7 @@ namespace AVPE
 				return std::nullopt;
 			}
 			for (const Entry& entry : entries)
-				rewritten += RewriteText(entry.value, confirm_label, access, keyboard);
+				rewritten += RewriteText(entry.value, confirm_label, access, keyboard, keys);
 		}
 		return rewritten;
 	}

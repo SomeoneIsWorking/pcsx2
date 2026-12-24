@@ -17,10 +17,10 @@ namespace AVPE
 	private:
 		// A letter of a new profile's name, while the screen for it is there.
 		bool TypeName(const QKeyEvent& event);
-		// A letter triggers the prompted item it names this frame.
+		// In a mission what the key is bound to; else a letter triggers the prompted item it names this frame.
 		bool HandleCommandKey(const QKeyEvent& event);
-		// Control groups, the event and base jumps; only when no navigation menu is active.
-		bool HandleUnitKey(const QKeyEvent& event);
+		// Orders, the camera, control groups and jumps; only when no navigation menu is active.
+		bool HandleMissionKey(const QKeyEvent& event);
 		bool ApplyCameraMove(float x, float y);
 
 		std::unordered_set<int> m_consumed_keys;

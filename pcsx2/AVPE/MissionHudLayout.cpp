@@ -294,12 +294,6 @@ namespace AVPE
 		return *std::ranges::find(CommandTable, command, &HudCommandInfo::command);
 	}
 
-	const HudCommandInfo* MissionHudLayout::ForKey(const char key)
-	{
-		const auto info = std::ranges::find(CommandTable, key, &HudCommandInfo::key);
-		return info == CommandTable.end() ? nullptr : &*info;
-	}
-
 	char MissionHudLayout::CellKey(const u32 cell)
 	{
 		return CellKeys[cell];

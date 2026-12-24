@@ -59,12 +59,11 @@ namespace
 		std::set<int> places;
 		for (const AVPE::HudCommandInfo& info : MissionHudLayout::Commands())
 		{
-			EXPECT_TRUE(keys.insert(info.key).second);
+			EXPECT_TRUE(keys.insert(info.default_key).second);
 			EXPECT_TRUE(places.insert(info.row * 16 + info.column).second);
 			EXPECT_LT(info.column, MissionHudLayout::Columns);
 			EXPECT_LT(info.row, MissionHudLayout::Rows);
-			EXPECT_EQ(MissionHudLayout::ForKey(info.key), &info);
-			EXPECT_EQ(MissionHudLayout::Info(info.command).key, info.key);
+			EXPECT_EQ(&MissionHudLayout::Info(info.command), &info);
 		}
 	}
 

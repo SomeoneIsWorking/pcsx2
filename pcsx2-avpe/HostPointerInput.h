@@ -36,6 +36,8 @@ namespace AVPE
 			// Fires the mission HUD's item drawn at a point.
 			std::function<NativeItemPointer::Result(float, float)> click_hud;
 			// Tells the PC mission HUD where the cursor is; empty outside the window.
+			std::function<void(NormalizedPoint)> point_controls;
+			std::function<bool(NormalizedPoint)> press_controls;
 			std::function<void(std::optional<NormalizedPoint>)> point_mission_hud;
 			// Gives the mission HUD a primary or secondary press; false when it is not for it.
 			std::function<bool(bool, NativeInput::SelectionMode)> press_mission_hud;

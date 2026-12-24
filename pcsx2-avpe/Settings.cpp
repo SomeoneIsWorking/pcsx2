@@ -3,6 +3,7 @@
 
 #include "pcsx2-avpe/RenderScale.h"
 
+#include "pcsx2/AVPE/KeyBindings.h"
 #include "pcsx2/AVPE/NativeSaveCalls.h"
 #include "pcsx2/AVPE/NativeSaveImport.h"
 #include "pcsx2/Config.h"
@@ -19,6 +20,8 @@
 
 #include <memory>
 #include <span>
+#include <string>
+#include <string_view>
 
 namespace AVPE::Settings
 {
@@ -43,6 +46,24 @@ namespace AVPE::Settings
 			.is_emoji_font = false,
 		}});
 		return true;
+	}
+
+	static constexpr const char* KeysSection = "AVPE/Keys";
+
+	static void LoadKeys()
+	{
+		KeyBindings& keys = KeyBindings::Process();
+		keys.Load([](const std::string_view name, const u32 fallback) {
+			return static_cast<u32>(Host::GetBaseUIntSettingValue(KeysSection, std::string(name).c_str(), fallback));
+		});
+		keys.OnChange([&keys] {
+			for (size_t index = 0; index < KeyBindings::Count; index++)
+			{
+				const GameKey action = static_cast<GameKey>(index);
+				Host::SetBaseUIntSettingValue(KeysSection, std::string(KeyBindings::NameOf(action)).c_str(), keys.KeyOf(action));
+			}
+			Save();
+		});
 	}
 
 	bool Initialize(const std::string& data_path)
@@ -99,6 +120,7 @@ namespace AVPE::Settings
 			}
 		}
 
+		LoadKeys();
 		VMManager::Internal::LoadStartupSettings();
 		return true;
 	}
