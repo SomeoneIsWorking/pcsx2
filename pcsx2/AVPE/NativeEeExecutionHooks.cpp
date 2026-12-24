@@ -33,7 +33,7 @@
 #include "AVPE/NativeTbdText.h"
 #include "AVPE/NativeTitleTransition.h"
 #include "AVPE/NativeWideView.h"
-#include "AVPE/NativeCameraZoom.h"
+#include "AVPE/NativeCameraOrbit.h"
 #include "AVPE/NativeProfileName.h"
 #include "R5900.h"
 
@@ -159,7 +159,7 @@ namespace AVPE::NativeEeExecutionHooks
 		if (pc == MissionHud::FramePc)
 			MissionPortraits::Process().BeginFrame(MissionPortraits::Guest::Live());
 		if (pc == MissionHud::FramePc)
-			NativeCameraZoom::Process().Step(NativeCameraZoom::Guest::Live());
+			NativeCameraOrbit::Process().Step(NativeCameraOrbit::Guest::Live());
 		if (pc == MissionHud::FramePc)
 			NativeProfileName::Process().Step(NativeProfileName::Guest::Live(), !InputLayout::Process().IsController());
 		if (pc == MissionHud::FramePc)

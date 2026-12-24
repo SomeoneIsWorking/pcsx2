@@ -37,6 +37,8 @@ namespace
 		bool on_minimap = false;
 		int jumps = 0;
 		float zoomed = 0.0f;
+		std::vector<std::pair<float, float>> turns;
+		int straightened = 0;
 		bool on_prompt = false;
 		bool on_item = false;
 		// The guest gives a pointed item the focus a little later.
@@ -105,6 +107,8 @@ namespace
 					}
 					return result; },
 				.zoom = [this](const float steps) { zoomed += steps; },
+				.turn = [this](const float left, const float up) { turns.emplace_back(left, up); },
+				.straighten = [this] { straightened++; },
 			};
 		}
 
@@ -378,6 +382,39 @@ namespace
 		input.Wheel(0.5f);
 		EXPECT_EQ(zoomed, 0.5f);
 		EXPECT_TRUE(menu_actions.empty());
+	}
+
+	TEST_F(HostPointerInputTest, AMiddleDragTurnsAndDoesNotScrollAtTheEdge)
+	{
+		input.Move(0.5f, 0.5f);
+		input.BeginTurn();
+		input.Move(0.6f, 0.5f);
+		EXPECT_TRUE(turns.empty());
+		input.Move(1.0f, 0.7f);
+		ASSERT_EQ(turns.size(), 1u);
+		EXPECT_NEAR(turns[0].first, 0.4f * HostPointerInput::TurnPerWidth, 0.001f);
+		EXPECT_NEAR(turns[0].second, 0.2f * HostPointerInput::TiltPerHeight, 0.001f);
+		input.Tick();
+		EXPECT_TRUE(camera_moves.empty());
+		input.EndTurn();
+		EXPECT_EQ(straightened, 0);
+		input.Move(0.5f, 0.5f);
+		EXPECT_EQ(turns.size(), 1u);
+		EXPECT_TRUE(edges.empty());
+	}
+
+	TEST_F(HostPointerInputTest, AMiddleClickStraightensTheView)
+	{
+		input.Move(0.5f, 0.5f);
+		input.BeginTurn();
+		input.Move(0.503f, 0.5f);
+		input.EndTurn();
+		EXPECT_EQ(straightened, 1);
+		EXPECT_TRUE(turns.empty());
+		menu_open = true;
+		input.BeginTurn();
+		input.EndTurn();
+		EXPECT_EQ(straightened, 1);
 	}
 
 	TEST_F(HostPointerInputTest, ClickOnAKeyCapDoesNotReachTheGround)

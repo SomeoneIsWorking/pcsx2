@@ -209,6 +209,15 @@ namespace AVPE
 					event->type() == QEvent::MouseButtonDblClick))
 			{
 				const QMouseEvent* const mouse_event = static_cast<QMouseEvent*>(event);
+				if (mouse_event->button() == Qt::MiddleButton)
+				{
+					InputLayout::Process().SeeKeyboardOrMouse();
+					if (event->type() == QEvent::MouseButtonRelease)
+						m_pointer_input.EndTurn();
+					else
+						m_pointer_input.BeginTurn();
+					return true;
+				}
 				std::optional<HostPointerInput::Button> button;
 				if (mouse_event->button() == Qt::LeftButton)
 					button = HostPointerInput::Button::Primary;

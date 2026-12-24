@@ -49,6 +49,9 @@ namespace AVPE
 			std::function<NativeCameraInput::Result(NativeCameraInput::Action, float, float)> camera;
 			// In wheel steps; positive goes nearer.
 			std::function<void(float)> zoom;
+			// In radians, to the camera's left and up.
+			std::function<void(float, float)> turn;
+			std::function<void()> straighten;
 
 			static Guest Live();
 		};
@@ -63,6 +66,9 @@ namespace AVPE
 		bool Release(Button button, NativeInput::SelectionMode selection);
 		bool DoubleClick(Button button, NativeInput::SelectionMode selection = NativeInput::SelectionMode::Replace);
 		bool Wheel(float steps);
+		// Between these the cursor turns and tilts the mission's camera; without moving, it goes back to straight.
+		void BeginTurn();
+		void EndTurn();
 		// The cursor left the window; edge scrolling stops until it returns.
 		void Leave();
 		// Each input tick: a mission cursor at the screen edge scrolls the camera.
@@ -72,6 +78,11 @@ namespace AVPE
 		static inline constexpr float EdgeBand = 0.02f;
 		// Over the mission HUD only the very edge does.
 		static inline constexpr float HudEdgeBand = 0.002f;
+		// From one side of the image to the other is once around, and from top to bottom more than the whole tilt.
+		static inline constexpr float TurnPerWidth = 6.28f;
+		static inline constexpr float TiltPerHeight = 1.5f;
+		// A hand is never quite still in a click.
+		static inline constexpr float TurnDeadZone = 0.01f;
 		static inline constexpr int MenuClickTicks = 30;
 		// The guest needs a frame to tell what the cursor is on now.
 		static inline constexpr int ContextTicks = 2;
@@ -94,7 +105,17 @@ namespace AVPE
 			float y;
 		};
 
+		struct Turning
+		{
+			// Where the cursor was at the last turn, or at the press.
+			Position from;
+			bool moved = false;
+		};
+
+		void TurnTo(Position position);
+
 		Guest m_guest;
+		std::optional<Turning> m_turning;
 		// The last cursor position in the image; empty outside the window.
 		std::optional<Position> m_position;
 		// The last mission cursor position; empty in menus and outside the window.

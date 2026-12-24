@@ -7,7 +7,7 @@
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativeWideView.h"
 #include "AVPE/NativePromptPlacement.h"
-#include "AVPE/NativeCameraZoom.h"
+#include "AVPE/NativeCameraOrbit.h"
 
 #include <lucent/log.h>
 
@@ -81,7 +81,9 @@ namespace AVPE
 			.move_pointer = [](const float x, const float y) { return NativeInput::MoveAbsolute(x, y); },
 			.button_edge = [](const NativeInput::MouseButton button, const NativeInput::ButtonEdge edge, const NativeInput::SelectionMode selection) { return NativeInput::ApplyButtonEdge(button, edge, selection); },
 			.camera = [](const NativeCameraInput::Action action, const float x, const float y) { return NativeCameraInput::Apply(action, x, y); },
-			.zoom = [](const float steps) { NativeCameraZoom::Process().Wheel(steps); },
+			.zoom = [](const float steps) { NativeCameraOrbit::Process().Wheel(steps); },
+			.turn = [](const float left, const float up) { NativeCameraOrbit::Process().Turn(left, up); },
+			.straighten = [] { NativeCameraOrbit::Process().Straighten(); },
 		};
 	}
 
@@ -99,6 +101,7 @@ namespace AVPE
 		const NativeMenuInput::Result menu = m_guest.inspect_menu();
 		if (menu.Succeeded())
 		{
+			m_turning.reset();
 			if (menu.source == NativeMenuInput::Source::CallbackRegistry)
 			{
 				m_guest.point_item(menu.menu, normalized_x, normalized_y);
@@ -112,6 +115,12 @@ namespace AVPE
 		}
 
 		const NativeInput::Result result = m_guest.move_pointer(normalized_x, normalized_y);
+		if (m_turning.has_value())
+		{
+			// The edges do not scroll meanwhile.
+			TurnTo({normalized_x, normalized_y});
+			return true;
+		}
 		if (result.Succeeded())
 		{
 			m_mission_position = Position{normalized_x, normalized_y};
@@ -335,6 +344,49 @@ namespace AVPE
 		}
 		m_guest.zoom(steps);
 		return true;
+	}
+
+	void HostPointerInput::BeginTurn()
+	{
+		if (!m_position.has_value() || m_guest.inspect_menu().status != NativeMenuInput::Status::MenuUnavailable)
+		{
+			return;
+		}
+		m_turning = Turning{*m_position};
+		m_mission_position.reset();
+	}
+
+	void HostPointerInput::TurnTo(const Position position)
+	{
+		const float x = position.x - m_turning->from.x;
+		const float y = position.y - m_turning->from.y;
+		if (!m_turning->moved && std::hypot(x, y) < TurnDeadZone)
+		{
+			return;
+		}
+		// The ground in front follows the hand; the dead zone's few pixels are left out.
+		if (m_turning->moved)
+		{
+			m_guest.turn(x * TurnPerWidth, y * TiltPerHeight);
+		}
+		m_turning = Turning{position, true};
+	}
+
+	void HostPointerInput::EndTurn()
+	{
+		if (!m_turning.has_value())
+		{
+			return;
+		}
+		if (!std::exchange(m_turning, std::nullopt)->moved)
+		{
+			m_guest.straighten();
+		}
+		if (m_position.has_value())
+		{
+			const Position position = *m_position;
+			Move(position.x, position.y);
+		}
 	}
 
 	void HostPointerInput::ApplyMenuAction(const NativeMenuInput::Action action)
