@@ -14,6 +14,7 @@
 #include "AVPE/NativeProfileName.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/QuickSave.h"
+#include "AVPE/SettingsPage.h"
 
 #include <lucent/log.h>
 
@@ -77,7 +78,7 @@ namespace AVPE
 		InputLayout::Process().SeeKeyboardOrMouse();
 		if (TypeName(event))
 			return true;
-		if (ControlsPage::Process().Key(static_cast<u32>(event.key()), event.isAutoRepeat()))
+		if (ControlsPage::Process().Key(static_cast<u32>(event.key()), event.isAutoRepeat()) || SettingsPage::Process().Key(static_cast<u32>(event.key())))
 		{
 			m_consumed_keys.insert(event.key());
 			return true;

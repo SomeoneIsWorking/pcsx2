@@ -169,6 +169,9 @@ set(pcsx2Sources
 	AVPE/MissionPortraits.cpp
 	AVPE/MissionRecords.cpp
 	AVPE/ControlsPage.cpp
+	AVPE/MenuPage.cpp
+	AVPE/PlayerSettings.cpp
+	AVPE/SettingsPage.cpp
 	AVPE/NativeUnitCommands.cpp
 	AVPE/HudAnchors.cpp
 	AVPE/NativeWideView.cpp

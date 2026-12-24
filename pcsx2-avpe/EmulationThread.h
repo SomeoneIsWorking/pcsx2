@@ -25,6 +25,8 @@ namespace AVPE
 		void Start(VMBootParameters boot_parameters);
 		void Stop();
 		void Run(std::function<void()> function, bool block);
+		// Always later, between two pieces of the guest's own code.
+		void Post(std::function<void()> function);
 		void PumpEvents();
 		void Wake();
 		bool IsCurrentThread() const;

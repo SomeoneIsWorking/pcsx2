@@ -3,6 +3,7 @@
 #include "AVPE/ControlsPage.h"
 
 #include "AVPE/KeyBindings.h"
+#include "AVPE/MenuPage.h"
 #include "AVPE/MissionHudLayout.h"
 #include "AVPE/MissionHudTheme.h"
 #include "AVPE/NativeDrawnItems.h"
@@ -17,11 +18,9 @@ namespace AVPE
 {
 	namespace
 	{
-		// In units of a picture 720 high, below the game's title and above its hints.
+		// In the units of MenuPage.
 		constexpr float Width = 1120.0f;
-		constexpr float Top = 206.0f;
-		constexpr float Bottom = 602.0f;
-		constexpr float Margin = 20.0f;
+		constexpr float Margin = MenuPage::Margin;
 		constexpr float RowHeight = 24.5f;
 		constexpr float KeySize = 15.0f;
 		constexpr float TextSize = 17.0f;
@@ -39,19 +38,11 @@ namespace AVPE
 
 		ControlsPage s_process_controls_page;
 
-		struct Panel
+		struct Panel : MenuPage
 		{
-			float s = 1.0f;
-			DisplayRect area;
-
 			explicit Panel(const DisplayRect& display)
+				: MenuPage(display, Width)
 			{
-				const float page_scale = (display.bottom - display.top) / 720.0f;
-				s = std::min(page_scale, (display.right - display.left) / (Width + 2.0f * Margin));
-				area.left = (display.left + display.right - Width * s) * 0.5f;
-				area.right = area.left + Width * s;
-				area.top = display.top + Top * page_scale;
-				area.bottom = area.top + (Bottom - Top) * s;
 			}
 
 			float Column(const size_t column) const { return area.left + (Margin + static_cast<float>(column) * ColumnWidth) * s; }
@@ -60,16 +51,6 @@ namespace AVPE
 				return {area.right - (Margin + ResetWidth) * s, area.bottom - (FooterHeight + 6.0f) * s, area.right - Margin * s, area.bottom - 6.0f * s};
 			}
 		};
-
-		bool Contains(const DisplayRect& area, const float x, const float y)
-		{
-			return x >= area.left && x < area.right && y >= area.top && y < area.bottom;
-		}
-
-		NormalizedPoint InWindow(const NormalizedPoint point, const DisplayRect& display)
-		{
-			return {display.left + point.x * (display.right - display.left), display.top + point.y * (display.bottom - display.top)};
-		}
 
 		std::string ActionTitle(const GameKey action)
 		{
@@ -176,11 +157,7 @@ namespace AVPE
 				return;
 			if (vtable == Symbol::__vt__18GControllerControl || vtable == Symbol::__vt__9GMenuItem || name == AcceptName)
 			{
-				m_hidden.insert(item + NativeDrawnItems::PictureNodeOffset);
-				m_hidden.insert(item + NativeDrawnItems::LabelNodeOffset);
-				u32 frame = 0;
-				if (read.word(item + NativeDrawnItems::FocusFramePointerOffset, &frame) && frame != 0)
-					m_hidden.insert(frame);
+				MenuPage::Hide(read, item, &m_hidden);
 			}
 			if (!read.word(item + MissionHudModel::NextSiblingOffset, &item))
 				return;
@@ -196,9 +173,9 @@ namespace AVPE
 	{
 		if (!IsShown())
 			return;
-		const NormalizedPoint at = InWindow(point, display);
+		const NormalizedPoint at = MenuPage::InWindow(point, display);
 		const std::vector<Target> targets = Targets(display);
-		const auto under = std::ranges::find_if(targets, [&at](const Target& target) { return Contains(target.area, at.x, at.y); });
+		const auto under = std::ranges::find_if(targets, [&at](const Target& target) { return MenuPage::Contains(target.area, at.x, at.y); });
 		std::lock_guard lock(m_mutex);
 		if (under != targets.end() && !m_choice.waiting)
 			m_choice.target = static_cast<size_t>(under - targets.begin());
@@ -208,20 +185,20 @@ namespace AVPE
 	{
 		if (!IsShown())
 			return false;
-		const NormalizedPoint at = InWindow(point, display);
+		const NormalizedPoint at = MenuPage::InWindow(point, display);
 		const std::vector<Target> targets = Targets(display);
 		std::lock_guard lock(m_mutex);
 		m_choice.waiting = false;
 		m_choice.message.clear();
 		for (size_t index = 0; index < targets.size(); index++)
 		{
-			if (!Contains(targets[index].area, at.x, at.y))
+			if (!MenuPage::Contains(targets[index].area, at.x, at.y))
 				continue;
 			m_choice.target = index;
 			Choose(targets[index]);
 			return true;
 		}
-		return Contains(Panel(display).area, at.x, at.y);
+		return MenuPage::Contains(Panel(display).area, at.x, at.y);
 	}
 
 	void ControlsPage::Choose(const Target& target)
@@ -313,13 +290,11 @@ namespace AVPE
 		const MissionHudTheme& theme = MissionHudTheme::Of(HudFaction::Marines);
 		ImDrawList* const draw = ImGui::GetBackgroundDrawList();
 		ImFont* const font = ImGuiManager::GetStandardFont();
-		const auto text_width = [font, s](const float size, const std::string& text) { return font->CalcTextSizeA(size * s, FLT_MAX, 0.0f, text.c_str()).x; };
-		const auto text = [draw, font, s](const float x, const float y, const float size, const ImU32 color, const std::string& what) {
-			draw->AddText(font, size * s, {std::round(x), std::round(y)}, color, what.c_str());
+		const auto text_width = [&panel, font](const float size, const std::string& text) { return panel.TextWidth(font, size, text); };
+		const auto text = [&panel, draw, font](const float x, const float y, const float size, const ImU32 color, const std::string& what) {
+			panel.Text(draw, font, x, y, size, color, what);
 		};
-
-		draw->AddRectFilled({panel.area.left, panel.area.top}, {panel.area.right, panel.area.bottom}, IM_COL32(6, 14, 24, 215), 10.0f * s);
-		draw->AddRect({panel.area.left, panel.area.top}, {panel.area.right, panel.area.bottom}, theme.line, 10.0f * s, 1.5f * s);
+		panel.DrawFrame(draw, theme);
 
 		const std::vector<Target> targets = Targets(display);
 		const Target& chosen = targets[choice.target];
@@ -363,11 +338,7 @@ namespace AVPE
 		}
 
 		const DisplayRect reset = panel.Reset();
-		const bool reset_lit = !chosen.game.has_value();
-		draw->AddRectFilled({reset.left, reset.top}, {reset.right, reset.bottom}, reset_lit ? theme.hot : theme.cell, 4.0f * s);
-		draw->AddRect({reset.left, reset.top}, {reset.right, reset.bottom}, reset_lit ? theme.lit : theme.line, 4.0f * s, 1.0f * s);
-		const std::string reset_text = "Restore all keys";
-		text((reset.left + reset.right - text_width(KeySize, reset_text)) * 0.5f, reset.top + 6.0f * s, KeySize, theme.text, reset_text);
+		panel.Button(draw, font, reset, KeySize, !chosen.game.has_value(), theme, "Restore all keys");
 
 		std::string message = choice.message;
 		if (message.empty())

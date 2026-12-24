@@ -238,6 +238,18 @@ namespace AVPE
 		return std::nullopt;
 	}
 
+	HudFaction MissionHudModel::ReadFaction(const NativeInputCallbacks::Access& read)
+	{
+		u32 world = 0;
+		u32 player = 0;
+		u32 species = 0;
+		if (!read.word(WorldInstance, &world) || !read.is_object(world) || !read.word(world + PlayerOffset, &player) ||
+			!read.is_object(player) || !read.word(player + SpeciesOffset, &species))
+			return HudFaction::Marines;
+		return species == AlienSpecies ? HudFaction::Aliens : species == PredatorSpecies ? HudFaction::Predators :
+		                                                                                   HudFaction::Marines;
+	}
+
 	MissionHudModel MissionHudModel::Read(const NativeInputCallbacks::Access& read)
 	{
 		MissionHudModel model;
@@ -271,10 +283,7 @@ namespace AVPE
 		ReadItems(read, menu, &model);
 		ReadOffers(read, player, &model);
 		MissionHudSpecials::ReadPrices(read, &model);
-		u32 species = 0;
-		if (read.word(player + SpeciesOffset, &species))
-			model.faction = species == AlienSpecies ? HudFaction::Aliens : species == PredatorSpecies ? HudFaction::Predators :
-			                                                                                            HudFaction::Marines;
+		model.faction = ReadFaction(read);
 		u32 underway = 0;
 		model.dropship_underway = read.word(player + DropshipUnderwayOffset, &underway) && (underway & 0xFF) != 0;
 		read.word(player + SupplyUnderwayOffset, &model.supply_underway);

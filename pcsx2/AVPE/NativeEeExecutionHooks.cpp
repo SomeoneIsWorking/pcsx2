@@ -35,6 +35,7 @@
 #include "AVPE/NativeWideView.h"
 #include "AVPE/QuickSave.h"
 #include "AVPE/SaveSlots.h"
+#include "AVPE/SettingsPage.h"
 #include "AVPE/NativeCameraOrbit.h"
 #include "AVPE/NativeProfileName.h"
 #include "R5900.h"
@@ -113,7 +114,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
 		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
-		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) ||
+		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
@@ -168,6 +169,10 @@ namespace AVPE::NativeEeExecutionHooks
 			NativeProfileName::Process().Step(NativeProfileName::Guest::Live(), !InputLayout::Process().IsController());
 		if (pc == MissionHud::FramePc)
 			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
+		if (pc == MissionHud::FramePc)
+			SettingsPage::Process().Step(NativeProfileName::Guest::Live(), NativeMenuInput::ActiveMenuObject());
+		if (pc == SettingsPage::InputPc)
+			cpuRegs.GPR.n.a1.SD[0] = static_cast<s32>(SettingsPage::Process().Input(cpuRegs.GPR.n.a0.UL[0], cpuRegs.GPR.n.a1.UL[0], cpuRegs.GPR.n.ra.UL[0] == SettingsPage::StickReturn));
 		if (pc == SaveSlots::RowPc)
 		{
 			cpuRegs.GPR.n.s0.UD[0] = SaveSlots::Process().NextRow(cpuRegs.GPR.n.s0.UL[0]);
@@ -212,7 +217,7 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		if (pc == MissionHud::RenderNodePc)
 			NativeWideView::Process().BeginNode(cpuRegs.GPR.n.s0.UL[0], NativeWideView::Guest::Live());
-		if (pc == MissionHud::RenderNodePc && (MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()) || ControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0])))
+		if (pc == MissionHud::RenderNodePc && (MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()) || ControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0]) || SettingsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0])))
 		{
 			cpuRegs.GPR.n.t9.UD[0] = MissionHud::RenderNothing;
 		}

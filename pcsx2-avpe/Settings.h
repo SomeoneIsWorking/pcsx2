@@ -15,10 +15,6 @@ namespace AVPE::Settings
 	void Shutdown();
 	void Save();
 
-	// The window mode of the last run; fullscreen before the first.
-	bool StartsFullscreen();
-	void SetStartsFullscreen(bool fullscreen);
-
-	// Emulation thread. Draws the guest at a resolution that fills a surface this high.
+	// Emulation thread. Draws the guest at a resolution that fills a surface this high, unless the player chose one.
 	void FitResolution(u32 surface_height);
 } // namespace AVPE::Settings

@@ -1,0 +1,113 @@
+// What the player chooses on the game's settings page. Fork-local.
+
+#include "AVPE/PlayerSettings.h"
+
+namespace AVPE
+{
+	namespace
+	{
+		constexpr u32 MostTimesTheResolution = 8;
+		// Sixteen times.
+		constexpr u32 MostTextureFilter = 4;
+
+		struct Info
+		{
+			std::string_view title;
+			std::string_view advice;
+			u32 fallback = 0;
+			u32 choices = 2;
+		};
+
+		// By PlayerSetting.
+		constexpr std::array<Info, PlayerSettings::Count> Infos{{
+			{"Picture", "F11 changes this at any time.", 1},
+			{"Drawing resolution", "Higher is sharper and asks more of the graphics card.", 0, MostTimesTheResolution + 1},
+			{"Texture filtering", "Keeps the ground sharp where it is seen from a low angle.", 0, MostTextureFilter + 1},
+			{"Edge smoothing", "Softens jagged edges, and the whole picture a little."},
+			{"Vertical sync", "Waits for the screen, against tearing when the picture moves."},
+			{"Autosaves", "Saves after every five minutes of play and keeps the last three.", 1},
+		}};
+
+		const Info& InfoOf(const PlayerSetting setting)
+		{
+			return Infos[static_cast<size_t>(setting)];
+		}
+	} // namespace
+
+	PlayerSettings::PlayerSettings()
+	{
+		for (size_t index = 0; index < Count; index++)
+			m_values[index].store(Infos[index].fallback, std::memory_order_relaxed);
+	}
+
+	std::string_view PlayerSettings::Title(const PlayerSetting setting)
+	{
+		return InfoOf(setting).title;
+	}
+
+	std::string_view PlayerSettings::Advice(const PlayerSetting setting)
+	{
+		return InfoOf(setting).advice;
+	}
+
+	u32 PlayerSettings::Default(const PlayerSetting setting)
+	{
+		return InfoOf(setting).fallback;
+	}
+
+	u32 PlayerSettings::Choices(const PlayerSetting setting)
+	{
+		return InfoOf(setting).choices;
+	}
+
+	std::string PlayerSettings::Label(const PlayerSetting setting, const u32 choice)
+	{
+		switch (setting)
+		{
+			case PlayerSetting::FullScreen:
+				return choice != 0 ? "Full screen" : "Window";
+			case PlayerSetting::Resolution:
+				return choice == 0 ? "Fits the window" : choice == 1 ? "As on the PS2" :
+				                                                       std::to_string(choice) + " times the PS2's";
+			case PlayerSetting::TextureFilter:
+				return choice == 0 ? "Off" : std::to_string(1u << choice) + "x";
+			default:
+				return choice != 0 ? "On" : "Off";
+		}
+	}
+
+	void PlayerSettings::Choose(const PlayerSetting setting, const u32 choice)
+	{
+		if (choice >= Choices(setting) || m_values[static_cast<size_t>(setting)].exchange(choice, std::memory_order_relaxed) == choice)
+			return;
+		if (m_apply)
+			m_apply(setting);
+	}
+
+	void PlayerSettings::Turn(const PlayerSetting setting, const bool forward)
+	{
+		const u32 choices = Choices(setting);
+		Choose(setting, (ValueOf(setting) + (forward ? 1 : choices - 1)) % choices);
+	}
+
+	void PlayerSettings::Reset()
+	{
+		for (size_t index = 0; index < Count; index++)
+			Choose(static_cast<PlayerSetting>(index), Infos[index].fallback);
+	}
+
+	void PlayerSettings::Load(const std::function<u32(PlayerSetting setting, u32 fallback)>& read)
+	{
+		for (size_t index = 0; index < Count; index++)
+		{
+			const u32 value = read(static_cast<PlayerSetting>(index), Infos[index].fallback);
+			m_values[index].store(value < Infos[index].choices ? value : Infos[index].fallback, std::memory_order_relaxed);
+		}
+	}
+
+	PlayerSettings& PlayerSettings::Process()
+	{
+		static PlayerSettings s_process_player_settings;
+		return s_process_player_settings;
+	}
+} // namespace AVPE

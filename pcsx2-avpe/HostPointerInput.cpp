@@ -3,6 +3,7 @@
 #include "pcsx2-avpe/HostPointerInput.h"
 
 #include "AVPE/ControlsPage.h"
+#include "AVPE/SettingsPage.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativeWideView.h"
@@ -71,10 +72,13 @@ namespace AVPE
 			.click_hud = [](const float x, const float y) { const NormalizedPoint point = Flat(x, y); return NativeItemPointer::ClickHud(point.x, point.y); },
 			.point_controls = [](const NormalizedPoint point) {
 				if (const std::optional<DisplayRect> display = PresentedDisplay::Process().Load())
-					ControlsPage::Process().Point(point, *display); },
+				{
+					ControlsPage::Process().Point(point, *display);
+					SettingsPage::Process().Point(point, *display);
+				} },
 			.press_controls = [](const NormalizedPoint point) {
 				const std::optional<DisplayRect> display = PresentedDisplay::Process().Load();
-				return display.has_value() && ControlsPage::Process().Press(point, *display); },
+				return display.has_value() && (ControlsPage::Process().Press(point, *display) || SettingsPage::Process().Press(point, *display)); },
 			.point_mission_hud = [](const std::optional<NormalizedPoint> point) { MissionHud::Process().Point(point); },
 			.press_mission_hud = [](const bool primary, const NativeInput::SelectionMode mode) { return MissionHud::Process().Press(primary, mode); },
 			.on_mission_hud = [] { return MissionHud::Process().IsUnderPointer(); },

@@ -147,6 +147,8 @@ namespace AVPE
 		static std::string ReadText(const NativeInputCallbacks::Access& read, u32 address, u32 max_length = 40);
 		static std::string ReadUnitName(const NativeInputCallbacks::Access& read, u32 object);
 		static std::optional<MissionHudReserve> ReadReserve(const NativeInputCallbacks::Access& read, u32 object);
+		// The player's, also while the game is paused.
+		static HudFaction ReadFaction(const NativeInputCallbacks::Access& read);
 		static MissionHudModel Read(const NativeInputCallbacks::Access& read);
 
 		// CCRC32::GetCRC: CRC-32 without the final inversion.

@@ -1,11 +1,15 @@
 // AVPE-owned persistence setup for the PCSX2 core.
 #include "pcsx2-avpe/Settings.h"
 
+#include "pcsx2-avpe/EmulationThread.h"
 #include "pcsx2-avpe/RenderScale.h"
+#include "pcsx2-avpe/Runtime.h"
 
 #include "pcsx2/AVPE/KeyBindings.h"
 #include "pcsx2/AVPE/NativeSaveCalls.h"
 #include "pcsx2/AVPE/NativeSaveImport.h"
+#include "pcsx2/AVPE/PlayerSettings.h"
+#include "pcsx2/AVPE/QuickSave.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/ImGui/ImGuiManager.h"
@@ -18,6 +22,8 @@
 
 #include <lucent/log.h>
 
+#include <algorithm>
+#include <bit>
 #include <memory>
 #include <span>
 #include <string>
@@ -63,6 +69,76 @@ namespace AVPE::Settings
 				Host::SetBaseUIntSettingValue(KeysSection, std::string(KeyBindings::NameOf(action)).c_str(), keys.KeyOf(action));
 			}
 			Save();
+		});
+	}
+
+	static constexpr const char* PlayerSection = "AVPE/Settings";
+	static constexpr const char* DrawingSection = "EmuCore/GS";
+	// Emulation thread.
+	static u32 s_surface_height = 0;
+
+	static u32 ReadPlayerSetting(const PlayerSetting setting, const u32 fallback)
+	{
+		switch (setting)
+		{
+			case PlayerSetting::FullScreen:
+				return Host::GetBaseBoolSettingValue("UI", "StartFullscreen", fallback != 0) ? 1 : 0;
+			case PlayerSetting::Resolution:
+				return Host::GetBaseUIntSettingValue(PlayerSection, "Resolution", fallback);
+			case PlayerSetting::TextureFilter:
+				return static_cast<u32>(std::bit_width(static_cast<u32>(std::max(Host::GetBaseIntSettingValue(DrawingSection, "MaxAnisotropy", 0), 0)) / 2));
+			case PlayerSetting::SmoothEdges:
+				return Host::GetBaseBoolSettingValue(DrawingSection, "fxaa", fallback != 0) ? 1 : 0;
+			case PlayerSetting::VerticalSync:
+				return Host::GetBaseBoolSettingValue(DrawingSection, "VsyncEnable", fallback != 0) ? 1 : 0;
+			case PlayerSetting::Autosaves:
+				return Host::GetBaseBoolSettingValue(PlayerSection, "Autosaves", fallback != 0) ? 1 : 0;
+		}
+		return fallback;
+	}
+
+	// Emulation thread.
+	static void ApplyPlayerSetting(const PlayerSetting setting)
+	{
+		const u32 value = PlayerSettings::Process().ValueOf(setting);
+		switch (setting)
+		{
+			case PlayerSetting::FullScreen:
+				Host::SetBaseBoolSettingValue("UI", "StartFullscreen", value != 0);
+				Runtime::Get()->SetFullscreen(value != 0);
+				break;
+			case PlayerSetting::Resolution:
+				Host::SetBaseUIntSettingValue(PlayerSection, "Resolution", value);
+				FitResolution(s_surface_height);
+				break;
+			case PlayerSetting::TextureFilter:
+				Host::SetBaseIntSettingValue(DrawingSection, "MaxAnisotropy", value == 0 ? 0 : 1 << value);
+				break;
+			case PlayerSetting::SmoothEdges:
+				Host::SetBaseBoolSettingValue(DrawingSection, "fxaa", value != 0);
+				break;
+			case PlayerSetting::VerticalSync:
+				Host::SetBaseBoolSettingValue(DrawingSection, "VsyncEnable", value != 0);
+				break;
+			case PlayerSetting::Autosaves:
+				Host::SetBaseBoolSettingValue(PlayerSection, "Autosaves", value != 0);
+				QuickSave::Process().EnableAutosaves(value != 0);
+				break;
+		}
+		Save();
+		const bool draws = setting == PlayerSetting::TextureFilter || setting == PlayerSetting::SmoothEdges || setting == PlayerSetting::VerticalSync;
+		if (draws && VMManager::HasValidVM())
+			VMManager::ApplySettings();
+	}
+
+	static void LoadPlayerSettings()
+	{
+		PlayerSettings& settings = PlayerSettings::Process();
+		settings.Load(ReadPlayerSetting);
+		QuickSave::Process().EnableAutosaves(settings.IsOn(PlayerSetting::Autosaves));
+		// Never in the middle of the guest's own code, where a controller's choice comes from.
+		settings.OnChange([](const PlayerSetting setting) {
+			Runtime::Get()->GetEmulationThread().Post([setting] { ApplyPlayerSetting(setting); });
 		});
 	}
 
@@ -121,6 +197,7 @@ namespace AVPE::Settings
 		}
 
 		LoadKeys();
+		LoadPlayerSettings();
 		VMManager::Internal::LoadStartupSettings();
 		return true;
 	}
@@ -134,20 +211,11 @@ namespace AVPE::Settings
 			lucent::error("avpe-settings", "could not save settings: {}", error.GetDescription());
 	}
 
-	bool StartsFullscreen()
-	{
-		return Host::GetBaseBoolSettingValue("UI", "StartFullscreen", true);
-	}
-
-	void SetStartsFullscreen(const bool fullscreen)
-	{
-		Host::SetBaseBoolSettingValue("UI", "StartFullscreen", fullscreen);
-		Save();
-	}
-
 	void FitResolution(const u32 surface_height)
 	{
-		const float scale = static_cast<float>(RenderScale::ForSurfaceHeight(surface_height));
+		s_surface_height = surface_height;
+		const u32 chosen = PlayerSettings::Process().ValueOf(PlayerSetting::Resolution);
+		const float scale = static_cast<float>(chosen != 0 ? chosen : RenderScale::ForSurfaceHeight(surface_height));
 		if (Host::GetBaseFloatSettingValue("EmuCore/GS", "upscale_multiplier", 1.0f) == scale)
 			return;
 		Host::SetBaseFloatSettingValue("EmuCore/GS", "upscale_multiplier", scale);

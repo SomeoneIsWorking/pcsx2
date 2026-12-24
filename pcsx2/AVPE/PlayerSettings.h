@@ -1,0 +1,62 @@
+// What the player chooses on the game's settings page. Fork-local.
+
+#pragma once
+
+#include "common/Pcsx2Defs.h"
+
+#include <array>
+#include <atomic>
+#include <functional>
+#include <string>
+#include <string_view>
+
+namespace AVPE
+{
+	enum class PlayerSetting : u8
+	{
+		FullScreen,
+		// 0 fits the window, else a multiple of the PS2's.
+		Resolution,
+		// 0 for none, else its level is 2 to the power of this.
+		TextureFilter,
+		SmoothEdges,
+		VerticalSync,
+		Autosaves,
+	};
+
+	// The choices alone; the host applies and keeps them.
+	class PlayerSettings final
+	{
+	public:
+		static inline constexpr size_t Count = static_cast<size_t>(PlayerSetting::Autosaves) + 1;
+
+		PlayerSettings();
+
+		static std::string_view Title(PlayerSetting setting);
+		static std::string_view Advice(PlayerSetting setting);
+		static u32 Default(PlayerSetting setting);
+		// Choices are the numbers from 0 to one below this.
+		static u32 Choices(PlayerSetting setting);
+		static std::string Label(PlayerSetting setting, u32 choice);
+
+		u32 ValueOf(const PlayerSetting setting) const { return m_values[static_cast<size_t>(setting)].load(std::memory_order_relaxed); }
+		bool IsOn(const PlayerSetting setting) const { return ValueOf(setting) != 0; }
+
+		// Any thread. A choice there is not changes nothing.
+		void Choose(PlayerSetting setting, u32 choice);
+		// The next choice or the one before, and around at the ends.
+		void Turn(PlayerSetting setting, bool forward);
+		void Reset();
+
+		// From saved settings, before OnChange.
+		void Load(const std::function<u32(PlayerSetting setting, u32 fallback)>& read);
+		// Called on the thread that chose, after the change.
+		void OnChange(std::function<void(PlayerSetting setting)> apply) { m_apply = std::move(apply); }
+
+		static PlayerSettings& Process();
+
+	private:
+		std::array<std::atomic<u32>, Count> m_values;
+		std::function<void(PlayerSetting setting)> m_apply;
+	};
+} // namespace AVPE

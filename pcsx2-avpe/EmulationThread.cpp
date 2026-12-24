@@ -53,6 +53,11 @@ namespace AVPE
 			block ? Qt::BlockingQueuedConnection : Qt::QueuedConnection);
 	}
 
+	void EmulationThread::Post(std::function<void()> function)
+	{
+		QMetaObject::invokeMethod(this, std::move(function), Qt::QueuedConnection);
+	}
+
 	void EmulationThread::PumpEvents()
 	{
 		Q_ASSERT(IsCurrentThread());

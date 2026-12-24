@@ -5,12 +5,13 @@
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeProfileName.h"
+#include "AVPE/PlayerSettings.h"
 #include "AVPE/QuickSave.h"
+#include "AVPE/SettingsPage.h"
 #include "AVPE/PresentedDisplay.h"
 
 #include "pcsx2-avpe/HostBackend.h"
 #include "pcsx2-avpe/RenderSurface.h"
-#include "pcsx2-avpe/Settings.h"
 
 #include "common/Assertions.h"
 
@@ -57,6 +58,7 @@ namespace AVPE
 			MissionPortraits::Process().Tick();
 			NativeProfileName::Process().Tick();
 			QuickSave::Process().Tick();
+			SettingsPage::Process().Tick();
 		});
 		m_input_timer.start();
 		m_backend.ConnectWindow(*this);
@@ -145,9 +147,10 @@ namespace AVPE
 
 	void HostWindow::ToggleFullscreen()
 	{
+		// The settings page shows it and Settings keeps it. The window itself may have started unlike the setting.
 		const bool fullscreen = !isFullScreen();
 		fullscreen ? showFullScreen() : showNormal();
-		Settings::SetStartsFullscreen(fullscreen);
+		PlayerSettings::Process().Choose(PlayerSetting::FullScreen, fullscreen ? 1 : 0);
 	}
 
 	void HostWindow::closeEvent(QCloseEvent* event)

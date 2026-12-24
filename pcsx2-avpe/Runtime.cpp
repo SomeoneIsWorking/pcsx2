@@ -9,6 +9,7 @@
 #include "pcsx2-avpe/RenderSurface.h"
 #include "pcsx2-avpe/Settings.h"
 
+#include "pcsx2/AVPE/PlayerSettings.h"
 #include "pcsx2/MTGS.h"
 #include "pcsx2/VMManager.h"
 
@@ -52,7 +53,7 @@ namespace AVPE
 
 	void Runtime::Start(VMBootParameters boot_parameters)
 	{
-		boot_parameters.fullscreen.value_or(Settings::StartsFullscreen()) ? m_window->showFullScreen() : m_window->show();
+		boot_parameters.fullscreen.value_or(PlayerSettings::Process().IsOn(PlayerSetting::FullScreen)) ? m_window->showFullScreen() : m_window->show();
 		m_window->raise();
 		m_window->activateWindow();
 		m_emulation_thread->Start(std::move(boot_parameters));
