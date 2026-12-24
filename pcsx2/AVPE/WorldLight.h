@@ -3,11 +3,13 @@
 #pragma once
 
 #include "AVPE/WorldCamera.h"
+#include "AVPE/WorldPasses.h"
 
 #include "common/Pcsx2Defs.h"
 
 #include <array>
 #include <atomic>
+#include <initializer_list>
 #include <vector>
 
 class GSTexture;
@@ -24,8 +26,8 @@ namespace AVPE
 			// In perspective and tested against the depth.
 			bool world = false;
 			bool writes_depth = false;
-			// Every corner has the alpha of the round shadows the game puts under units.
-			bool round_shadow = false;
+			// Laid on the ground, as the round shadows under units are.
+			bool ground_mark = false;
 			float scale = 1.0f;
 			GSTexture* colour = nullptr;
 			GSTexture* depth = nullptr;
@@ -71,11 +73,15 @@ namespace AVPE
 			m_light.store(light, std::memory_order_relaxed);
 			m_soft_mist.store(soft_mist, std::memory_order_relaxed);
 		}
-		bool IsOn() const { return m_light.load(std::memory_order_relaxed) || m_soft_mist.load(std::memory_order_relaxed); }
+		// How many of these looks the player has on.
+		int Looks() const;
+		bool IsOn() const { return Looks() > 0; }
+		// So many of them go while the graphics card is too slow for them, the dearest first. What the player chose stays.
+		void GiveWay(int looks);
 
 		// GS thread, before each draw.
 		void Before(const Draw& draw);
-		bool WantsCorners() const { return IsOn() && m_corner_draws < MostCornerDraws; }
+		bool WantsCorners() const { return (m_light_now > 0.0f || m_mist_now > 0.0f) && m_corner_draws < MostCornerDraws; }
 		void See(const std::vector<Corner>& corners);
 		// Before a frame is shown.
 		void EndFrame();
@@ -90,15 +96,27 @@ namespace AVPE
 	private:
 		static inline constexpr u32 MostCornerDraws = 8;
 
+		static void Run(WorldPass pass, std::initializer_list<GSTexture*> pictures, GSTexture* target, const WorldConstants& constants);
+		WorldConstants Constants() const;
+		void Fade();
 		void PutShade();
 		void PutGlow();
 
 		std::atomic<bool> m_light{false};
 		std::atomic<bool> m_soft_mist{false};
+		std::atomic<bool> m_light_gives_way{false};
+		std::atomic<bool> m_mist_gives_way{false};
+		// How much of each there is, from 0 to 1, and how much giving way leaves.
+		float m_light_left = 1.0f;
+		float m_mist_left = 1.0f;
+		float m_light_now = 0.0f;
+		float m_mist_now = 0.0f;
 		WorldCamera m_camera;
 		Stage m_stage = Stage::Flat;
 		Draw m_world;
 		GSTexture* m_distance = nullptr;
+		// What shone before the mist and flames, with its distance.
+		GSTexture* m_before = nullptr;
 		u32 m_corner_draws = 0;
 		Corner m_nearest;
 		Corner m_farthest;

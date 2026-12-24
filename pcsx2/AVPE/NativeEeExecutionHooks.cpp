@@ -45,8 +45,11 @@
 #include "AVPE/SettingsPage.h"
 #include "AVPE/TextureGate.h"
 #include "AVPE/NativeCameraInput.h"
+#include "AVPE/WorldLight.h"
+#include "AVPE/WorldTextures.h"
 #include "AVPE/NativeCameraOrbit.h"
 #include "AVPE/NativeProfileName.h"
+#include "PerformanceMetrics.h"
 #include "R5900.h"
 #include "common/Timer.h"
 #include "vtlb.h"
@@ -133,8 +136,13 @@ namespace AVPE::NativeEeExecutionHooks
 			{
 				s_frame_begins = false;
 				static Common::Timer s_frame_timer;
+				WorldLight& light = WorldLight::Process();
+				const float card_load = PerformanceMetrics::GetGPUUsage() / 100.0f;
 				pace.BeginFrame({GuestFloat(Symbol::tFrameTime__10CGameTimer), GuestFloat(Symbol::tPauseFrameTime__10CGameTimer)},
-					s_frame_timer.GetTimeSecondsAndReset());
+					s_frame_timer.GetTimeSecondsAndReset(), {.load = card_load, .looks = light.Looks()});
+				light.GiveWay(pace.LooksLeftOut());
+				if (pace.IsLate() || card_load > WorldTextures::FullCard)
+					WorldTextures::Process().Rest();
 				if (pace.IsTurn())
 					DrawnPlaces::Process().BeginTurn(DrawnPlaces::Guest::Live());
 				else

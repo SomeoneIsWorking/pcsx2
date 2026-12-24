@@ -5,6 +5,9 @@
 #include "common/Pcsx2Defs.h"
 
 #include <array>
+#include <span>
+
+class GSTexture;
 
 namespace AVPE
 {
@@ -17,9 +20,16 @@ namespace AVPE
 		PutShade,
 		Bright,
 		Blur,
+		// What shines before the see-through part of the world, and how far away it is.
+		ShinesBefore,
+		// Few small patches of what shines since, as lamps.
+		Lamps,
+		LampLight,
 		PutGlow,
 		Count,
 	};
+	// Pictures a pass reads.
+	static inline constexpr size_t MostWorldPictures = 4;
 
 	// The shader's push constants.
 	struct WorldConstants
@@ -29,12 +39,14 @@ namespace AVPE
 		std::array<float, 2> focal{};
 		float smaller = 1.0f;
 		float shade_strength = 0.0f;
+		// To the light, or for the lamps up in the world.
 		std::array<float, 3> light{};
 		float shadow_strength = 0.0f;
 		std::array<float, 2> texel{};
 		std::array<float, 2> blur{};
 		float glow_strength = 0.0f;
 		float range_strength = 0.0f;
+		float lamp_strength = 0.0f;
 	};
-	static_assert(sizeof(WorldConstants) == 72);
+	static_assert(sizeof(WorldConstants) == 76);
 } // namespace AVPE

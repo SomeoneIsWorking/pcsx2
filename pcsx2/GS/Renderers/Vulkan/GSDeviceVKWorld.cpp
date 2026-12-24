@@ -12,7 +12,7 @@
 namespace
 {
 	constexpr std::array<const char*, static_cast<size_t>(AVPE::WorldPass::Count)> PassNames = {
-		"DISTANCE", "SHADE", "SOFTEN", "PUT_SHADE", "BRIGHT", "BLUR", "PUT_GLOW"};
+		"DISTANCE", "SHADE", "SOFTEN", "PUT_SHADE", "BRIGHT", "BLUR", "SHINES_BEFORE", "LAMPS", "LAMP_LIGHT", "PUT_GLOW"};
 
 	GSTexture::Format TargetOf(const AVPE::WorldPass pass)
 	{
@@ -23,6 +23,10 @@ namespace
 			case AVPE::WorldPass::Shade:
 			case AVPE::WorldPass::Soften:
 				return GSTexture::Format::UNorm8;
+			case AVPE::WorldPass::ShinesBefore:
+			case AVPE::WorldPass::Lamps:
+			case AVPE::WorldPass::LampLight:
+				return GSTexture::Format::ColorHDR;
 			default:
 				return GSTexture::Format::Color;
 		}
@@ -38,8 +42,8 @@ bool GSDeviceVK::CompileWorldPass(const AVPE::WorldPass pass)
 	{
 		Vulkan::DescriptorSetLayoutBuilder dslb;
 		dslb.SetPushFlag();
-		dslb.AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT);
-		dslb.AddBinding(1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT);
+		for (u32 picture = 0; picture < AVPE::MostWorldPictures; picture++)
+			dslb.AddBinding(picture, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT);
 		if ((m_world_ds_layout = dslb.Create(m_device)) == VK_NULL_HANDLE)
 			return false;
 		Vulkan::PipelineLayoutBuilder plb;
@@ -96,14 +100,21 @@ bool GSDeviceVK::PrepareWorldPasses()
 	return m_world_state == WorldState::Ready;
 }
 
-void GSDeviceVK::RunWorldPass(const AVPE::WorldPass pass, GSTexture* const first, GSTexture* const second, GSTexture* const target, const AVPE::WorldConstants& constants)
+void GSDeviceVK::RunWorldPass(const AVPE::WorldPass pass, const std::span<GSTexture* const> pictures, GSTexture* const target, const AVPE::WorldConstants& constants)
 {
 	EndRenderPass();
-	GSTextureVK* const first_vk = static_cast<GSTextureVK*>(first);
-	GSTextureVK* const second_vk = static_cast<GSTextureVK*>(second ? second : first);
-	first_vk->CommitClear();
-	first_vk->TransitionToLayout(GSTextureVK::Layout::ShaderReadOnly);
-	second_vk->TransitionToLayout(GSTextureVK::Layout::ShaderReadOnly);
+	Vulkan::DescriptorSetUpdateBuilder dsub;
+	for (u32 binding = 0; binding < AVPE::MostWorldPictures; binding++)
+	{
+		// What a pass does not read is its first.
+		GSTextureVK* const picture = static_cast<GSTextureVK*>(pictures[binding < pictures.size() ? binding : 0]);
+		if (binding < pictures.size())
+		{
+			picture->CommitClear();
+			picture->TransitionToLayout(GSTextureVK::Layout::ShaderReadOnly);
+		}
+		dsub.AddCombinedImageSamplerDescriptorWrite(VK_NULL_HANDLE, binding, picture->GetView(), m_linear_sampler, picture->GetVkLayout());
+	}
 
 	const GSVector4i area = target->GetRect();
 	OMSetRenderTargets(target, nullptr, area);
@@ -112,9 +123,6 @@ void GSDeviceVK::RunWorldPass(const AVPE::WorldPass pass, GSTexture* const first
 	target->SetState(GSTexture::State::Dirty);
 
 	const VkCommandBuffer commands = GetCurrentCommandBuffer();
-	Vulkan::DescriptorSetUpdateBuilder dsub;
-	dsub.AddCombinedImageSamplerDescriptorWrite(VK_NULL_HANDLE, 0, first_vk->GetView(), m_linear_sampler, first_vk->GetVkLayout());
-	dsub.AddCombinedImageSamplerDescriptorWrite(VK_NULL_HANDLE, 1, second_vk->GetView(), m_linear_sampler, second_vk->GetVkLayout());
 	dsub.PushUpdate(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, m_world_pipeline_layout, 0, false);
 	vkCmdPushConstants(commands, m_world_pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
 	vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, m_world_pipelines[static_cast<size_t>(pass)]);

@@ -17,16 +17,19 @@ layout(push_constant) uniform Constants
 	vec2 focal;             // in the full picture's pixels
 	float smaller;          // the full picture's pixels to one of the shade's, each way
 	float shade_strength;
-	vec3 light;             // the way to the light: right, down the screen, away
+	vec3 light;             // the way to the light: right, down the screen, away; for the lamps the way up in the world
 	float shadow_strength;
 	vec2 texel;             // one over the size of the target
 	vec2 blur;              // the way from one sample to the next; for BRIGHT one over the size of the target
 	float glow_strength;
 	float range_strength;
+	float lamp_strength;
 };
 
 layout(set = 0, binding = 0) uniform sampler2D First;
 layout(set = 0, binding = 1) uniform sampler2D Second;
+layout(set = 0, binding = 2) uniform sampler2D Third;
+layout(set = 0, binding = 3) uniform sampler2D Fourth;
 layout(location = 0) out vec4 o_color;
 
 const float Nothing = 1000.0f;
@@ -169,8 +172,8 @@ void ps_main()
 // What shines by itself: bright and strong in colour, or nearly white.
 vec3 shining(vec3 colour) { return colour * smoothstep(0.62f, 0.95f, max(colour.r, max(colour.g, colour.b))); }
 
-#ifdef BRIGHT
-// First is the picture.
+#if defined(BRIGHT) || defined(SHINES_BEFORE)
+// First is the picture, Second the distance.
 void ps_main()
 {
 	vec2 at = gl_FragCoord.xy * blur;
@@ -182,7 +185,11 @@ void ps_main()
 			sum += shining(texture(First, at + (vec2(x, y) - 1.5f) * 0.25f * blur).rgb);
 		}
 	}
+#ifdef SHINES_BEFORE
+	o_color = vec4(sum / 16.0f, texelFetch(Second, ivec2(at * vec2(textureSize(Second, 0))), 0).r);
+#else
 	o_color = vec4(sum / 16.0f, 1.0f);
+#endif
 }
 #endif
 
@@ -198,12 +205,117 @@ void ps_main()
 }
 #endif
 
+#ifdef LAMPS
+// First is what shines now, Second what did before the flames, the blasts and the lava, with the distance. Each lamp
+// reaches into its neighbours, so what moves from one to the next does not jump.
+void ps_main()
+{
+	const int Wide = 16;
+	ivec2 middle = ivec2(gl_FragCoord.xy * float(Wide));
+	ivec2 last = textureSize(First, 0) - 1;
+	vec3 sum = vec3(0.0f);
+	float far = 0.0f;
+	float weights = 0.0f;
+	float seen = 0.0f;
+	for (int y = -Wide + 1; y < Wide; y += 2)
+	{
+		for (int x = -Wide + 1; x < Wide; x += 2)
+		{
+			ivec2 at = middle + ivec2(x, y);
+			float share = (1.0f - abs(float(x)) / float(Wide)) * (1.0f - abs(float(y)) / float(Wide));
+			weights += share;
+			if (any(lessThan(at, ivec2(0))) || any(greaterThan(at, last)))
+				continue;
+			vec4 before = texelFetch(Second, at, 0);
+			// What leaves the picture fades before it goes.
+			vec2 inside = vec2(min(at, last - at)) / vec2(last);
+			vec3 shines = max(texelFetch(First, at, 0).rgb - before.rgb - 0.02f, 0.0f) * share * smoothstep(0.0f, 0.08f, min(inside.x, inside.y));
+			float much = max(shines.r, max(shines.g, shines.b));
+			sum += shines;
+			far += much * min(before.a, Nothing);
+			seen += much;
+		}
+	}
+	// The picture shows what shines paler than the light it gives.
+	vec3 colour = sum / max(max(sum.r, max(sum.g, sum.b)), 1e-6f);
+	o_color = vec4(sum / weights * colour * colour, seen > 0.0f ? far / seen : 0.0f);
+}
+#endif
+
+#ifdef LAMP_LIGHT
+// First is the lamps, Second the distance.
+const float Above = 0.7f;
+const float Size = 0.6f;
+const float LampReach = 8.0f;
+
+vec3 place_at(vec2 pixel, float far) { return vec3((pixel - centre) / focal * far, far); }
+
+void ps_main()
+{
+	vec2 full = vec2(textureSize(Second, 0));
+	vec2 pixel = gl_FragCoord.xy * texel * full;
+	float far = texelFetch(Second, ivec2(pixel), 0).r;
+	o_color = vec4(0.0f, 0.0f, 0.0f, far);
+	if (far >= Nothing)
+		return;
+	vec3 place = place_at(pixel, far);
+	ivec2 count = textureSize(First, 0);
+	vec2 wide = full / vec2(count);
+	vec3 sum = vec3(0.0f);
+	for (int y = 0; y < count.y; y++)
+	{
+		for (int x = 0; x < count.x; x++)
+		{
+			vec4 lamp = texelFetch(First, ivec2(x, y), 0);
+			if (lamp.a <= 0.0f)
+				continue;
+			vec3 to = place_at((vec2(x, y) + 0.5f) * wide, lamp.a) + light * Above - place;
+			float square = dot(to, to);
+			float left = 1.0f - square / (LampReach * LampReach);
+			if (left <= 0.0f)
+				continue;
+			vec2 covers = wide / focal * lamp.a;
+			square += Size * Size;
+			sum += lamp.rgb * covers.x * covers.y * left * left * inversesqrt(square) / square;
+		}
+	}
+	o_color.rgb = sum;
+}
+#endif
+
 #ifdef PUT_GLOW
-// First is the picture, Second the glow.
+// First is the picture, Second the glow, Third the light of the lamps with its distance, Fourth the distance.
+const float MostLamp = 1.6f;
+
+vec3 lamp_light(vec2 at)
+{
+	float far = texelFetch(Fourth, ivec2(gl_FragCoord.xy), 0).r;
+	vec2 place = at * vec2(textureSize(Third, 0)) - 0.5f;
+	ivec2 corner = ivec2(floor(place));
+	vec2 part = place - vec2(corner);
+	vec3 sum = vec3(0.0f);
+	float weights = 0.0f;
+	for (int i = 0; i < 4; i++)
+	{
+		ivec2 beside = ivec2(i & 1, i >> 1);
+		vec4 there = texelFetch(Third, clamp(corner + beside, ivec2(0), textureSize(Third, 0) - 1), 0);
+		vec2 share = mix(1.0f - part, part, vec2(beside));
+		float weight = (share.x * share.y + 0.001f) * max(0.01f, 1.0f - abs(there.a - far));
+		sum += weight * there.rgb;
+		weights += weight;
+	}
+	vec3 lit = sum / weights * lamp_strength;
+	// As much at the most, in its own colour.
+	return lit * MostLamp / (MostLamp + max(lit.r, max(lit.g, lit.b)));
+}
+
 void ps_main()
 {
 	vec2 at = gl_FragCoord.xy * texel;
 	vec3 colour = texelFetch(First, ivec2(gl_FragCoord.xy), 0).rgb;
+	// It multiplies: what the game keeps black stays black, and what is bright needs none.
+	float brightest = max(colour.r, max(colour.g, colour.b));
+	colour *= 1.0f + lamp_light(at) * (1.0f - brightest) * smoothstep(0.01f, 0.08f, brightest);
 	// More between dark and bright, and what is black stays so.
 	float light_there = dot(colour, vec3(0.3f, 0.59f, 0.11f));
 	float range = smoothstep(0.10f, 0.55f, light_there) - 0.30f;

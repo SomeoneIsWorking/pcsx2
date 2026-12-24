@@ -506,7 +506,7 @@ private:
 	void DoShadeBoost(GSTexture* sTex, GSTexture* dTex, const float params[4]) final;
 	void DoFXAA(GSTexture* sTex, GSTexture* dTex) final;
 	bool PrepareWorldPasses() final;
-	void RunWorldPass(AVPE::WorldPass pass, GSTexture* first, GSTexture* second, GSTexture* target, const AVPE::WorldConstants& constants) final;
+	void RunWorldPass(AVPE::WorldPass pass, std::span<GSTexture* const> pictures, GSTexture* target, const AVPE::WorldConstants& constants) final;
 
 	bool DoCAS(
 		GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants) final;

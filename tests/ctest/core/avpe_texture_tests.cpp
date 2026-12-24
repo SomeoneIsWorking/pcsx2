@@ -172,6 +172,9 @@ namespace
 		EXPECT_FALSE(textures.Find("waves").has_value());
 		textures.Ask("waves", Waves(16));
 		EXPECT_TRUE(textures.IsAsked("waves"));
+		// While the game is late it is only put off.
+		textures.Rest();
+		EXPECT_TRUE(textures.Rests());
 		std::vector<WorldTextures::Finished> finished;
 		for (u32 wait = 0; wait < 1000 && finished.empty(); wait++)
 		{

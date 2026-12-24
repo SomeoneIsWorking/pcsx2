@@ -18,7 +18,7 @@ namespace
 		for (int frame = 0; frame < frames; frame++)
 		{
 			const float seconds = 1.0f / static_cast<float>(frames);
-			pace.BeginFrame({seconds, seconds}, seconds);
+			pace.BeginFrame({seconds, seconds}, seconds, {});
 			turns += pace.IsTurn() ? 1 : 0;
 		}
 		return turns;
@@ -48,16 +48,16 @@ namespace
 	{
 		FramePace pace;
 		pace.RunAtSixty(true);
-		pace.BeginFrame({0.016f, 0.017f}, 0.017);
+		pace.BeginFrame({0.016f, 0.017f}, 0.017, {});
 		EXPECT_FALSE(pace.IsTurn());
 		EXPECT_NEAR(pace.PartOfTurn(), 0.51f, 0.001f);
-		pace.BeginFrame({0.016f, 0.017f}, 0.017);
+		pace.BeginFrame({0.016f, 0.017f}, 0.017, {});
 		ASSERT_TRUE(pace.IsTurn());
 		EXPECT_EQ(pace.PartOfTurn(), 0.0f);
 		EXPECT_FLOAT_EQ(pace.ClockFor(false).play, 0.032f);
 		EXPECT_FLOAT_EQ(pace.ClockFor(false).pause, 0.034f);
 		EXPECT_FLOAT_EQ(pace.ClockFor(true).play, 0.016f);
-		pace.BeginFrame({0.016f, 0.017f}, 0.017);
+		pace.BeginFrame({0.016f, 0.017f}, 0.017, {});
 		EXPECT_FALSE(pace.IsTurn());
 	}
 
@@ -70,11 +70,11 @@ namespace
 	}
 
 	// Seconds of the game, each frame taking the PC this long.
-	void PlaySeconds(FramePace& pace, const int seconds, const double host, const int frames = 60)
+	void PlaySeconds(FramePace& pace, const int seconds, const double host, const int frames = 60, const FramePace::Card& card = {})
 	{
 		const float game = 1.0f / static_cast<float>(frames);
 		for (int frame = 0; frame < seconds * frames; frame++)
-			pace.BeginFrame({game, game}, host);
+			pace.BeginFrame({game, game}, host, card);
 	}
 
 	TEST(FramePace, OnAPcTooSlowForSixtyTheGameDrawsOneFrameForATurn)
@@ -107,6 +107,39 @@ namespace
 		EXPECT_EQ(pace.TimeToReach(0.032f), 0.032f);
 	}
 
+	TEST(FramePace, LooksGoBeforeFramesWhereTheGraphicsCardIsSlow)
+	{
+		FramePace pace;
+		pace.RunAtSixty(true);
+		PlaySeconds(pace, 1, 1.0 / 45.0, 60, {.load = 0.99f, .looks = 2});
+		EXPECT_EQ(pace.LooksLeftOut(), 1);
+		EXPECT_EQ(pace.TimeToReach(0.032f), 0.0f);
+		PlaySeconds(pace, 1, 1.0 / 50.0, 60, {.load = 0.99f, .looks = 2});
+		PlaySeconds(pace, 1, 1.0 / 50.0, 60, {.load = 0.99f, .looks = 2});
+		EXPECT_EQ(pace.LooksLeftOut(), 2);
+		EXPECT_EQ(pace.TimeToReach(0.032f), 0.032f);
+		// Frames come back first, and a look only to a card with time for it.
+		PlaySeconds(pace, 21, 1.0 / 60.0, 60, {.load = 0.7f, .looks = 2});
+		EXPECT_EQ(pace.TimeToReach(0.032f), 0.0f);
+		PlaySeconds(pace, 90, 1.0 / 60.0, 60, {.load = 0.7f, .looks = 2});
+		EXPECT_EQ(pace.LooksLeftOut(), 2);
+		PlaySeconds(pace, 1, 1.0 / 60.0, 60, {.load = 0.5f, .looks = 2});
+		EXPECT_EQ(pace.LooksLeftOut(), 1);
+		// The player turned them off.
+		PlaySeconds(pace, 1, 1.0 / 60.0);
+		EXPECT_EQ(pace.LooksLeftOut(), 0);
+	}
+
+	TEST(FramePace, LooksStayWhereTheProcessorIsSlow)
+	{
+		FramePace pace;
+		pace.RunAtSixty(true);
+		PlaySeconds(pace, 1, 1.0 / 45.0, 60, {.load = 0.5f, .looks = 2});
+		EXPECT_EQ(pace.LooksLeftOut(), 0);
+		EXPECT_EQ(pace.TimeToReach(0.032f), 0.032f);
+		EXPECT_TRUE(pace.IsLate());
+	}
+
 	TEST(FramePace, AStallIsNoSlowPc)
 	{
 		FramePace pace;
@@ -114,7 +147,7 @@ namespace
 		for (int second = 0; second < 5; second++)
 		{
 			PlaySeconds(pace, 1, 1.0 / 60.0);
-			pace.BeginFrame({1.0f / 60.0f, 1.0f / 60.0f}, 0.4);
+			pace.BeginFrame({1.0f / 60.0f, 1.0f / 60.0f}, 0.4, {});
 		}
 		EXPECT_EQ(pace.TimeToReach(0.032f), 0.0f);
 	}

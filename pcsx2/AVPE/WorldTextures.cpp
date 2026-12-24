@@ -169,7 +169,13 @@ namespace AVPE
 				maker = m_maker;
 			}
 			const auto begun = Clock::now();
-			std::optional<TextureMaker::Made> made = maker->Make(job.texture, stop);
+			// Asked in each row of a picture.
+			std::optional<TextureMaker::Made> made = maker->Make(job.texture, [this, &stop] {
+				constexpr std::chrono::milliseconds Nap{50};
+				while (!stop() && Rests())
+					std::this_thread::sleep_for(Nap);
+				return stop();
+			});
 			if (!made)
 				return;
 			// Beside its place first: a half written file never has the name.

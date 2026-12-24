@@ -13,20 +13,21 @@ namespace AVPE::WorldLightDraws
 {
 	namespace
 	{
-		// The round shadow under a unit is this strong, and less while the unit cloaks or fades away.
-		constexpr int RoundShadowAlpha = 50;
-
 		bool WritesDepth(const GSDrawingContext& context)
 		{
 			const bool colour_only = context.TEST.ATE != 0 && context.TEST.ATST == ATST_NEVER && context.TEST.AFAIL == AFAIL_FB_ONLY;
 			return context.ZBUF.ZMSK == 0 && !colour_only;
 		}
 
-		// One strength at all corners, laid over what is there. Mist has another at each corner, a cloaked unit's shine adds light.
-		bool IsRoundShadow(const GSDrawingContext& context, const GSVertexTrace& trace)
+		// Round shadows, blood and scorch marks are laid over the ground's own triangles, which reach past the mark's picture.
+		// Mist, smoke and flames are squares, each of which shows the whole of its picture.
+		bool IsGroundMark(const GSDrawingContext& context, const GSVertexTrace& trace)
 		{
 			const bool lies_over = context.ALPHA.A == 0 && context.ALPHA.B == 1 && context.ALPHA.C == 0 && context.ALPHA.D == 1;
-			return trace.m_eq.a == 0xF && lies_over && static_cast<int>(trace.m_min.c.a) <= RoundShadowAlpha && !WritesDepth(context);
+			const float across = static_cast<float>(1u << context.TEX0.TW);
+			const float down = static_cast<float>(1u << context.TEX0.TH);
+			const bool reaches_past = trace.m_min.t.x < -1.0f || trace.m_min.t.y < -1.0f || trace.m_max.t.x > across + 1.0f || trace.m_max.t.y > down + 1.0f;
+			return lies_over && reaches_past && !WritesDepth(context);
 		}
 	} // namespace
 
@@ -42,7 +43,7 @@ namespace AVPE::WorldLightDraws
 		{
 			draw.world = true;
 			draw.writes_depth = WritesDepth(context);
-			draw.round_shadow = IsRoundShadow(context, trace);
+			draw.ground_mark = IsGroundMark(context, trace);
 			draw.scale = colour->GetScale();
 			draw.depth = depth->GetTexture();
 		}
@@ -66,7 +67,7 @@ namespace AVPE::WorldLightDraws
 		config->cb_ps.WorldMist = GSVector4(shading.mist, 0.0f, 0.0f, 0.0f);
 		config->cb_ps.WorldFrame = GSVector4(shading.centre[0], shading.centre[1], 1.0f / shading.focal[0], 1.0f / shading.focal[1]);
 		config->ps.world_relief = shading.relief > 0.0f && draw.writes_depth && config->tex && !config->pal && !config->ps.tex_is_fb;
-		if (shading.mist > 0.0f && !draw.writes_depth && !draw.round_shadow && light.Distance())
+		if (shading.mist > 0.0f && !draw.writes_depth && light.Distance())
 		{
 			config->ps.world_mist = 1;
 			config->world_distance = light.Distance();

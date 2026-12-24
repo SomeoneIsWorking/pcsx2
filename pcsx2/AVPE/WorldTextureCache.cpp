@@ -96,7 +96,7 @@ namespace AVPE::WorldTextureCache
 			g_texture_cache->RemoveAll(true, false, true);
 		std::vector<WorldTextures::Finished> finished = textures.TakeFinished();
 		std::ranges::move(finished, std::back_inserter(s_waiting));
-		const size_t now = std::min<size_t>(s_waiting.size(), MostInAFrame);
+		const size_t now = textures.Rests() ? 0 : std::min<size_t>(s_waiting.size(), MostInAFrame);
 		for (size_t index = 0; index < now; index++)
 		{
 			const auto key = s_keys.find(s_waiting[index].name);

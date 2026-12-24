@@ -1412,11 +1412,14 @@ vec3 world_relief(vec3 colour, vec2 st)
 	if (dot(normal, place) > 0.0f)
 		normal = -normal;
 
-	float here = dot(texture(Texture, st).rgb, bright);
-	float beside = dot(texture(Texture, st + st_across).rgb, bright) - here;
-	float below = dot(texture(Texture, st + st_down).rgb, bright) - here;
-	// The game's texels are four of the finer ones wide.
+	// The game's texels are four of the finer ones wide. Only shapes of their size and larger stand out: with every grain
+	// doing so, ground of many colours turns into one even bark.
 	vec2 texels = vec2(length(st_across * vec2(textureSize(Texture, 0))), length(st_down * vec2(textureSize(Texture, 0))));
+	float level = max(textureQueryLod(Texture, st).y, 2.5f);
+	vec2 wide = max(exp2(level) / max(texels, vec2(0.001f)), vec2(1.0f));
+	float here = dot(textureLod(Texture, st, level).rgb, bright);
+	float beside = (dot(textureLod(Texture, st + st_across * wide.x, level).rgb, bright) - here) / wide.x;
+	float below = (dot(textureLod(Texture, st + st_down * wide.y, level).rgb, bright) - here) / wide.y;
 	float texel = 0.5f * (length(across) / max(texels.x, 0.001f) + length(down) / max(texels.y, 0.001f));
 	float tall = texel * 7.0f * WorldLight.w;
 
@@ -1428,9 +1431,7 @@ vec3 world_relief(vec3 colour, vec2 st)
 	vec3 turned = normalize(normal - slope);
 	float lit = 0.35f + 0.65f * max(dot(turned, WorldLight.xyz), 0.0f);
 	float flat_lit = 0.35f + 0.65f * max(dot(normal, WorldLight.xyz), 0.0f);
-	float shine = pow(max(dot(turned, normalize(WorldLight.xyz - normalize(place))), 0.0f), 24.0f);
-	float flat_shine = pow(max(dot(normal, normalize(WorldLight.xyz - normalize(place))), 0.0f), 24.0f);
-	return colour * clamp(lit / flat_lit + 0.2f * here * (shine - flat_shine), 0.65f, 1.35f);
+	return colour * clamp(lit / flat_lit, 0.65f, 1.35f);
 }
 #endif
 

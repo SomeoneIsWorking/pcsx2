@@ -1506,7 +1506,7 @@ protected:
 	// AVP:E's passes over the 3D world; false on a device without them.
 public:
 	virtual bool PrepareWorldPasses() { return false; }
-	virtual void RunWorldPass(AVPE::WorldPass pass, GSTexture* first, GSTexture* second, GSTexture* target, const AVPE::WorldConstants& constants) {}
+	virtual void RunWorldPass(AVPE::WorldPass pass, std::span<GSTexture* const> pictures, GSTexture* target, const AVPE::WorldConstants& constants) {}
 
 protected:
 	virtual void DoFXAA(GSTexture* sTex, GSTexture* dTex) = 0;

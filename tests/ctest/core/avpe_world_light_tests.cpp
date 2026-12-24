@@ -13,7 +13,7 @@ namespace
 
 	constexpr WorldLight::Draw Flat{};
 	constexpr WorldLight::Draw Ground{.world = true, .writes_depth = true};
-	constexpr WorldLight::Draw RoundShadow{.world = true, .round_shadow = true};
+	constexpr WorldLight::Draw GroundMark{.world = true, .ground_mark = true};
 	constexpr WorldLight::Draw Mist{.world = true};
 
 	TEST(WorldLight, ShadeGoesOnTheSolidWorldOnceAndTheGlowUnderWhatIsFlat)
@@ -27,7 +27,7 @@ namespace
 			finished += step.finish;
 			stage = step.next;
 		};
-		for (const WorldLight::Draw& next : {Flat, Ground, RoundShadow, Ground})
+		for (const WorldLight::Draw& next : {Flat, Ground, GroundMark, Ground})
 			draw(next);
 		EXPECT_EQ(shaded, 0u);
 		draw(Mist);

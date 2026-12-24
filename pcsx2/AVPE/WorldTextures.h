@@ -25,6 +25,8 @@ namespace AVPE
 	// letters, panels and icons stay as they are.
 	class WorldTextures final
 	{
+		using Clock = std::chrono::steady_clock;
+
 	public:
 		// A change of what is made, or how it is kept, needs a new number.
 		static inline constexpr u32 Version = 3;
@@ -53,6 +55,11 @@ namespace AVPE
 		// Whether it was turned on or off since the last call.
 		bool HasChanged();
 
+		// Any thread. The game is late: nothing more is made for a while.
+		static inline constexpr float FullCard = 0.9f;
+		void Rest() { m_rest_until.store((Clock::now() + RestTime).time_since_epoch().count(), std::memory_order_relaxed); }
+		bool Rests() const { return Clock::now().time_since_epoch().count() < m_rest_until.load(std::memory_order_relaxed); }
+
 		void Stop();
 
 		static std::vector<u8> ToFile(const TextureMaker::Made& made);
@@ -67,10 +74,10 @@ namespace AVPE
 			TextureMaker::Texture texture;
 		};
 
-		using Clock = std::chrono::steady_clock;
 		// A mission asks for most of its textures as it begins, when the game has much else to do.
 		static inline constexpr std::chrono::seconds Quiet{3};
 		static inline constexpr std::chrono::seconds LongestQuiet{15};
+		static inline constexpr std::chrono::seconds RestTime{2};
 
 		std::string PathOf(const std::string& name) const;
 		void Work();
@@ -94,5 +101,6 @@ namespace AVPE
 		std::shared_ptr<const TextureMaker> m_maker;
 		std::vector<std::thread> m_workers;
 		std::atomic<bool> m_stop{false};
+		std::atomic<Clock::rep> m_rest_until{0};
 	};
 } // namespace AVPE
