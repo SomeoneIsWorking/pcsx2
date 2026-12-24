@@ -356,8 +356,12 @@ namespace AVPE::MissionHudView
 				if (!p.Portrait({tile.left + inset, tile.top + 3.0f * s, tile.right - inset, tile.top + 3.0f * s + width - 2.0f * inset}, state, unit.model))
 					icon.Person(0.0f, 0.0f, width * 0.26f / s, lit ? p.t.lit : p.t.text);
 				DrawGroupMarks(p, tile, model, unit.handle);
-				p.FitText(icon.middle.x, tile.top + 3.0f * s + width * 0.75f, MissionHudLayout::UnitName(unit.vtable), 14.0f, width * 0.92f, p.t.text);
-				p.Bar({tile.left + 4.0f * s, tile.bottom - 8.0f * s, tile.right - 4.0f * s, tile.bottom - 4.0f * s},
+				const float bar_top = tile.bottom - 8.0f * s;
+				const float name_size = std::clamp(width / s / 6.0f, 10.5f, 14.0f);
+				// The name ends above the bar, in the small tiles of a large selection too.
+				p.FitText(icon.middle.x, std::min(tile.top + 3.0f * s + width * 0.75f, bar_top - (name_size * 1.2f + 1.0f) * s),
+					MissionHudLayout::UnitName(unit.vtable), name_size, width * 0.92f, p.t.text);
+				p.Bar({tile.left + 4.0f * s, bar_top, tile.right - 4.0f * s, tile.bottom - 4.0f * s},
 					unit.max_health > 0.0f ? unit.health / unit.max_health : 0.0f);
 			}
 		}
