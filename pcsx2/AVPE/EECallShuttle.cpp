@@ -2,6 +2,7 @@
 
 #include "AVPE/EECallShuttle.h"
 
+#include "AVPE/GameIdentity.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeHostYield.h"
 
@@ -21,8 +22,6 @@
 
 namespace AVPE::EECallShuttle
 {
-	static constexpr const char* TARGET_SERIAL = "SLUS-20147";
-	static constexpr u32 TARGET_CRC = 0x64DA78A3;
 	static constexpr u32 TARGET_TEXT_BEGIN = 0x00100000; // The load address.
 	static constexpr u32 TARGET_TEXT_END = Symbol::MapTopEdge; // The first uninitialised object.
 	static constexpr u64 MAX_CYCLE_BUDGET = 30'000'000;
@@ -176,7 +175,7 @@ namespace AVPE::EECallShuttle
 			return Fail(Status::Faulted, "EE call shuttle is faulted; load a known state before another call");
 		if (!VMManager::HasValidVM())
 			return Fail(Status::VMUnavailable, "no valid VM");
-		if (VMManager::GetDiscSerial() != TARGET_SERIAL || VMManager::GetDiscCRC() != TARGET_CRC)
+		if (VMManager::GetDiscSerial() != GameIdentity::Serial || VMManager::GetDiscCRC() != GameIdentity::ProgramSum)
 			return Fail(Status::WrongGame, "loaded executable is not the supported AVP:E revision");
 		if (Cpu == nullptr || Cpu->ExecuteUntil == nullptr)
 			return Fail(Status::UnsupportedCPU, "active EE engine cannot execute to a call boundary");

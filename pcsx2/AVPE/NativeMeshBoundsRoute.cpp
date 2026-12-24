@@ -4,6 +4,7 @@
 #include "AVPE/NativeMeshBoundsRoute.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameIdentity.h"
 #include "AVPE/NativeMeshBoundsTrace.h"
 #include "VMManager.h"
 
@@ -19,8 +20,6 @@ namespace AVPE::NativeMeshBoundsRoute
 {
 	namespace
 	{
-		constexpr std::string_view TargetSerial = "SLUS-20147";
-		constexpr u32 TargetCrc = 0x64DA78A3;
 
 		std::optional<u32> ParseResourceAddress(const rapidjson::Value& entry)
 		{
@@ -187,7 +186,7 @@ namespace AVPE::NativeMeshBoundsRoute
 		if (request.method == "POST")
 		{
 			if (!IsControlTest() || !VMManager::HasValidVM() ||
-				VMManager::GetDiscSerial() != TargetSerial || VMManager::GetDiscCRC() != TargetCrc)
+				VMManager::GetDiscSerial() != GameIdentity::Serial || VMManager::GetDiscCRC() != GameIdentity::ProgramSum)
 			{
 				return lucent::http::Response::json(409, "Conflict",
 					R"({"error":"mesh bounds trace requires the supported AVP:E control-test target"})");

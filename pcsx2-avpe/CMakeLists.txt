@@ -22,6 +22,8 @@ target_link_libraries(avpe-host-pointer PUBLIC PCSX2_FLAGS PCSX2 lucent::lucent)
 add_executable(avpe
 	EmulationThread.cpp
 	EmulationThread.h
+	FirstRun.cpp
+	FirstRun.h
 	HostBackend.h
 	HostControllers.cpp
 	HostControllers.h
@@ -42,6 +44,8 @@ add_executable(avpe
 	Runtime.h
 	Settings.cpp
 	Settings.h
+	SetupScreen.cpp
+	SetupScreen.h
 )
 
 target_include_directories(avpe PRIVATE
@@ -55,6 +59,7 @@ target_link_libraries(avpe PRIVATE
 	avpe-menu-bindings
 	avpe-host-pointer
 	lucent::lucent
+	setup_ui::setup_ui
 	Qt6::Core
 	Qt6::Gui
 	Qt6::Widgets

@@ -8,6 +8,8 @@
 #include "pcsx2/AVPE/KeyBindings.h"
 #include "pcsx2/AVPE/NativeSaveCalls.h"
 #include "pcsx2/AVPE/NativeSaveImport.h"
+#include "pcsx2/AVPE/PlayerDataFolder.h"
+#include "pcsx2/AVPE/PlayerFiles.h"
 #include "pcsx2/AVPE/PlayerSettings.h"
 #include "pcsx2/AVPE/QuickSave.h"
 #include "pcsx2/Config.h"
@@ -15,6 +17,7 @@
 #include "pcsx2/ImGui/ImGuiManager.h"
 #include "pcsx2/INISettingsInterface.h"
 #include "pcsx2/VMManager.h"
+#include "pcsx2/ps2/BiosTools.h"
 
 #include "common/Error.h"
 #include "common/FileSystem.h"
@@ -142,10 +145,46 @@ namespace AVPE::Settings
 		});
 	}
 
-	bool Initialize(const std::string& data_path)
+	std::string Disc()
+	{
+		return Host::GetBaseStringSettingValue(PlayerSection, "Disc", "");
+	}
+
+	void KeepDisc(const std::string& path)
+	{
+		Host::SetBaseStringSettingValue(PlayerSection, "Disc", Path::RealPath(path).c_str());
+		Save();
+	}
+
+	bool HasBios()
+	{
+		return IsBIOSAvailable(Path::Combine(EmuFolders::Bios, Host::GetBaseStringSettingValue("Filenames", "BIOS", "")));
+	}
+
+	bool KeepBios(const std::string& path)
 	{
 		Error error;
-		if (!data_path.empty() && !FileSystem::EnsureDirectoryExists(data_path.c_str(), true, &error))
+		std::string name;
+		if (!PlayerFiles::KeepBios(path, EmuFolders::Bios, &name, &error))
+		{
+			lucent::error("avpe-settings", "could not keep the BIOS: {}", error.GetDescription());
+			return false;
+		}
+		Host::SetBaseStringSettingValue("Filenames", "BIOS", name.c_str());
+		Save();
+		return true;
+	}
+
+	bool Initialize(const std::string& named_data_path)
+	{
+		Error error;
+		const std::string data_path = named_data_path.empty() ? PlayerDataFolder::Find() : named_data_path;
+		if (data_path.empty())
+		{
+			lucent::error("avpe-settings", "this system names no folder for the player's data");
+			return false;
+		}
+		if (!FileSystem::EnsureDirectoryExists(data_path.c_str(), true, &error))
 		{
 			lucent::error("avpe-settings", "could not create data root: {}", error.GetDescription());
 			return false;

@@ -1,3 +1,9 @@
 [submodule "3rdparty/lucent"]
 	path = 3rdparty/lucent
 	url = https://github.com/SomeoneIsWorking/lucent.git
+[submodule "3rdparty/setup-ui"]
+	path = 3rdparty/setup-ui
+	url = https://github.com/SomeoneIsWorking/setup-ui.git
+[submodule "3rdparty/RmlUi"]
+	path = 3rdparty/RmlUi
+	url = https://github.com/mikke89/RmlUi.git

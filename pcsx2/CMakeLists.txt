@@ -171,6 +171,8 @@ set(pcsx2Sources
 	AVPE/MissionSelection.cpp
 	AVPE/ControlsPage.cpp
 	AVPE/MenuPage.cpp
+	AVPE/PlayerDataFolder.cpp
+	AVPE/PlayerFiles.cpp
 	AVPE/PlayerSettings.cpp
 	AVPE/SettingsPage.cpp
 	AVPE/NativeUnitCommands.cpp

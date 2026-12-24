@@ -3,6 +3,7 @@
 #include "AVPE/NativeTitleTransition.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameIdentity.h"
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "R5900.h"
@@ -16,8 +17,6 @@ namespace AVPE::NativeTitleTransition
 {
 	namespace
 	{
-		constexpr std::string_view TargetSerial = "SLUS-20147";
-		constexpr u32 TargetCrc = 0x64DA78A3;
 		constexpr u32 PressStartItemActivatedPc = Symbol::ItemActivated__15GPressStartMenuFP9GMenuItem;
 		constexpr u32 ProfileMenuCreatePc = Symbol::Create__12GProfileMenuFP7GObject8HGOBJECTP14ClassTypeEntryP16EditableFillDataP15CLoadSaveBuffer;
 		constexpr u32 PressStartMenuVtable = Symbol::__vt__15GPressStartMenu;
@@ -36,8 +35,8 @@ namespace AVPE::NativeTitleTransition
 
 		bool IsSupportedTarget()
 		{
-			return IsControlTest() && VMManager::GetDiscSerial() == TargetSerial &&
-			       VMManager::GetDiscCRC() == TargetCrc;
+			return IsControlTest() && VMManager::GetDiscSerial() == GameIdentity::Serial &&
+			       VMManager::GetDiscCRC() == GameIdentity::ProgramSum;
 		}
 
 		void RecordPressStartEntry()

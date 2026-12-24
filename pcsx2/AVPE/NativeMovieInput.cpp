@@ -2,6 +2,7 @@
 
 #include "AVPE/NativeMovieInput.h"
 
+#include "AVPE/GameIdentity.h"
 #include "AVPE/LoadPace.h"
 #include "AVPE/NativeWideView.h"
 
@@ -27,7 +28,7 @@ namespace AVPE::NativeMovieInput
 
 		bool IsSupportedTarget()
 		{
-			return VMManager::GetDiscSerial() == "SLUS-20147" && VMManager::GetDiscCRC() == 0x64DA78A3;
+			return VMManager::GetDiscSerial() == GameIdentity::Serial && VMManager::GetDiscCRC() == GameIdentity::ProgramSum;
 		}
 	} // namespace
 

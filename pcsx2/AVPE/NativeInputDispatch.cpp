@@ -3,6 +3,7 @@
 #include "AVPE/NativeInputDispatch.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameIdentity.h"
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeInputCallbacks.h"
@@ -22,8 +23,6 @@ namespace AVPE::NativeInputDispatch
 	namespace
 	{
 		constexpr std::string_view kSchema = "avpe-input-dispatch-v2";
-		constexpr std::string_view kTargetSerial = "SLUS-20147";
-		constexpr u32 kTargetCrc = 0x64DA78A3;
 		constexpr u32 kInputProcessPc = Symbol::Process__12GInputDeviceFv;
 		constexpr u32 kCallbackDispatchPc = Symbol::GInputDevice_Process_callback;
 		constexpr u32 kCallbackDispatchReturnPc = Symbol::GInputDevice_Process_callback_ret;
@@ -108,7 +107,7 @@ namespace AVPE::NativeInputDispatch
 
 		bool IsTargetRecognized()
 		{
-			return VMManager::GetDiscSerial() == kTargetSerial && VMManager::GetDiscCRC() == kTargetCrc;
+			return VMManager::GetDiscSerial() == GameIdentity::Serial && VMManager::GetDiscCRC() == GameIdentity::ProgramSum;
 		}
 
 		bool IsEnabled()

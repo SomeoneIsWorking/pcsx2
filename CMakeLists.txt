@@ -61,6 +61,11 @@ endif()
 # AVPE (fork-local): loopback control channel dependency
 add_subdirectory(3rdparty/lucent EXCLUDE_FROM_ALL)
 
+# AVPE (fork-local): the first-run setup screen, with SDL3 and Freetype from above
+if(ENABLE_QT_UI)
+	add_subdirectory(3rdparty/setup-ui EXCLUDE_FROM_ALL)
+endif()
+
 # tests
 if(ENABLE_TESTS)
 	add_subdirectory(3rdparty/googletest)

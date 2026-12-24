@@ -3,6 +3,7 @@
 #include "AVPE/NativeAssetByteTrace.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameIdentity.h"
 #include "AVPE/NativeConfig.h"
 #include "CDVD/IsoReader.h"
 #include "VMManager.h"
@@ -23,7 +24,6 @@ namespace AVPE::NativeAssetByteTrace
 	namespace
 	{
 		constexpr std::string_view kSchema = "avpe-asset-byte-trace-v1";
-		constexpr std::string_view kTargetSerial = "SLUS-20147";
 		constexpr size_t kSectorSize = 2048;
 		constexpr size_t kChunksPerFile = 16;
 		constexpr size_t kMaximumFiles = 32;
@@ -185,7 +185,7 @@ namespace AVPE::NativeAssetByteTrace
 
 	bool IsEnabled()
 	{
-		return IsControlTest() && VMManager::GetDiscSerial() == kTargetSerial && Mode().has_value();
+		return IsControlTest() && VMManager::GetDiscSerial() == GameIdentity::Serial && Mode().has_value();
 	}
 
 	void RegisterOpticalFile(const std::string_view guest_path)
@@ -277,7 +277,7 @@ namespace AVPE::NativeAssetByteTrace
 		std::string body = "{\"schema\":\"" + std::string(kSchema) + "\",\"enabled\":";
 		body += IsEnabled() ? "true" : "false";
 		body += ",\"target_recognized\":";
-		body += VMManager::GetDiscSerial() == kTargetSerial ? "true" : "false";
+		body += VMManager::GetDiscSerial() == GameIdentity::Serial ? "true" : "false";
 		body += ",\"mode\":\"" + std::string(mode.value_or("disabled")) + "\"";
 		body += ",\"dropped_files\":" + std::to_string(s_dropped_files);
 		body += ",\"dropped_bytes\":" + std::to_string(s_dropped_bytes);

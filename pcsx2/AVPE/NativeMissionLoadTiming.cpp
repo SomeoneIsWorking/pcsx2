@@ -3,6 +3,7 @@
 #include "AVPE/NativeMissionLoadTiming.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameIdentity.h"
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/LoadTimingPoint.h"
@@ -21,8 +22,6 @@ namespace AVPE::NativeMissionLoadTiming
 	namespace
 	{
 		constexpr std::string_view kSchema = "avpe-mission-load-timing-v2";
-		constexpr std::string_view kTargetSerial = "SLUS-20147";
-		constexpr u32 kTargetCrc = 0x64DA78A3;
 		constexpr std::string_view kMissionPath = "M01/background.tbd";
 		constexpr u32 kShellLoadLevelPc = Symbol::ShellLoadLevel__6CShellFPCc;
 		// Grounded post-load boundary: ShellLoadLevel calls CTbdFile::Load at
@@ -63,7 +62,7 @@ namespace AVPE::NativeMissionLoadTiming
 
 		bool IsTargetRecognized()
 		{
-			return VMManager::GetDiscSerial() == kTargetSerial && VMManager::GetDiscCRC() == kTargetCrc;
+			return VMManager::GetDiscSerial() == GameIdentity::Serial && VMManager::GetDiscCRC() == GameIdentity::ProgramSum;
 		}
 
 		bool IsEnabled()

@@ -1,7 +1,9 @@
 // Standalone AVPE frontend. PCSX2 is linked as an emulation-core library.
+#include "pcsx2-avpe/FirstRun.h"
 #include "pcsx2-avpe/Runtime.h"
 #include "pcsx2-avpe/Settings.h"
 
+#include "pcsx2/AVPE/NativeConfig.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/VMManager.h"
 
@@ -16,6 +18,7 @@
 #include <locale>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -25,6 +28,8 @@ namespace
 		std::string data_path;
 		std::string log_path;
 		std::string import_card;
+		std::string game;
+		std::string bios;
 		bool test_config = false;
 	};
 
@@ -32,7 +37,7 @@ namespace
 	{
 		std::fprintf(stderr,
 			"Usage: %s [-datapath PATH] [-logfile PATH] [-fastboot|-slowboot] "
-			"[-fullscreen|-nofullscreen] [--test-config] [--] GAME\n"
+			"[-fullscreen|-nofullscreen] [--test-config] [--game=DISC] [--bios=BIOS] [[--] DISC]\n"
 			"       %s [-datapath PATH] -import-card CARD.ps2\n",
 			program, program);
 	}
@@ -40,6 +45,10 @@ namespace
 	std::optional<CommandLine> ParseCommandLine(const int argc, char** argv)
 	{
 		CommandLine command;
+		command.boot.fast_boot = true;
+		// RecompLauncher's screen for the sofa.
+		if (const char* const mode = AVPE::NativeConfig::HostVariable("RECOMPLAUNCHER_MODE"); mode != nullptr && std::string_view(mode) == "bigpicture")
+			command.boot.fullscreen = true;
 		bool options = true;
 		for (int index = 1; index < argc; ++index)
 		{
@@ -63,6 +72,10 @@ namespace
 				command.boot.fullscreen = true;
 			else if (options && argument == "-nofullscreen")
 				command.boot.fullscreen = false;
+			else if (options && argument.starts_with("--game="))
+				command.game = argument.substr(std::string_view("--game=").size());
+			else if (options && argument.starts_with("--bios="))
+				command.bios = argument.substr(std::string_view("--bios=").size());
 			else if (options && argument == "--test-config")
 				command.test_config = true;
 			else if (options && (argument == "-help" || argument == "--help"))
@@ -95,10 +108,14 @@ int main(int argc, char* argv[])
 #endif
 	QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
 		Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
+#ifdef __linux__
+	// The desktop's own file picker; Qt shows its own where the desktop has none.
+	setenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal", 0);
+#endif
 	QApplication application(argc, argv);
 	application.setApplicationName(QStringLiteral("AVP: Extinction"));
 
-	const std::optional<CommandLine> command = ParseCommandLine(argc, argv);
+	std::optional<CommandLine> command = ParseCommandLine(argc, argv);
 	if (!command.has_value())
 		return EXIT_FAILURE;
 	if (!AVPE::Settings::Initialize(command->data_path))
@@ -116,13 +133,6 @@ int main(int argc, char* argv[])
 		AVPE::Settings::Shutdown();
 		return imported ? EXIT_SUCCESS : EXIT_FAILURE;
 	}
-	if (command->boot.filename.empty())
-	{
-		lucent::error("avpe", "no game path was supplied");
-		AVPE::Settings::Shutdown();
-		return EXIT_FAILURE;
-	}
-
 	const char* hardware_error = nullptr;
 	if (!VMManager::PerformEarlyHardwareChecks(&hardware_error))
 	{
@@ -130,6 +140,15 @@ int main(int argc, char* argv[])
 		AVPE::Settings::Shutdown();
 		return EXIT_FAILURE;
 	}
+
+	const std::optional<AVPE::FirstRun::Ready> ready = AVPE::FirstRun::Prepare(application,
+		{.disc = command->game, .bios = command->bios, .unjudged_disc = command->boot.filename});
+	if (!ready.has_value())
+	{
+		AVPE::Settings::Shutdown();
+		return EXIT_FAILURE;
+	}
+	command->boot.filename = ready->disc;
 
 	int result;
 	{

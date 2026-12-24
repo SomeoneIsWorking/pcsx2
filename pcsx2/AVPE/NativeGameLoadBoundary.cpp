@@ -3,6 +3,7 @@
 #include "AVPE/NativeGameLoadBoundary.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameIdentity.h"
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/LoadTimingPoint.h"
@@ -20,8 +21,6 @@ namespace AVPE::NativeGameLoadBoundary
 {
 	namespace
 	{
-		constexpr std::string_view TargetSerial = "SLUS-20147";
-		constexpr u32 TargetCrc = 0x64DA78A3;
 		constexpr u32 ProfileSingletonAddress = Symbol::pThe__8CProfile;
 		constexpr u32 LoadPacifyProcessPc = Symbol::Process__15GLoadPacifyMenuFv;
 		constexpr u32 LoadGameEntryPc = Symbol::LoadGame__8CProfileFi;
@@ -41,8 +40,8 @@ namespace AVPE::NativeGameLoadBoundary
 
 		bool IsSupportedTarget()
 		{
-			return IsControlTest() && VMManager::GetDiscSerial() == TargetSerial &&
-			       VMManager::GetDiscCRC() == TargetCrc;
+			return IsControlTest() && VMManager::GetDiscSerial() == GameIdentity::Serial &&
+			       VMManager::GetDiscCRC() == GameIdentity::ProgramSum;
 		}
 
 		bool IsCurrentProfile()

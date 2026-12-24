@@ -24,4 +24,7 @@ namespace AVPE::NativeConfig
 
 	std::string_view NativeAssetRoot();
 	std::string_view NativeAssetManifestSha256();
+
+	// The desktop's and the launcher's own variables, such as HOME; null when unset. Needs no Initialize.
+	const char* HostVariable(const char* name);
 } // namespace AVPE::NativeConfig

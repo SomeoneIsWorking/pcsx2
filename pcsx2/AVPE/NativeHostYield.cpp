@@ -2,6 +2,7 @@
 
 #include "AVPE/NativeHostYield.h"
 
+#include "AVPE/GameIdentity.h"
 #include "AVPE/GuestSymbols.h"
 
 #include "Host.h"
@@ -14,8 +15,6 @@ namespace AVPE::NativeHostYield
 	namespace
 	{
 		constexpr u32 MissionGoalsWaitLoopPc = Symbol::GExitMissionGoalsButton_ct_wait_loop;
-		constexpr const char* TargetSerial = "SLUS-20147";
-		constexpr u32 TargetCrc = 0x64DA78A3;
 		std::atomic<u32> s_pending_requests{0};
 	} // namespace
 
@@ -37,7 +36,7 @@ namespace AVPE::NativeHostYield
 	void ObserveEeExecution(const u32 pc)
 	{
 		if (pc != MissionGoalsWaitLoopPc || s_pending_requests.load(std::memory_order_acquire) == 0 ||
-			VMManager::GetDiscSerial() != TargetSerial || VMManager::GetDiscCRC() != TargetCrc)
+			VMManager::GetDiscSerial() != GameIdentity::Serial || VMManager::GetDiscCRC() != GameIdentity::ProgramSum)
 		{
 			return;
 		}

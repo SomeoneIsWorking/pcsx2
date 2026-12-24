@@ -7,7 +7,13 @@
 
 namespace AVPE::Settings
 {
+	// An empty path is the player's own data folder.
 	bool Initialize(const std::string& data_path);
+	// The disc the player chose; it stays where it is.
+	std::string Disc();
+	void KeepDisc(const std::string& path);
+	bool HasBios();
+	bool KeepBios(const std::string& path);
 	// The game finds a card it can save to from its first look.
 	void PrepareSaves();
 	// Takes over the saves on a memory card image the player names.

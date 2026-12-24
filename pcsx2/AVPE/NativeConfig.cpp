@@ -133,4 +133,9 @@ namespace AVPE::NativeConfig
 	{
 		return GetSettings().native_asset_manifest_sha256;
 	}
+
+	const char* HostVariable(const char* const name)
+	{
+		return std::getenv(name);
+	}
 } // namespace AVPE::NativeConfig

@@ -3,6 +3,7 @@
 #include "AVPE/NativeLoadTiming.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameIdentity.h"
 #include "AVPE/LoadTimingPoint.h"
 #include "AVPE/NativeConfig.h"
 #include "VMManager.h"
@@ -16,7 +17,6 @@ namespace AVPE::NativeLoadTiming
 	namespace
 	{
 		constexpr std::string_view kSchema = "avpe-load-timing-v1";
-		constexpr std::string_view kTargetSerial = "SLUS-20147";
 
 		std::mutex s_mutex;
 		std::optional<LoadTimingPoint::Point> s_start;
@@ -34,7 +34,7 @@ namespace AVPE::NativeLoadTiming
 
 		bool IsEnabled()
 		{
-			return IsControlTest() && VMManager::GetDiscSerial() == kTargetSerial && Mode().has_value();
+			return IsControlTest() && VMManager::GetDiscSerial() == GameIdentity::Serial && Mode().has_value();
 		}
 
 		std::string_view BackendName(const Backend backend)
@@ -143,7 +143,7 @@ namespace AVPE::NativeLoadTiming
 		std::string body = "{\"schema\":\"" + std::string(kSchema) + "\",\"enabled\":";
 		body += IsEnabled() ? "true" : "false";
 		body += ",\"target_recognized\":";
-		body += VMManager::GetDiscSerial() == kTargetSerial ? "true" : "false";
+		body += VMManager::GetDiscSerial() == GameIdentity::Serial ? "true" : "false";
 		body += ",\"byte_trace_disabled\":";
 		body += byte_trace_disabled ? "true" : "false";
 		body += ",\"mode\":\"" + std::string(mode.value_or("disabled")) + "\"";

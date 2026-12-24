@@ -3,6 +3,7 @@
 #include "AVPE/NativeAssets.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameIdentity.h"
 #include "AVPE/NativeAssetByteTrace.h"
 #include "AVPE/NativeCdvdCompletion.h"
 #include "AVPE/NativeConfig.h"
@@ -22,7 +23,6 @@ namespace AVPE::NativeAssets
 {
 	namespace
 	{
-		constexpr std::string_view kTargetSerial = "SLUS-20147";
 		constexpr size_t kMaximumObservedPaths = 128;
 		constexpr u32 kNativeCdvdLsnBegin = 0xe0000000;
 		constexpr u32 kNativeCdvdLsnEnd = 0xf0000000;
@@ -55,7 +55,7 @@ namespace AVPE::NativeAssets
 
 		bool IsTargetRecognized()
 		{
-			return VMManager::GetDiscSerial() == kTargetSerial;
+			return VMManager::GetDiscSerial() == GameIdentity::Serial;
 		}
 
 		OpenObservation* FindObservation(const std::string_view path)

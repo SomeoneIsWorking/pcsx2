@@ -2,6 +2,7 @@
 
 #include "AVPE/NativeProfileContract.h"
 
+#include "AVPE/GameIdentity.h"
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "R5900.h"
@@ -15,8 +16,6 @@ namespace AVPE::NativeProfileContract
 {
 	namespace
 	{
-		constexpr std::string_view kTargetSerial = "SLUS-20147";
-		constexpr u32 kTargetCrc = 0x64DA78A3;
 		constexpr u32 kProfileSingletonAddress = Symbol::pThe__8CProfile;
 		constexpr u32 kMaximumPayloadBytes = 0x2000;
 		constexpr u32 kProfilePayloadBytes = 0x20;
@@ -47,7 +46,7 @@ namespace AVPE::NativeProfileContract
 
 	std::optional<Snapshot> CaptureCurrent()
 	{
-		if (VMManager::GetDiscSerial() != kTargetSerial || VMManager::GetDiscCRC() != kTargetCrc)
+		if (VMManager::GetDiscSerial() != GameIdentity::Serial || VMManager::GetDiscCRC() != GameIdentity::ProgramSum)
 			return std::nullopt;
 
 		u32 profile = 0;

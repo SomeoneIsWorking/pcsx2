@@ -3,6 +3,7 @@
 #include "AVPE/NativeGameSaveBoundary.h"
 
 #include "AVPE/AVPE.h"
+#include "AVPE/GameIdentity.h"
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/LoadTimingPoint.h"
@@ -24,8 +25,6 @@ namespace AVPE::NativeGameSaveBoundary
 {
 	namespace
 	{
-		constexpr std::string_view TargetSerial = "SLUS-20147";
-		constexpr u32 TargetCrc = 0x64DA78A3;
 		constexpr u32 ProfileSingletonAddress = Symbol::pThe__8CProfile;
 		constexpr u32 SavePacifyProcessPc = Symbol::Process__15GSavePacifyMenuFv;
 		constexpr u32 SaveGameEntryPc = Symbol::SaveGame__8CProfileFPCcPCcii;
@@ -48,8 +47,8 @@ namespace AVPE::NativeGameSaveBoundary
 
 		bool IsSupportedTarget()
 		{
-			return IsControlTest() && VMManager::GetDiscSerial() == TargetSerial &&
-			       VMManager::GetDiscCRC() == TargetCrc;
+			return IsControlTest() && VMManager::GetDiscSerial() == GameIdentity::Serial &&
+			       VMManager::GetDiscCRC() == GameIdentity::ProgramSum;
 		}
 
 		bool IsCurrentProfile()
