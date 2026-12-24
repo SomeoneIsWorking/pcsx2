@@ -117,12 +117,16 @@ namespace AVPE
 	{
 		VMBootResult result = VMManager::Initialize(parameters, error);
 #ifdef _WIN32
-		// Of the graphics systems Windows has, the core tries only the one it holds for the best. The next that works is kept.
-		if (result != VMBootResult::StartupFailure ||
-			Host::GetBaseIntSettingValue("EmuCore/GS", "Renderer", static_cast<int>(GSRendererType::Auto)) != static_cast<int>(GSRendererType::Auto))
+		// Of the graphics systems Windows has, the core tries only the one it is set to, or the one it holds for the best. The next
+		// that works is kept; when that one fails on a later start, a new graphics card for one, the search begins again.
+		if (result != VMBootResult::StartupFailure)
 			return result;
-		for (const GSRendererType renderer : {GSRendererType::VK, GSRendererType::DX11})
+		const auto failed = static_cast<GSRendererType>(
+			Host::GetBaseIntSettingValue("EmuCore/GS", "Renderer", static_cast<int>(GSRendererType::Auto)));
+		for (const GSRendererType renderer : {GSRendererType::Auto, GSRendererType::VK, GSRendererType::DX11})
 		{
+			if (renderer == failed)
+				continue;
 			lucent::warn("avpe-core", "no start: {}; trying {}", error->GetDescription(), Pcsx2Config::GSOptions::GetRendererName(renderer));
 			Host::SetBaseIntSettingValue("EmuCore/GS", "Renderer", static_cast<int>(renderer));
 			result = VMManager::Initialize(parameters, error);
