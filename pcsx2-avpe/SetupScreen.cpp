@@ -38,9 +38,10 @@ namespace AVPE::SetupScreen
 #endif
 		}
 
-		std::string Utf8Of(const std::filesystem::path& path)
+		// With the system's own separators, which Qt does not use and a long name on Windows needs.
+		std::string Utf8Of(std::filesystem::path path)
 		{
-			const std::u8string name = path.u8string();
+			const std::u8string name = path.make_preferred().u8string();
 			return std::string(name.begin(), name.end());
 		}
 

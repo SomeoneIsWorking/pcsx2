@@ -1813,7 +1813,7 @@ InputManager::GenericInputBindingMapping InputManager::GetGenericBindingMapping(
 	{
 		for (u32 i = FIRST_EXTERNAL_INPUT_SOURCE; i < LAST_EXTERNAL_INPUT_SOURCE; i++)
 		{
-			if (s_input_sources[i]->IsInitialized() && s_input_sources[i]->GetGenericBindingMapping(device, &mapping))
+			if (s_input_sources[i] && s_input_sources[i]->IsInitialized() && s_input_sources[i]->GetGenericBindingMapping(device, &mapping))
 				break;
 		}
 	}
@@ -1830,13 +1830,7 @@ template <typename T>
 void InputManager::UpdateInputSourceState(SettingsInterface& si, std::unique_lock<std::mutex>& settings_lock, InputSourceType type)
 {
 	if (!s_input_sources[static_cast<u32>(type)])
-	{
-		std::unique_ptr<InputSource> source = std::make_unique<T>();
-		if (!source->Initialize(si, settings_lock))
-			Console.Error("(InputManager) Source '%s' failed to initialize.", InputSourceToString(type));
-
-		s_input_sources[static_cast<u32>(type)] = std::move(source);
-	}
+		s_input_sources[static_cast<u32>(type)] = std::make_unique<T>(); // starts below, and only when it is wanted
 
 	const bool enabled = IsInputSourceEnabled(si, type);
 	if (enabled)

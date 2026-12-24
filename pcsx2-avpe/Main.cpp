@@ -8,6 +8,7 @@
 #include "pcsx2/VMManager.h"
 
 #include "common/CrashHandler.h"
+#include "common/Path.h"
 
 #include <lucent/log.h>
 
@@ -89,7 +90,7 @@ namespace
 			else if (options && argument == "-nofullscreen")
 				command.boot.fullscreen = false;
 			else if (options && argument.starts_with("--game="))
-				command.game = argument.substr(std::string_view("--game=").size());
+				command.game = Path::ToNativePath(argument.substr(std::string_view("--game=").size()));
 			else if (options && argument.starts_with("--bios="))
 				command.bios = argument.substr(std::string_view("--bios=").size());
 			else if (options && argument == "--test-config")
@@ -105,7 +106,7 @@ namespace
 				return std::nullopt;
 			}
 			else if (command.boot.filename.empty())
-				command.boot.filename = argument;
+				command.boot.filename = Path::ToNativePath(argument);
 			else
 			{
 				lucent::error("avpe", "multiple game paths were supplied");

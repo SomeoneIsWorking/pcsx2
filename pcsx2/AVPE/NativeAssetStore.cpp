@@ -106,7 +106,7 @@ namespace AVPE
 
 			CSha256 state;
 			Sha256_Init(&state);
-			std::array<Byte, kHashBufferBytes> buffer{};
+			std::vector<Byte> buffer(kHashBufferBytes);
 			for (;;)
 			{
 				input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));

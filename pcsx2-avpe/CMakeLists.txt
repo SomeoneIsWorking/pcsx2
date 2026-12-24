@@ -69,6 +69,7 @@ if(NOT WIN32 AND NOT APPLE)
 endif()
 if(WIN32)
 	target_sources(avpe PRIVATE windows/avpe.manifest windows/avpe.rc)
+	set_target_properties(avpe PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin") # where the resources are
 	qt6_import_plugins(avpe INCLUDE Qt6::QWindowsIntegrationPlugin) # for a static Qt
 	# The core opens it by name, beside the program.
 	get_target_property(avpe_shaderc Shaderc::shaderc_shared IMPORTED_LOCATION)

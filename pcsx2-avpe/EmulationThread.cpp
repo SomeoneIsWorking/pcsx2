@@ -6,6 +6,7 @@
 
 #include "pcsx2/AVPE/GuestClock.h"
 #include "pcsx2/AVPE/LoadPace.h"
+#include "pcsx2/Host.h"
 #include "pcsx2/VMManager.h"
 
 #include "common/Error.h"
@@ -112,6 +113,30 @@ namespace AVPE
 			m_event_loop->quit();
 	}
 
+	static VMBootResult Boot(const VMBootParameters& parameters, Error* const error)
+	{
+		VMBootResult result = VMManager::Initialize(parameters, error);
+#ifdef _WIN32
+		// Of the graphics systems Windows has, the core tries only the one it holds for the best. The next that works is kept.
+		if (result != VMBootResult::StartupFailure ||
+			Host::GetBaseIntSettingValue("EmuCore/GS", "Renderer", static_cast<int>(GSRendererType::Auto)) != static_cast<int>(GSRendererType::Auto))
+			return result;
+		for (const GSRendererType renderer : {GSRendererType::VK, GSRendererType::DX11})
+		{
+			lucent::warn("avpe-core", "no start: {}; trying {}", error->GetDescription(), Pcsx2Config::GSOptions::GetRendererName(renderer));
+			Host::SetBaseIntSettingValue("EmuCore/GS", "Renderer", static_cast<int>(renderer));
+			result = VMManager::Initialize(parameters, error);
+			if (result == VMBootResult::StartupSuccess)
+			{
+				Host::CommitBaseSettingChanges();
+				return result;
+			}
+		}
+		Host::RemoveBaseSettingValue("EmuCore/GS", "Renderer");
+#endif
+		return result;
+	}
+
 	void EmulationThread::run()
 	{
 		QEventLoop event_loop;
@@ -131,7 +156,7 @@ namespace AVPE
 		LoadPace::Process().Enable();
 		GuestClock::RunAtDeviceSpeed();
 		Error error;
-		const VMBootResult boot_result = VMManager::Initialize(*m_boot_parameters, &error);
+		const VMBootResult boot_result = Boot(*m_boot_parameters, &error);
 		m_boot_parameters.reset();
 		if (boot_result != VMBootResult::StartupSuccess)
 		{

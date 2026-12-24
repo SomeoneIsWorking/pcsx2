@@ -1282,6 +1282,7 @@ target_link_libraries(PCSX2_FLAGS INTERFACE
 )
 
 if(WIN32)
+	target_link_options(PCSX2_FLAGS INTERFACE /STACK:8388608) # what a thread has on Linux; Windows gives 1 MB
 	target_link_libraries(PCSX2_FLAGS INTERFACE
 		WIL::WIL
 		D3D12MemAlloc

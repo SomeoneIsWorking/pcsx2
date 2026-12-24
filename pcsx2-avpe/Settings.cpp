@@ -166,7 +166,7 @@ namespace AVPE::Settings
 	bool Initialize(const std::string& named_data_path, const std::string& bios)
 	{
 		Error error;
-		const std::string data_path = named_data_path.empty() ? PlayerDataFolder::Find() : named_data_path;
+		const std::string data_path = Path::ToNativePath(named_data_path.empty() ? PlayerDataFolder::Find() : named_data_path);
 		if (data_path.empty())
 		{
 			lucent::error("avpe-settings", "this system names no folder for the player's data");

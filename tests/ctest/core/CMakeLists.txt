@@ -49,8 +49,12 @@ add_pcsx2_test(core_test
 set_target_properties(core_test PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
+set(avpe_test_data "${CMAKE_BINARY_DIR}/avpe-test-data")
+if(CMAKE_CROSSCOMPILING)
+	set(avpe_test_data "avpe-test-data") # it runs on another computer, in a folder of its own
+endif()
 target_compile_definitions(core_test PRIVATE
-	AVPE_TEST_SCRATCH_ROOT="${CMAKE_BINARY_DIR}/avpe-test-data")
+	AVPE_TEST_SCRATCH_ROOT="${avpe_test_data}")
 
 set(multi_isa_sources
 	GS/swizzle_test_main.cpp
