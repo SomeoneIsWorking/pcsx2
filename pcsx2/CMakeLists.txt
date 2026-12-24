@@ -101,6 +101,7 @@ set(pcsx2Sources
 	AVPE/NativeSaveImport.cpp
 	AVPE/NativeSaveSearch.cpp
 	AVPE/NativeClock.cpp
+	AVPE/LoadPace.cpp
 	AVPE/LoadTimingPoint.cpp
 	AVPE/NativeAssetByteTrace.cpp
 	AVPE/NativeBiosEventStore.cpp

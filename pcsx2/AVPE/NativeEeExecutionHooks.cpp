@@ -6,6 +6,7 @@
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/ControlsPage.h"
 #include "AVPE/InputLayout.h"
+#include "AVPE/LoadPace.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeBiosTrace.h"
@@ -151,6 +152,8 @@ namespace AVPE::NativeEeExecutionHooks
 			NativeHostYield::ObserveEeExecution(pc);
 		if (NativeInputDispatch::ShouldInstrumentEePc(pc))
 			NativeInputDispatch::ObserveEeExecution(pc);
+		if (pc == MissionHud::FramePc)
+			LoadPace::Process().Beat();
 		if (pc == MissionHud::FramePc)
 			MissionHud::Process().BeginFrame(cpuRegs.GPR.n.a0.UL[0], MissionHud::Guest::Live());
 		if (pc == MissionHud::FramePc)

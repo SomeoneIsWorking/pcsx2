@@ -4,6 +4,7 @@
 #include "pcsx2-avpe/Runtime.h"
 #include "pcsx2-avpe/Settings.h"
 
+#include "pcsx2/AVPE/LoadPace.h"
 #include "pcsx2/VMManager.h"
 
 #include "common/Error.h"
@@ -121,6 +122,7 @@ namespace AVPE
 		}
 
 		Settings::PrepareSaves();
+		LoadPace::Process().Enable();
 		Error error;
 		const VMBootResult boot_result = VMManager::Initialize(*m_boot_parameters, &error);
 		m_boot_parameters.reset();

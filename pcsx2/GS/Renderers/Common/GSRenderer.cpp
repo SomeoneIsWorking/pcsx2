@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "AVPE/ControlsPage.h"
+#include "AVPE/LoadPace.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativePromptOverlay.h"
@@ -587,6 +588,7 @@ void GSRenderer::EndPresentFrame()
 		AVPE::MissionHud::Process().Render(*display);
 		AVPE::ControlsPage::Process().Render(*display);
 	}
+	AVPE::LoadPace::Process().RenderSign(static_cast<float>(g_gs_device->GetWindowWidth()), static_cast<float>(g_gs_device->GetWindowHeight()));
 	ImGuiManager::RenderOSD();
 	g_gs_device->EndPresent();
 	ImGuiManager::NewFrame();

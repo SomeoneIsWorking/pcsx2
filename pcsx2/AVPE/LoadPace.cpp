@@ -1,0 +1,53 @@
+// Runs the game's loads at the PC's speed. Fork-local.
+
+#include "AVPE/LoadPace.h"
+
+#include "ImGui/ImGuiManager.h"
+
+#include "imgui.h"
+
+#include <cmath>
+
+namespace AVPE
+{
+	namespace
+	{
+		LoadPace s_process_load_pace;
+	} // namespace
+
+	void LoadPace::Beat()
+	{
+		m_quiet = 0;
+		m_started.store(true, std::memory_order_relaxed);
+	}
+
+	std::optional<bool> LoadPace::Field()
+	{
+		if (!m_enabled.load(std::memory_order_relaxed))
+			return std::nullopt;
+		if (m_quiet < QuietFields)
+			m_quiet++;
+		const bool fast = m_quiet >= QuietFields;
+		if (fast == m_fast)
+			return std::nullopt;
+		m_fast = fast;
+		return fast;
+	}
+
+	void LoadPace::RenderSign(const float width, const float height) const
+	{
+		if (!IsStarting())
+			return;
+		constexpr const char* Sign = "Loading";
+		ImFont* const font = ImGuiManager::GetStandardFont();
+		const float size = std::round(height / 30.0f);
+		const ImVec2 text = font->CalcTextSizeA(size, FLT_MAX, 0.0f, Sign);
+		ImGui::GetBackgroundDrawList()->AddText(font, size, {std::round((width - text.x) * 0.5f), std::round((height - text.y) * 0.5f)},
+			IM_COL32(200, 205, 210, 255), Sign);
+	}
+
+	LoadPace& LoadPace::Process()
+	{
+		return s_process_load_pace;
+	}
+} // namespace AVPE

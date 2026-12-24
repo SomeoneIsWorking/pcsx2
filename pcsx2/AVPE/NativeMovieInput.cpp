@@ -2,6 +2,7 @@
 
 #include "AVPE/NativeMovieInput.h"
 
+#include "AVPE/LoadPace.h"
 #include "AVPE/NativeWideView.h"
 
 #include "AVPE/GuestSymbols.h"
@@ -194,6 +195,7 @@ namespace AVPE::NativeMovieInput
 			return;
 		if (pc == MovieLoopPc)
 		{
+			LoadPace::Process().Beat();
 			NativeWideView::Process().SetFilm(true);
 			s_cancellation.ObserveLoop(cpuRegs.GPR.n.s2.UL[0]);
 		}

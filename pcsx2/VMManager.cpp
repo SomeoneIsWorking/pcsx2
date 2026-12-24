@@ -4,6 +4,7 @@
 #include "Achievements.h"
 #include "AVPE/NativeAssets.h"
 #include "AVPE/EECallShuttle.h"
+#include "AVPE/LoadPace.h"
 #include "AVPE/NativeMovieInput.h"
 #include "BuildVersion.h"
 #include "CDVD/CDVD.h"
@@ -2940,6 +2941,11 @@ void VMManager::Internal::PollInputOnCPUThread()
 	Host::PumpMessagesOnCPUThread();
 	InputManager::PollSources();
 	AVPE::NativeMovieInput::PollOnCPUThread();
+	if (const std::optional<bool> fast = AVPE::LoadPace::Process().Field())
+	{
+		DevCon.WriteLn("AVPE: %s", *fast ? "loading, no speed limit" : "playing");
+		SetLimiterMode(*fast ? LimiterModeType::Unlimited : LimiterModeType::Nominal);
+	}
 
 	if (EmuConfig.EnableRecordingTools)
 	{
