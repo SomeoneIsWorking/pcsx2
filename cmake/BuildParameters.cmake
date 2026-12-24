@@ -8,6 +8,7 @@ include(GNUInstallDirs)
 #-------------------------------------------------------------------------------
 option(ENABLE_TESTS "Enables building the unit tests" ON)
 option(ENABLE_QT_UI "Enables building the PCSX2 Qt interface." ON)
+option(ENABLE_PCSX2_QT "Enables building PCSX2's own interface, which AVPE's control tests run in." ON)
 option(ENABLE_GSRUNNER "Enables building the GSRunner by default.  It can still be built with `make pcsx2-gsrunner` otherwise." OFF)
 option(LTO_PCSX2_CORE "Enable LTO/IPO/LTCG on the subset of pcsx2 that benefits most from it but not anything else")
 option(USE_VTUNE "Plug VTUNE to profile GS JIT.")
@@ -96,8 +97,8 @@ if("${CMAKE_HOST_SYSTEM_PROCESSOR}" STREQUAL "x86_64" OR "${CMAKE_HOST_SYSTEM_PR
 		list(APPEND PCSX2_DEFS __SSE4_1__=1)
 
 		if(USE_CLANG_CL)
-			# clang-cl => need to explicitly enable SSE4.1.
-			add_compile_options("-msse4.1")
+			# clang-cl => need to explicitly enable SSE4.1. llvm-ml takes -m for a target.
+			add_compile_options("$<$<NOT:$<COMPILE_LANGUAGE:ASM_MASM>>:-msse4.1>")
 		endif()
 	else()
 		# Multi-ISA => SSE4, otherwise native.

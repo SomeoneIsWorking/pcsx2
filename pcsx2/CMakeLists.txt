@@ -1293,7 +1293,7 @@ if(WIN32)
 		dxguid.lib
 		dinput8.lib
 		hid.lib
-		PowrProf.lib
+		powrprof.lib
 		d3dcompiler.lib
 		d3d11.lib
 		d3d12.lib
@@ -1302,7 +1302,7 @@ if(WIN32)
 		opengl32.lib
 		comsuppw.lib
 		dwmapi.lib
-		OneCore.lib
+		onecore.lib
 	)
 else()
 	target_link_libraries(PCSX2_FLAGS INTERFACE
@@ -1419,15 +1419,16 @@ function(setup_main_executable target)
 	get_property(PCSX2_SOURCE_DIR GLOBAL PROPERTY PCSX2_SOURCE_DIR)
 	get_property(PCSX2_METAL_SHADERS GLOBAL PROPERTY PCSX2_METAL_SHADERS)
 
-	if(WIN32)
+	if(WIN32 AND SETUP_STANDALONE)
+		# Brings its own manifest, icon and package.
+		set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
+	elseif(WIN32)
 		target_sources(${target} PRIVATE
 			${PCSX2_SOURCE_DIR}/windows/PCSX2.manifest
 			${PCSX2_SOURCE_DIR}/windows/PCSX2.rc
 		)
 		set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
-		if(NOT SETUP_STANDALONE)
-			install(TARGETS ${target} DESTINATION ${CMAKE_SOURCE_DIR}/bin)
-		endif()
+		install(TARGETS ${target} DESTINATION ${CMAKE_SOURCE_DIR}/bin)
 		if(MSVC)
 			install(FILES $<TARGET_PDB_FILE:${target}> DESTINATION ${CMAKE_SOURCE_DIR}/bin)
 		endif()

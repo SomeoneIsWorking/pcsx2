@@ -50,11 +50,13 @@ add_subdirectory(pcsx2)
 
 if(ENABLE_QT_UI)
 	add_subdirectory(pcsx2-avpe)
-	add_subdirectory(pcsx2-qt)
+	if(ENABLE_PCSX2_QT)
+		add_subdirectory(pcsx2-qt)
+	endif()
 endif()
 
 # Updater is Windows only for now.
-if (WIN32)
+if (WIN32 AND ENABLE_PCSX2_QT)
 	add_subdirectory(updater)
 endif()
 
@@ -62,8 +64,11 @@ endif()
 # The C++ library of the oldest system the package runs on has no std::format.
 set(LUCENT_FORMAT_BACKEND fmt CACHE STRING "Lucent formatting backend" FORCE)
 add_subdirectory(3rdparty/lucent EXCLUDE_FROM_ALL)
-if(NOT MSVC)
-	target_compile_options(lucent PRIVATE -fexceptions) # its sources throw, which this tree forbids itself
+# Its sources throw, which this tree forbids itself.
+if(MSVC)
+	target_compile_options(lucent PRIVATE /EHsc /U_HAS_EXCEPTIONS)
+else()
+	target_compile_options(lucent PRIVATE -fexceptions)
 endif()
 
 # AVPE (fork-local): the first-run setup screen, with SDL3 and Freetype from above

@@ -12,7 +12,7 @@
 #include <WS2tcpip.h>
 #include <iphlpapi.h>
 
-#include <Netcfgx.h>
+#include <netcfgx.h>
 #include <devguid.h>
 
 #include <tchar.h>

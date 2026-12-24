@@ -67,6 +67,14 @@ target_link_libraries(avpe PRIVATE
 if(NOT WIN32 AND NOT APPLE)
 	target_link_libraries(avpe PRIVATE Qt6::GuiPrivate)
 endif()
+if(WIN32)
+	target_sources(avpe PRIVATE windows/avpe.manifest windows/avpe.rc)
+	qt6_import_plugins(avpe INCLUDE Qt6::QWindowsIntegrationPlugin) # for a static Qt
+	# The core opens it by name, beside the program.
+	get_target_property(avpe_shaderc Shaderc::shaderc_shared IMPORTED_LOCATION)
+	get_filename_component(avpe_shaderc_folder "${avpe_shaderc}" DIRECTORY)
+	install(FILES "${avpe_shaderc_folder}/../bin/shaderc_shared.dll" DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT avpe)
+endif()
 target_compile_definitions(avpe PRIVATE QT_NO_EXCEPTIONS)
 
 fixup_file_properties(avpe)

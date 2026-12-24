@@ -13,9 +13,15 @@
 
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QApplication>
+#ifdef _WIN32
+#include <QtWidgets/QMessageBox>
+#endif
 
+#include <fmt/format.h>
+
+#include <clocale>
+#include <cstdio>
 #include <cstdlib>
-#include <locale>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,6 +46,16 @@ namespace
 			"[-fullscreen|-nofullscreen] [--test-config] [--game=DISC] [--bios=BIOS] [[--] DISC]\n"
 			"       %s [-datapath PATH] -import-card CARD.ps2\n",
 			program, program);
+	}
+
+	// A Windows program has no terminal, so there a window says why the game does not start.
+	int Refuse(const std::string& reason)
+	{
+		lucent::error("avpe", "{}", reason);
+#ifdef _WIN32
+		QMessageBox::critical(nullptr, QStringLiteral("Aliens Versus Predator: Extinction"), QString::fromStdString(reason));
+#endif
+		return EXIT_FAILURE;
 	}
 
 	std::optional<CommandLine> ParseCommandLine(const int argc, char** argv)
@@ -104,7 +120,8 @@ int main(int argc, char* argv[])
 {
 	CrashHandler::Install();
 #ifdef _WIN32
-	std::locale::global(std::locale(""));
+	// Letters as this program's file names have them; numbers stay as every file of the game writes them.
+	std::setlocale(LC_CTYPE, ".UTF-8");
 #endif
 	QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
 		Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
@@ -119,7 +136,7 @@ int main(int argc, char* argv[])
 	if (!command.has_value())
 		return EXIT_FAILURE;
 	if (!AVPE::Settings::Initialize(command->data_path, command->bios))
-		return EXIT_FAILURE;
+		return Refuse("The game cannot start: its own files are not beside it, or its folder for saves and settings cannot be written.");
 	if (!command->log_path.empty())
 		VMManager::Internal::SetFileLogPath(command->log_path);
 	if (command->test_config)
@@ -136,9 +153,8 @@ int main(int argc, char* argv[])
 	const char* hardware_error = nullptr;
 	if (!VMManager::PerformEarlyHardwareChecks(&hardware_error))
 	{
-		lucent::error("avpe", "host CPU is unsupported: {}", hardware_error ? hardware_error : "unknown reason");
 		AVPE::Settings::Shutdown();
-		return EXIT_FAILURE;
+		return Refuse(fmt::format("This computer's processor cannot run the game: {}", hardware_error ? hardware_error : "unknown reason"));
 	}
 
 	const std::optional<AVPE::FirstRun::Ready> ready = AVPE::FirstRun::Prepare(application,
@@ -158,5 +174,5 @@ int main(int argc, char* argv[])
 		runtime.Stop();
 	}
 	AVPE::Settings::Shutdown();
-	return result;
+	return result == EXIT_SUCCESS ? result : Refuse("The game stopped before it started. A newer graphics driver may help.");
 }
