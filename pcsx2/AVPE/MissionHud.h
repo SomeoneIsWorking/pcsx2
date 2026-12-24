@@ -75,6 +75,8 @@ namespace AVPE
 		// Host thread, with points normalized to the picture. True when the HUD took the input.
 		void Point(std::optional<NormalizedPoint> point);
 		bool Press(bool primary, NativeInput::SelectionMode mode);
+		// The primary button is up.
+		void Release();
 		bool Key(u32 key, bool shift = false);
 		// Both do nothing and tell so while this HUD is away.
 		bool AddToGroup(u32 group) const;
@@ -116,6 +118,8 @@ namespace AVPE
 			MissionHudModel model;
 			std::optional<NormalizedPoint> cursor;
 			std::optional<HudCommand> armed;
+			// What the primary button went down on, while it is.
+			HudTarget held;
 			// Waypoints given so far for the armed route.
 			u32 places = 0;
 			// The gathering that Tick sends has this many places.

@@ -93,6 +93,30 @@ namespace
 		EXPECT_EQ(layout.groups[0].right, layout.groups[0].left);
 	}
 
+	TEST(MissionHudTest, WhatTheFrameCoversDoesNotAnswerTheWorld)
+	{
+		for (const AVPE::HudFaction faction : {AVPE::HudFaction::Marines, AVPE::HudFaction::Predators, AVPE::HudFaction::Aliens})
+		{
+			MissionHudModel model = Selected(1);
+			model.faction = faction;
+			model.groups = {{{}, {1, 2, 3}, {}, {1}}};
+			const MissionHudLayout layout = MissionHudLayout::Make(Window, model);
+			const float bar = layout.bar.top;
+			// Both caps, 15 of their 18 units up, and not over them.
+			for (const float x : {layout.map_room.left + 20.0f, layout.resources.right - 20.0f})
+			{
+				EXPECT_EQ(layout.At(x, bar - 15.0f, model).kind, HudTarget::Kind::Bar);
+				EXPECT_EQ(layout.At(x, bar - 30.0f, model).kind, HudTarget::Kind::None);
+			}
+			// Between them there is only the ridge, and the tabs stand on it.
+			const float middle = layout.cells[0].left - 30.0f;
+			EXPECT_EQ(layout.At(middle, bar - 12.0f, model).kind, HudTarget::Kind::None);
+			EXPECT_FLOAT_EQ(layout.groups[1].bottom, bar - layout.RiseAt(middle));
+			EXPECT_EQ(layout.RiseAt(layout.groups[1].left), layout.RiseAt(middle));
+			EXPECT_EQ(layout.At(layout.groups[1].left + 1.0f, layout.groups[1].bottom - 1.0f, model), (HudTarget{HudTarget::Kind::Group, 1}));
+		}
+	}
+
 	TEST(MissionHudTest, AUnitTellsItsGroupsAndTheSelectedGroupIsKnown)
 	{
 		MissionHudModel model = Selected(2);

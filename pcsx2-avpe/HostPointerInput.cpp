@@ -98,6 +98,7 @@ namespace AVPE
 				return display.has_value() && (ControlsPage::Process().Press(point, *display) || SettingsPage::Process().Press(point, *display)); },
 			.point_mission_hud = [](const std::optional<NormalizedPoint> point) { MissionHud::Process().Point(point); },
 			.press_mission_hud = [](const bool primary, const NativeInput::SelectionMode mode) { return MissionHud::Process().Press(primary, mode); },
+			.release_mission_hud = [] { MissionHud::Process().Release(); },
 			.on_mission_hud = [] { return MissionHud::Process().IsUnderPointer(); },
 			.move_pointer = [](const float x, const float y) { return NativeInput::MoveAbsolute(x, y); },
 			.button_edge = [](const NativeInput::MouseButton button, const NativeInput::ButtonEdge edge, const NativeInput::SelectionMode selection) { return NativeInput::ApplyButtonEdge(button, edge, selection); },
@@ -298,6 +299,8 @@ namespace AVPE
 
 	bool HostPointerInput::Release(const Button button, const NativeInput::SelectionMode selection)
 	{
+		if (button == Button::Primary)
+			m_guest.release_mission_hud();
 		if (m_suppressed_double_click_releases.erase(button) != 0)
 		{
 			return true;

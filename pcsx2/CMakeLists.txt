@@ -185,6 +185,7 @@ set(pcsx2Sources
 	AVPE/GameDiscFiles.cpp
 	AVPE/PlayerSettings.cpp
 	AVPE/SettingsPage.cpp
+	AVPE/SvgArt.cpp
 	AVPE/NativeUnitCommands.cpp
 	AVPE/HudAnchors.cpp
 	AVPE/NativeWideView.cpp

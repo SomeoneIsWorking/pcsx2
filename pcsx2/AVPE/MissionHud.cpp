@@ -195,7 +195,7 @@ namespace AVPE
 		MissionPortraits::Subject filmed;
 		if (m_view.model.units.size() == 1 && !m_view.shop.open)
 			filmed = subjects.back();
-		const ImU32 background = MissionHudTheme::Of(m_view.model.faction).cell;
+		const ImU32 background = MissionHudTheme::Of(m_view.model.faction).ground;
 		// A layer is cleared to a quarter of what it is told.
 		const auto part = [background](const int shift) { return 4.0f * static_cast<float>((background >> shift) & 0xFF); };
 		MissionPortraits::Process().Step(MissionPortraits::Guest::Live(), m_view.model.shown, subjects, filmed,
@@ -242,6 +242,11 @@ namespace AVPE
 			return false;
 		const HudTarget target = TargetAt(view);
 		const bool on_map = target.kind == HudTarget::Kind::Minimap;
+		if (primary && target.kind != HudTarget::Kind::None)
+		{
+			std::lock_guard lock(m_mutex);
+			m_view.held = target;
+		}
 		if (!primary)
 		{
 			const bool on_place = on_map || target.kind == HudTarget::Kind::None;
@@ -321,6 +326,12 @@ namespace AVPE
 			}
 		}
 		return true;
+	}
+
+	void MissionHud::Release()
+	{
+		std::lock_guard lock(m_mutex);
+		m_view.held = {};
 	}
 
 	bool MissionHud::Key(const u32 key, const bool shift)
@@ -803,7 +814,7 @@ namespace AVPE
 		const View view = Capture();
 		if (!view.model.shown)
 			return;
-		MissionHudView::State state{.cursor = view.cursor, .armed = view.armed};
+		MissionHudView::State state{.cursor = view.cursor, .armed = view.armed, .held = view.held};
 		state.portrait = [](const u32 model, const u32 unit) {
 			const GSTexture* const picture = MissionPortraits::Process().Find({model, unit});
 			return picture == nullptr ? ImTextureID_Invalid : reinterpret_cast<ImTextureID>(picture->GetNativeHandle());

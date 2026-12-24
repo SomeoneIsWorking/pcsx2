@@ -4,6 +4,7 @@
 
 #include "AVPE/KeyBindings.h"
 #include "AVPE/MissionHudTheme.h"
+#include "AVPE/SvgArt.h"
 #include "ImGui/ImGuiManager.h"
 
 #include "imgui.h"
@@ -22,9 +23,25 @@ namespace AVPE::MissionHudView
 	{
 		constexpr ImU32 Green = IM_COL32(70, 190, 90, 255);
 		constexpr ImU32 ReserveBlue = IM_COL32(80, 160, 230, 255);
-		constexpr ImU32 BarBack = IM_COL32(40, 22, 22, 255);
+		constexpr ImU32 StepBack = IM_COL32(38, 30, 28, 255);
+		constexpr ImU32 StripBack = IM_COL32(0, 0, 0, 150);
 		constexpr float Pi = 3.14159265f;
 		constexpr std::array<const char*, 4> Stances{"Aggressive", "Defensive", "Stand Ground", "No Attack"};
+
+		// How a box answers now. The names are those of its drawings.
+		struct Look
+		{
+			// Hovered and held apply only to what can be used.
+			static const char* Of(const bool usable, const bool hot, const bool held, const bool in_force = false)
+			{
+				if (!usable)
+					return "barred";
+				if (in_force)
+					return hot ? "lit-hover" : "lit";
+				return !hot ? "plain" : held ? "press" :
+				                               "hover";
+			}
+		};
 
 		// A painter in design units around an origin.
 		struct Painter
@@ -33,7 +50,12 @@ namespace AVPE::MissionHudView
 			ImFont* font;
 			const MissionHudTheme& t;
 			float s;
+			// What the cursor is on, and what the button went down on.
+			HudTarget hot;
+			HudTarget held;
 
+			bool IsHot(const HudTarget& target) const { return hot == target; }
+			bool IsHeld(const HudTarget& target) const { return held == target && hot == target; }
 			ImVec2 Size(const std::string& text, const float size) const
 			{
 				return font->CalcTextSizeA(size * s, FLT_MAX, 0.0f, text.c_str());
@@ -51,44 +73,32 @@ namespace AVPE::MissionHudView
 				const float width = Size(text, size).x;
 				Text(x, y, text, width > room ? size * room / width : size, colour, 0.5f);
 			}
-			void Box(const DisplayRect& rect, const ImU32 fill, const ImU32 line, const float cut, const float width) const
+			std::string Art(const std::string& name) const { return std::string("hud/") + t.folder + "/" + name; }
+			void Box(const DisplayRect& place, const std::string& name) const { SvgArt::Process().DrawBox(draw, Art(name), place, s); }
+			void Order(const DisplayRect& place, const HudTarget& target, const bool usable = true, const bool in_force = false) const
 			{
-				const float c = cut * s;
-				if (t.shape == MissionHudTheme::Shape::Bone)
-				{
-					draw->AddRectFilled({rect.left, rect.top}, {rect.right, rect.bottom}, fill, c * 1.8f);
-					draw->AddRect({rect.left, rect.top}, {rect.right, rect.bottom}, line, c * 1.8f, width * s);
-					return;
-				}
-				std::array<ImVec2, 8> points{{{rect.left + c, rect.top}, {rect.right, rect.top}, {rect.right, rect.bottom - c},
-					{rect.right - c, rect.bottom}, {rect.left, rect.bottom}, {rect.left, rect.top + c}}};
-				int count = 6;
-				if (t.shape == MissionHudTheme::Shape::Blade)
-				{
-					points = {{{rect.left + c * 1.6f, rect.top}, {rect.right - c * 0.6f, rect.top}, {rect.right, rect.top + c * 1.6f}, {rect.right, rect.bottom - c * 0.6f},
-						{rect.right - c * 1.6f, rect.bottom}, {rect.left + c * 0.6f, rect.bottom}, {rect.left, rect.bottom - c * 1.6f}, {rect.left, rect.top + c * 0.6f}}};
-					count = 8;
-				}
-				draw->AddConvexPolyFilled(points.data(), count, fill);
-				draw->AddPolyline(points.data(), count, line, width * s, ImDrawFlags_Closed);
+				Box(place, std::string("box-") + Look::Of(usable, IsHot(target), IsHeld(target), in_force));
 			}
-			// The picture fills its box but for the corners' room.
-			bool Portrait(const DisplayRect& rect, const State& state, const u32 model, const u32 unit = 0, const bool dimmed = false) const
+			// A unit's picture on lit ground, over the whole place but for `strip` below, where its name goes. Its frame
+			// is drawn over it. Without a picture there is a person.
+			void Portrait(const DisplayRect& place, const float strip, const State& state, const u32 model, const u32 unit, const HudTarget& target,
+				const bool usable = true) const;
+			// Ten steps, none for nothing and the last only for all.
+			void Steps(const DisplayRect& place, const float share, const std::optional<ImU32> colour = std::nullopt) const
 			{
-				const ImTextureID picture = state.portrait ? state.portrait(model, unit) : ImTextureID_Invalid;
-				if (picture == ImTextureID_Invalid)
-					return false;
-				draw->AddImage(picture, {rect.left, rect.top}, {rect.right, rect.bottom}, {0.0f, 0.0f}, {1.0f, 1.0f},
-					dimmed ? IM_COL32(110, 110, 110, 255) : IM_COL32_WHITE);
-				return true;
-			}
-			void Bar(const DisplayRect& rect, const float share, const std::optional<ImU32> color = std::nullopt) const
-			{
+				constexpr int Count = 10;
+				const float gap = std::max(1.0f, std::round(1.2f * s));
 				const float filled = std::clamp(share, 0.0f, 1.0f);
-				draw->AddRectFilled({rect.left, rect.top}, {rect.right, rect.bottom}, BarBack);
-				draw->AddRectFilled({rect.left, rect.top}, {rect.left + (rect.right - rect.left) * filled, rect.bottom},
-					color.value_or(filled > 0.6f ? Green : filled > 0.3f ? t.accent :
-																		   t.bad));
+				const int lit = static_cast<int>(std::ceil(filled * static_cast<float>(Count) - 0.001f));
+				const float width = (place.right - place.left + gap) / static_cast<float>(Count);
+				const ImU32 fill = colour.value_or(filled > 0.6f ? Green : filled > 0.3f ? t.price :
+																						   t.bad);
+				for (int step = 0; step < Count; step++)
+				{
+					const float left = std::round(place.left + static_cast<float>(step) * width);
+					const float right = std::round(place.left + static_cast<float>(step + 1) * width) - gap;
+					draw->AddRectFilled({left, std::round(place.top)}, {std::max(right, left + 1.0f), std::round(place.bottom)}, step < lit ? fill : StepBack);
+				}
 			}
 		};
 
@@ -244,6 +254,32 @@ namespace AVPE::MissionHudView
 			}
 		};
 
+		void Painter::Portrait(const DisplayRect& place, const float strip, const State& state, const u32 model, const u32 unit, const HudTarget& target,
+			const bool usable) const
+		{
+			// The guest leaves this share of a picture's lower end empty.
+			constexpr float PictureEdge = 0.085f;
+			const float edge = 2.0f * s;
+			const ImU32 tint = usable ? IM_COL32_WHITE : IM_COL32(105, 105, 105, 255);
+			const DisplayRect room{place.left + edge, place.top + edge, place.right - edge, place.bottom - strip};
+			const float side = std::min(room.right - room.left, room.bottom - room.top);
+			const float middle = (place.left + place.right) * 0.5f;
+			const ImVec4 ground = ImGui::ColorConvertU32ToFloat4(t.ground);
+			const float shade = usable ? 1.0f : 105.0f / 255.0f;
+			draw->AddRectFilled({place.left, place.top}, {place.right, place.bottom}, ImGui::GetColorU32({ground.x * shade, ground.y * shade, ground.z * shade, 1.0f}));
+			const ImTextureID picture = state.portrait ? state.portrait(model, unit) : ImTextureID_Invalid;
+			if (picture != ImTextureID_Invalid)
+				draw->AddImage(picture, {middle - side * 0.5f, room.bottom - side}, {middle + side * 0.5f, room.bottom}, {PictureEdge * 0.5f, 0.0f}, {1.0f - PictureEdge * 0.5f, 1.0f - PictureEdge}, tint);
+			else
+				Icon{*this, {middle, (room.top + room.bottom) * 0.5f}}.Person(0.0f, 0.0f, side * 0.3f / s, usable ? t.text : t.dim);
+			if (const SvgArt::Picture* const cover = SvgArt::Process().Find(Art("tile-shade"), s))
+				draw->AddImage(cover->texture, {place.left, place.top}, {place.right, place.bottom});
+			if (strip > 0.0f)
+				draw->AddRectFilled({place.left, place.bottom - strip}, {place.right, place.bottom}, StripBack);
+			Box(place, std::string("tile-") + (usable && IsHeld(target) ? "press" : usable && IsHot(target) ? "hover" :
+																											  "plain"));
+		}
+
 		bool IsStanceInForce(const MissionHudModel& model, const HudCommand command)
 		{
 			const u32 stance = static_cast<u32>(command) - static_cast<u32>(HudCommand::Aggressive);
@@ -251,46 +287,39 @@ namespace AVPE::MissionHudView
 			       std::ranges::all_of(model.units, [stance](const MissionHudUnit& unit) { return unit.stance == stance; });
 		}
 
-		// Along the bar's upper edge, in the margin above everything else.
-		void DrawEdge(const Painter& p, const DisplayRect& bar)
+		// The caps, what repeats between them, and the well.
+		void DrawFrame(const Painter& p, const MissionHudLayout& layout, const bool wide_grid)
 		{
-			const float s = p.s;
-			switch (p.t.shape)
-			{
-				case MissionHudTheme::Shape::Plate:
-					for (float x = bar.left + 24.0f * s; x < bar.right; x += 48.0f * s)
-						p.draw->AddCircleFilled({x, bar.top + 5.0f * s}, 1.6f * s, p.t.line);
-					return;
-				case MissionHudTheme::Shape::Blade:
-					for (float x = bar.left; x < bar.right; x += 26.0f * s)
-						p.draw->AddTriangleFilled({x, bar.top}, {x + 20.0f * s, bar.top}, {x + 4.0f * s, bar.top + 7.0f * s}, p.t.line);
-					return;
-				case MissionHudTheme::Shape::Bone:
-					for (float x = bar.left; x < bar.right; x += 22.0f * s)
-					{
-						p.draw->AddBezierQuadratic({x, bar.top + 1.0f * s}, {x + 11.0f * s, bar.top + 13.0f * s}, {x + 22.0f * s, bar.top + 1.0f * s}, p.t.line, 2.0f * s);
-					}
-					return;
-			}
-		}
-
-		void DrawPanel(const Painter& p, const MissionHudLayout& layout)
-		{
-			// The guest draws the minimap itself, so the bar leaves that place open.
+			SvgArt& art = SvgArt::Process();
 			const DisplayRect& bar = layout.bar;
 			const DisplayRect& map = layout.minimap;
-			p.draw->AddRectFilled({bar.left, bar.top}, {bar.right, map.top}, p.t.panel);
-			p.draw->AddRectFilled({bar.left, map.bottom}, {bar.right, bar.bottom}, p.t.panel);
-			p.draw->AddRectFilled({bar.left, map.top}, {map.left, map.bottom}, p.t.panel);
-			p.draw->AddRectFilled({map.right, map.top}, {bar.right, map.bottom}, p.t.panel);
-			p.draw->AddRect({map.left, map.top}, {map.right, map.bottom}, p.t.line, 0.0f, 1.5f * p.s);
-			p.draw->AddLine({bar.left, bar.top}, {bar.right, bar.top}, p.t.line, 2.0f * p.s);
-			DrawEdge(p, bar);
-		}
-
-		DisplayRect Inset(const DisplayRect& rect, const float by)
-		{
-			return {rect.left + by, rect.top + by, rect.right - by, rect.bottom - by};
+			const DisplayRect& room = layout.map_room;
+			const float bottom = std::round(bar.bottom);
+			if (const SvgArt::Picture* const middle = art.Find(p.Art("middle"), p.s))
+			{
+				const float end = std::round(layout.cells[0].left);
+				const float top = bottom - static_cast<float>(middle->height);
+				p.draw->PushClipRect({bar.left, top}, {end, bottom});
+				for (float x = std::round(room.right + 2.0f * p.s); x < end; x += static_cast<float>(middle->width))
+					p.draw->AddImage(middle->texture, {x, top}, {x + static_cast<float>(middle->width), bottom});
+				p.draw->PopClipRect();
+			}
+			// The guest draws the minimap itself, in whole pixels of its own, so the left cap leaves its room open.
+			p.draw->AddRectFilled({room.left, room.top}, {room.right, map.top}, IM_COL32_BLACK);
+			p.draw->AddRectFilled({room.left, map.bottom}, {room.right, room.bottom}, IM_COL32_BLACK);
+			p.draw->AddRectFilled({room.left, map.top}, {map.left, map.bottom}, IM_COL32_BLACK);
+			p.draw->AddRectFilled({map.right, map.top}, {room.right, map.bottom}, IM_COL32_BLACK);
+			if (const SvgArt::Picture* const cap = art.Find(p.Art("left"), p.s))
+			{
+				const float left = std::round(bar.left);
+				p.draw->AddImage(cap->texture, {left, bottom - static_cast<float>(cap->height)}, {left + static_cast<float>(cap->width), bottom});
+			}
+			if (const SvgArt::Picture* const cap = art.Find(p.Art(wide_grid ? "right-shop" : "right"), p.s))
+			{
+				const float right = std::round(bar.right);
+				p.draw->AddImage(cap->texture, {right - static_cast<float>(cap->width), bottom - static_cast<float>(cap->height)}, {right, bottom});
+			}
+			p.Box(layout.well, "well");
 		}
 
 		void DrawGroupMarks(const Painter& p, const DisplayRect& tile, const MissionHudModel& model, const u32 handle)
@@ -301,12 +330,12 @@ namespace AVPE::MissionHudView
 			{
 				const DisplayRect& mark = marks[index];
 				const float size = mark.bottom - mark.top;
-				p.draw->AddRectFilled({mark.left, mark.top}, {mark.right - p.s, mark.bottom}, p.t.panel, 3.0f * p.s);
-				p.Text((mark.left + mark.right) * 0.5f, mark.top + size * 0.02f, std::to_string(groups[index] + 1), size * 0.85f / p.s, p.t.lit, 0.5f);
+				p.draw->AddRectFilled({mark.left, mark.top}, {mark.right - p.s, mark.bottom}, IM_COL32(0, 0, 0, 130), 3.0f * p.s);
+				p.Text((mark.left + mark.right) * 0.5f, mark.top + size * 0.02f, std::to_string(groups[index] + 1), size * 0.85f / p.s, p.t.accent, 0.5f);
 			}
 		}
 
-		void DrawSelection(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const State& state, const HudTarget& hot)
+		void DrawSelection(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const State& state)
 		{
 			if (model.units.empty())
 				return;
@@ -318,23 +347,21 @@ namespace AVPE::MissionHudView
 				const std::string name = model.lead_name.empty() ? MissionHudLayout::UnitName(lead.vtable) : model.lead_name;
 				const float side = area.bottom - area.top;
 				const DisplayRect frame{area.left, area.top, area.left + side, area.bottom};
-				p.Box(frame, p.t.cell, p.t.line, 5.0f, 1.5f);
-				if (!p.Portrait(Inset(frame, 5.0f * s), state, lead.model, lead.object))
-					Icon{p, {frame.left + side * 0.5f, frame.top + side * 0.5f}}.Person(0.0f, 0.0f, side * 0.28f / s, p.t.text);
+				p.Portrait(frame, 0.0f, state, lead.model, lead.object, HudTarget{HudTarget::Kind::Unit, 0});
 				DrawGroupMarks(p, frame, model, lead.handle);
-				const float left = frame.right + 12.0f * s;
+				const float left = frame.right + 16.0f * s;
 				p.Text(left, area.top, name, 26.0f, p.t.lit);
 				const float gap = 24.0f * s;
 				const float width = std::min(230.0f * s, model.lead_reserve ? (area.right - left - gap) * 0.5f : area.right - left);
 				const DisplayRect health{left, area.top + 40.0f * s, left + width, area.top + 50.0f * s};
-				p.Bar(health, lead.max_health > 0.0f ? lead.health / lead.max_health : 0.0f);
+				p.Steps(health, lead.max_health > 0.0f ? lead.health / lead.max_health : 0.0f);
 				char text[32];
 				std::snprintf(text, sizeof(text), "%.0f / %.0f", lead.health, lead.max_health);
 				p.Text(left, area.top + 54.0f * s, text, 18.0f, p.t.text);
 				if (const std::optional<MissionHudReserve>& reserve = model.lead_reserve)
 				{
 					const DisplayRect bar{health.right + gap, health.top, health.right + gap + width, health.bottom};
-					p.Bar(bar, reserve->amount / reserve->most, ReserveBlue);
+					p.Steps(bar, reserve->amount / reserve->most, ReserveBlue);
 					std::snprintf(text, sizeof(text), "%.0f / %.0f", reserve->amount, reserve->most);
 					p.Text(bar.left, area.top + 54.0f * s, text, 18.0f, p.t.text);
 					p.Text(bar.left, area.top + 82.0f * s, reserve->label, 16.0f, p.t.price);
@@ -343,34 +370,27 @@ namespace AVPE::MissionHudView
 					p.Text(left, area.top + 82.0f * s, Stances[lead.stance], 16.0f, p.t.price);
 				return;
 			}
-			p.Text(area.left, area.top, std::to_string(model.units.size()) + " units", 18.0f, p.t.lit);
+			p.Text(area.left, area.top, std::to_string(model.units.size()) + " units", 18.0f, p.t.accent);
 			for (size_t index = 0; index < layout.units.size() && index < model.units.size(); index++)
 			{
 				const DisplayRect& tile = layout.units[index];
 				const MissionHudUnit& unit = model.units[index];
-				const bool lit = hot == HudTarget{HudTarget::Kind::Unit, static_cast<u32>(index)};
 				const float width = tile.right - tile.left;
-				p.Box(tile, lit ? p.t.hot : p.t.cell, lit ? p.t.lit : p.t.line, 5.0f, 1.5f);
-				const Icon icon{p, {(tile.left + tile.right) * 0.5f, tile.top + width * 0.42f}};
-				const float inset = width * 0.13f;
-				if (!p.Portrait({tile.left + inset, tile.top + 3.0f * s, tile.right - inset, tile.top + 3.0f * s + width - 2.0f * inset}, state, unit.model))
-					icon.Person(0.0f, 0.0f, width * 0.26f / s, lit ? p.t.lit : p.t.text);
+				const float name_size = std::clamp(width / s / 6.0f, 9.5f, 14.0f);
+				const float steps_top = tile.bottom - (width > 60.0f * s ? 9.0f : 7.0f) * s;
+				const float strip = tile.bottom - steps_top + (name_size + 4.0f) * s;
+				p.Portrait(tile, strip, state, unit.model, 0, HudTarget{HudTarget::Kind::Unit, static_cast<u32>(index)});
 				DrawGroupMarks(p, tile, model, unit.handle);
-				const float bar_top = tile.bottom - 8.0f * s;
-				const float name_size = std::clamp(width / s / 6.0f, 10.5f, 14.0f);
-				// The name ends above the bar, in the small tiles of a large selection too.
-				p.FitText(icon.middle.x, std::min(tile.top + 3.0f * s + width * 0.75f, bar_top - (name_size * 1.2f + 1.0f) * s),
-					MissionHudLayout::UnitName(unit.vtable), name_size, width * 0.92f, p.t.text);
-				p.Bar({tile.left + 4.0f * s, bar_top, tile.right - 4.0f * s, tile.bottom - 4.0f * s},
+				p.FitText((tile.left + tile.right) * 0.5f, steps_top - (name_size * 1.2f + 1.5f) * s, MissionHudLayout::UnitName(unit.vtable), name_size, width * 0.9f, p.t.text);
+				p.Steps({tile.left + 5.0f * s, steps_top, tile.right - 5.0f * s, tile.bottom - 4.0f * s},
 					unit.max_health > 0.0f ? unit.health / unit.max_health : 0.0f);
 			}
 		}
 
-		void DrawOrders(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const State& state,
-			const HudTarget& hot)
+		void DrawOrders(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const State& state)
 		{
 			for (const DisplayRect& cell : layout.cells)
-				p.Box(cell, p.t.empty, p.t.empty_line, 5.0f, 1.0f);
+				p.Box(cell, "box-empty");
 			const auto commands = MissionHudLayout::Commands();
 			for (u32 index = 0; index < commands.size(); index++)
 			{
@@ -378,11 +398,7 @@ namespace AVPE::MissionHudView
 				if (!MissionHudLayout::Offers(model, info.command))
 					continue;
 				const DisplayRect& cell = layout.Cell(info);
-				const bool lit = hot == HudTarget{HudTarget::Kind::Order, index};
-				const bool active = state.armed == info.command || IsStanceInForce(model, info.command);
-				p.Box(cell, lit || active ? p.t.hot : p.t.cell, active ? p.t.accent : lit ? p.t.lit :
-																					   p.t.line,
-					5.0f, active ? 2.5f : 1.5f);
+				p.Order(cell, HudTarget{HudTarget::Kind::Order, index}, true, state.armed == info.command || IsStanceInForce(model, info.command));
 				Icon{p, {(cell.left + cell.right) * 0.5f + 2.0f * p.s, (cell.top + cell.bottom) * 0.5f + 3.0f * p.s}}.Draw(
 					info.command);
 				p.Text(cell.left + 6.0f * p.s, cell.top + 1.0f * p.s, KeyBindings::ShortLabel(KeyBindings::Process().KeyOf(KeyBindings::For(info.command))), 13.0f, p.t.text);
@@ -391,7 +407,7 @@ namespace AVPE::MissionHudView
 
 		// The units and upgrades on offer, in place of the orders.
 		void DrawOffers(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const MissionHudShop& shop,
-			const State& state, const HudTarget& hot)
+			const State& state)
 		{
 			const float s = p.s;
 			const float cell_size = (layout.cells[0].bottom - layout.cells[0].top) / s;
@@ -402,7 +418,7 @@ namespace AVPE::MissionHudView
 			for (const DisplayRect& cell : layout.cells)
 			{
 				if (cell.right > cell.left)
-					p.Box(cell, p.t.empty, p.t.empty_line, 5.0f, 1.0f);
+					p.Box(cell, "box-empty");
 			}
 			for (u32 index = 0; index < shop.items.size() && index < layout.cells.size(); index++)
 			{
@@ -415,45 +431,56 @@ namespace AVPE::MissionHudView
 				if (!is_unit && !upgrades)
 					continue;
 				const bool can_upgrade = upgrades && shop.CanUpgrade(model, index) == MissionHudShop::Refusal::None;
-				const bool upgrade_lit = can_upgrade && hot == HudTarget{HudTarget::Kind::Upgrade, index};
+				const bool upgrade_lit = can_upgrade && p.IsHot({HudTarget::Kind::Upgrade, index});
 				const bool can = orders ? shop.CanChoose(model, index) == MissionHudShop::Refusal::None : can_upgrade;
-				const bool lit = orders ? can && hot == HudTarget{HudTarget::Kind::Offer, index} : upgrade_lit;
 				const ImU32 ink = can ? p.t.text : p.t.dim;
 				const bool dimmed = !can && !(item.upgraded && !orders);
 				const bool corner = orders && upgrades;
-				p.Box(place, lit ? p.t.hot : can ? p.t.cell : p.t.empty, lit ? p.t.lit : can ? p.t.line : p.t.empty_line, 5.0f, 1.5f);
+				const HudTarget target{orders ? HudTarget::Kind::Offer : HudTarget::Kind::Upgrade, index};
 				const Icon icon{p, {(place.left + place.right) * 0.5f, (place.top + place.bottom) * 0.5f}};
-				const float side = place.bottom - place.top - (name_room + 1.0f) * s;
-				const float portrait_left = corner ? place.left + 2.0f * s : (place.left + place.right - side) * 0.5f;
-				if (is_unit && !p.Portrait({portrait_left, place.top + 2.0f * s, portrait_left + side, place.top + 2.0f * s + side}, state, item.Model(), 0, dimmed))
-					icon.Person(corner ? -7.0f : 0.0f, 0.0f, cell_size / 6.0f, ink);
-				else if (!is_unit)
+				if (is_unit)
+				{
+					p.Portrait(place, (name_room + 1.0f) * s, state, item.Model(), 0, target, !dimmed);
+				}
+				else
+				{
+					p.Order(place, target, can);
 					icon.Eye(cell_size / 5.0f, can ? p.t.lit : p.t.dim);
-				p.Text(place.left + 6.0f * s, place.top + 1.0f * s, std::string(1, MissionHudLayout::CellKey(index)), corner_text, ink);
+				}
+				// Over a picture the key and the price get a dark ground.
+				const auto corner_label = [&](const std::string& text, const float x, const float align, const ImU32 colour) {
+					const float width = p.Size(text, corner_text).x;
+					const float left = x - width * align;
+					if (is_unit)
+						p.draw->AddRectFilled({left - 3.0f * s, place.top + 2.5f * s}, {left + width + 3.0f * s, place.top + (corner_text + 4.0f) * s}, StripBack, 3.0f * s);
+					p.Text(left, place.top + 2.0f * s, text, corner_text, colour);
+				};
+				corner_label(std::string(1, MissionHudLayout::CellKey(index)), place.left + 7.0f * s, 0.0f, ink);
 				if (orders || upgrades)
-					p.Text(place.right - 4.0f * s, place.top + 1.0f * s, std::to_string(orders ? item.cost : item.upgrade_cost), corner_text, can ? p.t.price : p.t.dim, 1.0f);
+					corner_label(std::to_string(orders ? item.cost : item.upgrade_cost), place.right - 6.0f * s, 1.0f, can ? p.t.price : p.t.dim);
 				else if (item.upgraded)
 					Icon{p, {place.right - 13.0f * s, place.top + 13.0f * s}}.Tick(5.0f, Green);
-				p.FitText(icon.middle.x, place.bottom - name_room * s, is_unit ? item.good.name : item.good.upgrade_name, name_text, place.right - place.left - 6.0f * s, dimmed ? p.t.dim : p.t.text);
+				p.FitText(icon.middle.x, place.bottom - (name_room + 1.0f) * s, is_unit ? item.good.name : item.good.upgrade_name, name_text, place.right - place.left - 6.0f * s, dimmed ? p.t.dim : p.t.text);
 				if (corner)
 				{
 					const DisplayRect box{badge.left, badge.top, badge.right - 3.0f * s, badge.bottom - name_room * s};
 					const Icon arrow{p, {(box.left + box.right) * 0.5f, (box.top + box.bottom) * 0.5f}};
-					arrow.Arrow(0.0f, 0.5f, -Pi * 0.5f, cell_size / 8.0f, upgrade_lit ? p.t.lit : can_upgrade ? Green : p.t.dim, 3.0f);
+					arrow.Arrow(0.0f, 0.5f, -Pi * 0.5f, cell_size / 8.0f, upgrade_lit ? p.t.lit : can_upgrade ? Green :
+																												p.t.dim,
+						3.0f);
 				}
 			}
 		}
 
 		// What will be sent, in place of the selection.
 		void DrawChosen(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const MissionHudShop& shop,
-			const State& state, const HudTarget& hot)
+			const State& state)
 		{
 			const float s = p.s;
 			const DisplayRect& area = layout.selection;
-			p.Text(area.left, area.top, MissionHudLayout::Shop(model.faction).title, 18.0f, p.t.lit);
+			p.Text(area.left, area.top, MissionHudLayout::Shop(model.faction).title, 18.0f, p.t.accent);
 			const auto button = [&](const DisplayRect& place, const HudTarget::Kind kind, const bool enabled, const char* const text, const char* const key) {
-				const bool lit = enabled && hot.kind == kind;
-				p.Box(place, lit ? p.t.hot : enabled ? p.t.cell : p.t.empty, lit ? p.t.lit : enabled ? p.t.line : p.t.empty_line, 5.0f, 1.5f);
+				p.Order(place, HudTarget{kind, 0}, enabled);
 				const float y = (place.top + place.bottom) * 0.5f;
 				p.Text(place.left + 12.0f * s, y - 10.0f * s, text, 17.0f, enabled ? p.t.text : p.t.dim);
 				p.Text(place.right - 9.0f * s, y - 8.0f * s, key, 13.0f, enabled ? p.t.price : p.t.dim, 1.0f);
@@ -472,16 +499,15 @@ namespace AVPE::MissionHudView
 			{
 				const DisplayRect& slot = layout.chosen[place];
 				const bool used = place < shop.chosen.size();
-				const bool lit = used && hot == HudTarget{HudTarget::Kind::Chosen, place};
-				p.Box(slot, lit ? p.t.hot : used ? p.t.cell : p.t.empty, lit ? p.t.lit : used ? p.t.line : p.t.empty_line, 5.0f, 1.5f);
 				if (!used)
+				{
+					p.Box(slot, "box-empty");
 					continue;
-				const float width = slot.right - slot.left;
-				const Icon icon{p, {(slot.left + slot.right) * 0.5f, slot.top + width * 0.42f}};
-				const float inset = width * 0.13f;
-				if (!p.Portrait({slot.left + inset, slot.top + 2.0f * s, slot.right - inset, slot.top + 2.0f * s + width - 2.0f * inset}, state, shop.items[shop.chosen[place]].Model()))
-					icon.Person(0.0f, 0.0f, width * 0.24f / s, lit ? p.t.lit : p.t.text);
-				p.FitText(icon.middle.x, slot.bottom - 18.0f * s, shop.items[shop.chosen[place]].good.name, 14.0f, width * 0.92f, p.t.text);
+				}
+				constexpr float NameSize = 13.0f;
+				const MissionHudShop::Item& item = shop.items[shop.chosen[place]];
+				p.Portrait(slot, (NameSize + 5.0f) * s, state, item.Model(), 0, HudTarget{HudTarget::Kind::Chosen, place});
+				p.FitText((slot.left + slot.right) * 0.5f, slot.bottom - (NameSize + 4.0f) * s, item.good.name, NameSize, (slot.right - slot.left) * 0.9f, p.t.text);
 			}
 			button(layout.send, HudTarget::Kind::Send, can, "Send", "Enter");
 			if (refusal == MissionHudShop::Refusal::Underway)
@@ -509,7 +535,7 @@ namespace AVPE::MissionHudView
 				const float top = area.top + static_cast<float>(index) * (row + 4.0f * s);
 				const DisplayRect box{area.left, top, area.right, top + row};
 				const bool used = !values[index].empty();
-				p.Box(box, used ? p.t.cell : p.t.empty, used ? p.t.line : p.t.empty_line, 5.0f, 1.0f);
+				p.Box(box, used ? "slot" : "box-empty");
 				if (!used)
 					continue;
 				const Icon icon{p, {box.left + 17.0f * s, (box.top + box.bottom) * 0.5f}};
@@ -526,18 +552,15 @@ namespace AVPE::MissionHudView
 			}
 		}
 
-		void DrawGroups(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const HudTarget& hot)
+		void DrawGroups(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model)
 		{
 			for (size_t group = 0; group < layout.groups.size(); group++)
 			{
 				const DisplayRect& tab = layout.groups[group];
 				if (tab.right <= tab.left)
 					continue;
-				const bool lit = hot == HudTarget{HudTarget::Kind::Group, static_cast<u32>(group)};
-				const bool selected = model.IsSelected(static_cast<u32>(group));
-				p.Box(tab, lit || selected ? p.t.hot : p.t.panel, selected ? p.t.accent : lit ? p.t.lit :
-																								p.t.line,
-					5.0f, selected ? 2.5f : 1.5f);
+				const HudTarget target{HudTarget::Kind::Group, static_cast<u32>(group)};
+				p.Box(tab, std::string("tab-") + (model.IsSelected(static_cast<u32>(group)) ? "lit" : Look::Of(true, p.IsHot(target), p.IsHeld(target))));
 				const float y = (tab.top + tab.bottom) * 0.5f;
 				p.Text(tab.left + 10.0f * p.s, y - 10.0f * p.s, std::to_string(group + 1), 16.0f, p.t.lit);
 				Icon{p, {tab.right - 36.0f * p.s, y}}.Person(0.0f, 0.0f, 8.0f, p.t.dim);
@@ -606,9 +629,9 @@ namespace AVPE::MissionHudView
 			const float width = std::max({text.x, p.Size(hint.refusal, TextSize).x, p.Size(hint.title, 18.0f).x + p.Size(hint.corner, 16.0f).x + 20.0f * s}) + 24.0f * s;
 			const float refusal_height = hint.refusal.empty() ? 0.0f : 18.0f * s;
 			const float right = layout.resources.right;
-			const float bottom = layout.bar.top - 8.0f * s;
+			const float bottom = layout.bar.top - std::max(layout.RiseAt(right - width), layout.RiseAt(right)) - 10.0f * s;
 			const DisplayRect box{right - width, bottom - text.y - refusal_height - 38.0f * s, right, bottom};
-			p.Box(box, p.t.hint, p.t.lit, 6.0f, 1.5f);
+			p.Box(box, "hint");
 			p.Text(box.left + 12.0f * s, box.top + 6.0f * s, hint.title, 18.0f, p.t.lit);
 			p.Text(box.right - 12.0f * s, box.top + 7.0f * s, hint.corner, 16.0f, p.t.price, 1.0f);
 			p.draw->AddText(p.font, TextSize * s, {std::round(box.left + 12.0f * s), std::round(box.top + 30.0f * s)}, p.t.text, hint.text.c_str(), nullptr, LongestLine * s);
@@ -648,21 +671,21 @@ namespace AVPE::MissionHudView
 
 	void Render(const MissionHudLayout& layout, const MissionHudModel& model, const MissionHudShop& shop, const State& state)
 	{
-		const Painter p{ImGui::GetBackgroundDrawList(), ImGuiManager::GetStandardFont(), MissionHudTheme::Of(model.faction), layout.scale};
 		const HudTarget hot = state.cursor.has_value() ? layout.At(state.cursor->x, state.cursor->y, model) : HudTarget{};
+		const Painter p{ImGui::GetBackgroundDrawList(), ImGuiManager::GetStandardFont(), MissionHudTheme::Of(model.faction), layout.scale, hot, state.held};
 		if (state.drag.has_value())
 			DrawDrag(p, *state.drag, layout);
-		DrawPanel(p, layout);
-		DrawGroups(p, layout, model, hot);
+		DrawFrame(p, layout, shop.open && layout.cells.back().right <= layout.cells.back().left);
+		DrawGroups(p, layout, model);
 		if (shop.open)
 		{
-			DrawChosen(p, layout, model, shop, state, hot);
-			DrawOffers(p, layout, model, shop, state, hot);
+			DrawChosen(p, layout, model, shop, state);
+			DrawOffers(p, layout, model, shop, state);
 		}
 		else
 		{
-			DrawSelection(p, layout, model, state, hot);
-			DrawOrders(p, layout, model, state, hot);
+			DrawSelection(p, layout, model, state);
+			DrawOrders(p, layout, model, state);
 		}
 		DrawResources(p, layout, model);
 		if (const std::optional<Hint> hint = HintFor(model, shop, hot))

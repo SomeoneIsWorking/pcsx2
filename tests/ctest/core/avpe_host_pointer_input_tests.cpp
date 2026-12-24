@@ -82,6 +82,7 @@ namespace
 					if (on_hud)
 						hud_presses.emplace_back(primary, mode);
 					return on_hud; },
+				.release_mission_hud = [] {},
 				.on_mission_hud = [this] { return on_hud; },
 				.move_pointer = [this](const float x, const float y) {
 					pointer_moves.emplace_back(x, y);

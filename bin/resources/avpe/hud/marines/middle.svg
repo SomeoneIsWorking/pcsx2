@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 200" width="24" height="200">
+<defs>
+<linearGradient id="middle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a363f"/><stop offset="0.12" stop-color="#18212a"/><stop offset="1" stop-color="#0b1015"/></linearGradient>
+<radialGradient id="rivet" cx="0.35" cy="0.35" r="0.7"><stop offset="0" stop-color="#9fb4c0"/><stop offset="0.5" stop-color="#4d5f6b"/><stop offset="1" stop-color="#141b20"/></radialGradient>
+<radialGradient id="lamp" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#d8f6ff"/><stop offset="0.35" stop-color="#5cc8f2"/><stop offset="1" stop-color="#5cc8f2" stop-opacity="0"/></radialGradient>
+</defs>
+<path d="M0 28 H24 V200 H0 Z" fill="url(#middle)"/>
+<path d="M0 28.75 H24 " fill="none" stroke="#54707f" stroke-width="1.5"/>
+<path d="M0 32 H24 " fill="none" stroke="#05080a" stroke-width="1.5"/>
+</svg>
