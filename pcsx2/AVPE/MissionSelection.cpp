@@ -64,23 +64,6 @@ namespace AVPE::MissionSelection
 			});
 		}
 
-		std::vector<u32> ReadGroup(const u32 player, const u32 group)
-		{
-			const u32 array = player + MissionHudModel::GroupsOffset + group * MissionHudModel::GroupStride;
-			u32 data = 0;
-			u32 count = 0;
-			std::vector<u32> members;
-			if (!GuestObjects::ReadWord(array, &data) || !GuestObjects::ReadWord(array + 4, &count) || count > MissionHudModel::MaxUnits)
-				return members;
-			for (u32 index = 0; index < count; index++)
-			{
-				u32 handle = 0;
-				if (GuestObjects::ReadWord(data + index * sizeof(u32), &handle))
-					members.push_back(handle);
-			}
-			return members;
-		}
-
 		bool WriteBox(const u32 pointer, const float bottom)
 		{
 			const auto write = NativeDragSelect::Access::Guest().write;
@@ -131,7 +114,7 @@ namespace AVPE::MissionSelection
 			// Drops the dead, whose handles are no units.
 			if (!transaction.Call(CallOf(Symbol::MaintainGroups__14GPlayerManagerFv, owners.player)).Succeeded())
 				return {};
-			return AddToGroupCalls(selected, ReadGroup(owners.player, group), group, owners);
+			return AddToGroupCalls(selected, MissionHudModel::ReadGroup({}, owners.player, group), group, owners);
 		});
 	}
 

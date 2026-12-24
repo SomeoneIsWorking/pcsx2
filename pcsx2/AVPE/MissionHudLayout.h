@@ -118,6 +118,8 @@ namespace AVPE
 		static const char* GatherHint(HudFaction faction);
 		const DisplayRect& Cell(const HudCommandInfo& info) const { return cells[info.row * Columns + info.column]; }
 
+		// Along the upper edge of a unit's picture, one for each group it is in.
+		static std::vector<DisplayRect> GroupMarks(const DisplayRect& tile, size_t count, float scale);
 		// A short name for the unit's class.
 		static const char* UnitName(u32 vtable);
 

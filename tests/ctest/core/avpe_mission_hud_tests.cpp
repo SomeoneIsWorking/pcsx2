@@ -85,12 +85,59 @@ namespace
 	TEST(MissionHudTest, TheMinimapAndTheWorldAreTold)
 	{
 		MissionHudModel model = Selected(1);
-		model.groups = {0, 3, 0, 1};
+		model.groups = {{{}, {1, 2, 3}, {}, {1}}};
 		const MissionHudLayout layout = MissionHudLayout::Make(Window, model);
 		EXPECT_EQ(layout.At(layout.minimap.left + 5.0f, layout.minimap.top + 5.0f, model).kind, HudTarget::Kind::Minimap);
 		EXPECT_EQ(layout.At(600.0f, 100.0f, model).kind, HudTarget::Kind::None);
 		EXPECT_EQ(layout.At(layout.groups[3].left + 1.0f, layout.groups[3].top + 1.0f, model), (HudTarget{HudTarget::Kind::Group, 3}));
 		EXPECT_EQ(layout.groups[0].right, layout.groups[0].left);
+	}
+
+	TEST(MissionHudTest, AUnitTellsItsGroupsAndTheSelectedGroupIsKnown)
+	{
+		MissionHudModel model = Selected(2);
+		const u32 first = model.units[0].handle;
+		const u32 second = model.units[1].handle;
+		model.groups = {{{second, first}, {first}, {first, second, 99}, {}}};
+		EXPECT_EQ(model.GroupsOf(first), (std::vector<u32>{0, 1, 2}));
+		EXPECT_EQ(model.GroupsOf(second), (std::vector<u32>{0, 2}));
+		EXPECT_TRUE(model.GroupsOf(5).empty());
+		EXPECT_TRUE(model.IsSelected(0));
+		EXPECT_FALSE(model.IsSelected(1));
+		EXPECT_FALSE(model.IsSelected(2));
+		model.units.clear();
+		EXPECT_FALSE(model.IsSelected(3));
+	}
+
+	TEST(MissionHudTest, AGroupIsReadFromItsArray)
+	{
+		constexpr u32 Player = 0x01400000;
+		constexpr u32 Array = Player + MissionHudModel::GroupsOffset + 2 * MissionHudModel::GroupStride;
+		std::map<u32, u32> memory{{Array, 0x01500000}, {Array + 4, 2}, {0x01500000, 7}, {0x01500004, 9}};
+		AVPE::NativeInputCallbacks::Access read;
+		read.word = [&memory](const u32 address, u32* const value) {
+			const auto found = memory.find(address);
+			if (found == memory.end())
+				return false;
+			*value = found->second;
+			return true;
+		};
+		EXPECT_EQ(MissionHudModel::ReadGroup(read, Player, 2), (std::vector<u32>{7, 9}));
+		memory[Array + 4] = MissionHudModel::MaxUnits + 1;
+		EXPECT_TRUE(MissionHudModel::ReadGroup(read, Player, 2).empty());
+	}
+
+	TEST(MissionHudTest, GroupNumbersStayInsideTheUnitsPicture)
+	{
+		for (const u32 count : {2u, 40u})
+		{
+			const MissionHudLayout layout = MissionHudLayout::Make(Window, Selected(count));
+			const auto marks = MissionHudLayout::GroupMarks(layout.units.front(), 4, layout.scale);
+			ASSERT_EQ(marks.size(), 4u);
+			for (const AVPE::DisplayRect& mark : marks)
+				EXPECT_TRUE(Inside(mark, layout.units.front()));
+			EXPECT_GE(marks[1].left, marks[0].right);
+		}
 	}
 
 	TEST(MissionHudTest, OrdersCallThePointersOwnCommands)

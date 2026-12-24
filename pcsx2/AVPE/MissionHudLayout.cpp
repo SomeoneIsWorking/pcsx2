@@ -187,12 +187,28 @@ namespace AVPE
 		float tab = layout.selection.left;
 		for (size_t group = 0; group < model.groups.size(); group++)
 		{
-			if (model.groups[group] == 0)
+			if (model.groups[group].empty())
 				continue;
 			layout.groups[group] = {tab, layout.bar.top - TabHeight * s, tab + TabWidth * s, layout.bar.top};
 			tab += (TabWidth + CellGap) * s;
 		}
 		return layout;
+	}
+
+	std::vector<DisplayRect> MissionHudLayout::GroupMarks(const DisplayRect& tile, const size_t count, const float scale)
+	{
+		constexpr float Size = 17.0f;
+		constexpr float Edge = 3.0f;
+		constexpr size_t Most = std::tuple_size_v<decltype(MissionHudModel::groups)>;
+		const float size = std::min(Size * scale, (tile.right - tile.left - 2.0f * Edge * scale) / static_cast<float>(Most));
+		std::vector<DisplayRect> marks;
+		for (size_t mark = 0; mark < count; mark++)
+		{
+			const float left = tile.left + Edge * scale + static_cast<float>(mark) * size;
+			const float top = tile.top + Edge * scale;
+			marks.push_back({left, top, left + size, top + size});
+		}
+		return marks;
 	}
 
 	void MissionHudLayout::PlaceShop(const MissionHudShop& shop)

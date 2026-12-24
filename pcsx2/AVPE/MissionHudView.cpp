@@ -293,6 +293,19 @@ namespace AVPE::MissionHudView
 			return {rect.left + by, rect.top + by, rect.right - by, rect.bottom - by};
 		}
 
+		void DrawGroupMarks(const Painter& p, const DisplayRect& tile, const MissionHudModel& model, const u32 handle)
+		{
+			const std::vector<u32> groups = model.GroupsOf(handle);
+			const std::vector<DisplayRect> marks = MissionHudLayout::GroupMarks(tile, groups.size(), p.s);
+			for (size_t index = 0; index < marks.size(); index++)
+			{
+				const DisplayRect& mark = marks[index];
+				const float size = mark.bottom - mark.top;
+				p.draw->AddRectFilled({mark.left, mark.top}, {mark.right - p.s, mark.bottom}, p.t.panel, 3.0f * p.s);
+				p.Text((mark.left + mark.right) * 0.5f, mark.top + size * 0.02f, std::to_string(groups[index] + 1), size * 0.85f / p.s, p.t.lit, 0.5f);
+			}
+		}
+
 		void DrawSelection(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const State& state, const HudTarget& hot)
 		{
 			if (model.units.empty())
@@ -308,6 +321,7 @@ namespace AVPE::MissionHudView
 				p.Box(frame, p.t.cell, p.t.line, 5.0f, 1.5f);
 				if (!p.Portrait(Inset(frame, 5.0f * s), state, lead.model, lead.object))
 					Icon{p, {frame.left + side * 0.5f, frame.top + side * 0.5f}}.Person(0.0f, 0.0f, side * 0.28f / s, p.t.text);
+				DrawGroupMarks(p, frame, model, lead.handle);
 				const float left = frame.right + 12.0f * s;
 				p.Text(left, area.top, name, 26.0f, p.t.lit);
 				const float gap = 24.0f * s;
@@ -341,6 +355,7 @@ namespace AVPE::MissionHudView
 				const float inset = width * 0.13f;
 				if (!p.Portrait({tile.left + inset, tile.top + 3.0f * s, tile.right - inset, tile.top + 3.0f * s + width - 2.0f * inset}, state, unit.model))
 					icon.Person(0.0f, 0.0f, width * 0.26f / s, lit ? p.t.lit : p.t.text);
+				DrawGroupMarks(p, tile, model, unit.handle);
 				p.FitText(icon.middle.x, tile.top + 3.0f * s + width * 0.75f, MissionHudLayout::UnitName(unit.vtable), 14.0f, width * 0.92f, p.t.text);
 				p.Bar({tile.left + 4.0f * s, tile.bottom - 8.0f * s, tile.right - 4.0f * s, tile.bottom - 4.0f * s},
 					unit.max_health > 0.0f ? unit.health / unit.max_health : 0.0f);
@@ -515,11 +530,14 @@ namespace AVPE::MissionHudView
 				if (tab.right <= tab.left)
 					continue;
 				const bool lit = hot == HudTarget{HudTarget::Kind::Group, static_cast<u32>(group)};
-				p.Box(tab, lit ? p.t.hot : p.t.panel, lit ? p.t.lit : p.t.line, 5.0f, 1.5f);
+				const bool selected = model.IsSelected(static_cast<u32>(group));
+				p.Box(tab, lit || selected ? p.t.hot : p.t.panel, selected ? p.t.accent : lit ? p.t.lit :
+																								p.t.line,
+					5.0f, selected ? 2.5f : 1.5f);
 				const float y = (tab.top + tab.bottom) * 0.5f;
 				p.Text(tab.left + 10.0f * p.s, y - 10.0f * p.s, std::to_string(group + 1), 16.0f, p.t.lit);
 				Icon{p, {tab.right - 36.0f * p.s, y}}.Person(0.0f, 0.0f, 8.0f, p.t.dim);
-				p.Text(tab.right - 9.0f * p.s, y - 9.0f * p.s, std::to_string(model.groups[group]), 14.0f, p.t.text, 1.0f);
+				p.Text(tab.right - 9.0f * p.s, y - 9.0f * p.s, std::to_string(model.groups[group].size()), 14.0f, p.t.text, 1.0f);
 			}
 		}
 

@@ -133,7 +133,8 @@ namespace AVPE
 		// The unit that would call the dropship, a selected one first; 0 when there is none.
 		u32 base = 0;
 		std::vector<MissionHudTech> techs;
-		std::array<u32, 4> groups{};
+		// The handles of the units in each of the player's groups. The guest takes the dead out every frame.
+		std::array<std::vector<u32>, 4> groups;
 		// Where the guest draws the minimap, normalized to the picture; empty when unknown.
 		DisplayRect map;
 		// What an order would go to is an enemy.
@@ -143,6 +144,12 @@ namespace AVPE
 		// The CRender nodes of the original HUD's pictures and labels, which the PC HUD replaces.
 		std::unordered_set<u32> replaced_nodes;
 
+		// The groups this unit is in, in order.
+		std::vector<u32> GroupsOf(u32 handle) const;
+		// Whether the group and nothing else is selected.
+		bool IsSelected(u32 group) const;
+
+		static std::vector<u32> ReadGroup(const NativeInputCallbacks::Access& read, u32 player, u32 group);
 		// The text at this address, up to its end or this many letters.
 		static std::string ReadText(const NativeInputCallbacks::Access& read, u32 address, u32 max_length = 40);
 		static std::string ReadUnitName(const NativeInputCallbacks::Access& read, u32 object);

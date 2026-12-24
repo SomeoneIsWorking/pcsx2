@@ -113,9 +113,19 @@ namespace
 			EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), 1u) << wording.original;
 			const std::string held = Read(other, static_cast<u32>(wording.original.size()) + 1);
 			const std::string shown = held.substr(0, held.find('\0'));
-			for (const char* const console : {"PlayStation", "MEMORY CARD", "emory card", "console", "START", "\xac", "{"})
+			for (const char* const console : {"PlayStation", "Xbox", "Pocketstation", "MEMORY CARD", "emory card", "console", "START", "\xac", "{"})
 				EXPECT_EQ(shown.find(console), std::string::npos) << shown;
 		}
+	}
+
+	TEST_F(NativeTbdTextTest, TheProgramsOwnTextsGetTheirWordingToo)
+	{
+		Text(text, std::string("DEMO MODE") + '\0');
+		Text(AVPE::Symbol::CProfile_DescribeTarget_Slot1, std::string("Memory card (8MB) (for PlayStation\xae"
+																	  "2)\nMEMORY CARD slot 1") +
+															  '\0');
+		EXPECT_EQ(NativeTbdText::Rewrite("Enter", access), 1u);
+		EXPECT_EQ(Read(AVPE::Symbol::CProfile_DescribeTarget_Slot1, 16), "Your saved games");
 	}
 
 	TEST_F(NativeTbdTextTest, AControllerKeepsTheTutorialsWords)

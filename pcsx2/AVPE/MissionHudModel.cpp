@@ -250,6 +250,40 @@ namespace AVPE
 		                                                                                   HudFaction::Marines;
 	}
 
+	std::vector<u32> MissionHudModel::GroupsOf(const u32 handle) const
+	{
+		std::vector<u32> found;
+		for (u32 group = 0; group < groups.size(); group++)
+		{
+			if (std::ranges::find(groups[group], handle) != groups[group].end())
+				found.push_back(group);
+		}
+		return found;
+	}
+
+	bool MissionHudModel::IsSelected(const u32 group) const
+	{
+		return !units.empty() && units.size() == groups[group].size() &&
+		       std::ranges::is_permutation(units, groups[group], {}, &MissionHudUnit::handle);
+	}
+
+	std::vector<u32> MissionHudModel::ReadGroup(const Access& read, const u32 player, const u32 group)
+	{
+		const u32 array = player + GroupsOffset + group * GroupStride;
+		u32 data = 0;
+		u32 count = 0;
+		std::vector<u32> members;
+		if (!read.word(array, &data) || !read.word(array + 4, &count) || count > MaxUnits)
+			return members;
+		for (u32 index = 0; index < count; index++)
+		{
+			u32 handle = 0;
+			if (read.word(data + index * sizeof(u32), &handle))
+				members.push_back(handle);
+		}
+		return members;
+	}
+
 	MissionHudModel MissionHudModel::Read(const NativeInputCallbacks::Access& read)
 	{
 		MissionHudModel model;
@@ -291,7 +325,7 @@ namespace AVPE
 		read.word(player + UnitCountOffset, &model.unit_count);
 		read.word(player + UnitCapOffset, &model.unit_cap);
 		for (u32 group = 0; group < model.groups.size(); group++)
-			read.word(player + GroupsOffset + group * GroupStride + 4, &model.groups[group]);
+			model.groups[group] = ReadGroup(read, player, group);
 		return model;
 	}
 } // namespace AVPE

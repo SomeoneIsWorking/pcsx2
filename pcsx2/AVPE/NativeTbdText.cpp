@@ -135,6 +135,52 @@ namespace AVPE
 			{"Deleting Profile...\nPlease do not turn off or reset the console.\nPlease do not remove memory card (8MB) (for PlayStation\xac"
 			 "2).",
 				"Deleting Profile...\nPlease do not close the game."},
+			{"Data cannot be saved because a memory card \n(8MB) (for PlayStation\xac"
+			 "2) is not inserted.\nDo you want to continue the game without saving?",
+				"The game cannot be saved because your saved games were not found.\nDo you want to continue the game without saving?"},
+			{"Data cannot be saved because the memory card \n(8MB) (for PlayStation\xac"
+			 "2) has been changed.\nDo you want to continue the game without saving?",
+				"The game cannot be saved because the save file has been changed.\nDo you want to continue the game without saving?"},
+			{"Memory card (8MB) (for PlayStation\xac"
+			 "2) is unformatted.\n Do you want to format memory card (8MB) (for PlayStation\xac"
+			 "2)?",
+				"The save file is empty.\nDo you want to set it up?"},
+			// The program's own names for where it saves.
+			{"Memory card (128KB) (for PlayStation\xae"
+			 "1)\n\nA Memory card (8MB) (for PlayStation\xae"
+			 "2)\nis not inserted into MEMORY CARD slot 1.",
+				"Your saved games were not found."},
+			{"Pocketstation\n\nA Memory card (8MB) (for PlayStation\xae"
+			 "2)\nis not inserted into MEMORY CARD slot 1.",
+				"Your saved games were not found."},
+			{"Memory card (8MB) (for PlayStation\xae"
+			 "2)\nUNFORMATTED in MEMORY CARD slot 1",
+				"The save file is not set up."},
+			{"Memory card (8MB) (for PlayStation\xae"
+			 "2)\nMEMORY CARD slot 1",
+				"Your saved games"},
+			{"Memory card (128KB) (for PlayStation\xae"
+			 "1)\n\nA Memory card (8MB) (for PlayStation\xae"
+			 "2)\nis not inserted into MEMORY CARD slot 2.",
+				"Your saved games were not found."},
+			{"Pocketstation\n\nA Memory card (8MB) (for PlayStation\xae"
+			 "2)\nis not inserted into MEMORY CARD slot 2.",
+				"Your saved games were not found."},
+			{"Memory card (8MB) (for PlayStation\xae"
+			 "2)\nUNFORMATTED in MEMORY CARD slot 2",
+				"The save file is not set up."},
+			{"Memory card (8MB) (for PlayStation\xae"
+			 "2)\nMEMORY CARD slot 2",
+				"Your saved games"},
+			// Left over from the Xbox game.
+			{"Recovering and loading profile.\n\nPlease don't turn off your Xbox console.",
+				"Recovering and loading profile.\n\nPlease do not close the game."},
+			{"Scanning\nXbox console...",
+				"Looking for\nsaved games"},
+			{"Exiting to Xbox Dashboard will exit from game!\nAre you sure?",
+				"This closes the game!\nAre you sure?"},
+			{"Your Xbox doesn't have enough free blocks to save games.\n You need to free %d more blocks.",
+				"There is no room for more saved games.\nYou need to free %d more blocks."},
 			// The tutorials teach the controls. These bytes are the Triangle, Circle, Square, Cross, R1, R2, L1, L2 and d-pad buttons,
 			// in this order from 0xA9.
 			{"BASIC TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
@@ -247,6 +293,11 @@ namespace AVPE
 				"Select the Shrine and press {R}\n\nto open the ordering menu.", true},
 		});
 
+		// The program's own texts, which no symbol table has.
+		constexpr std::array ProgramTexts{Symbol::CProfile_DescribeTarget_Ps1Card1, Symbol::CProfile_DescribeTarget_Ps1Card2,
+			Symbol::CProfile_DescribeTarget_Unformatted1, Symbol::CProfile_DescribeTarget_Unformatted2, Symbol::CProfile_DescribeTarget_Slot1,
+			Symbol::CProfile_DescribeTarget_Slot2, Symbol::CProfile_DescribeTarget_Pocketstation1, Symbol::CProfile_DescribeTarget_Pocketstation2};
+
 		static_assert(std::ranges::all_of(WordingTable, [](const NativeTbdText::Wording& wording) {
 			return wording.original.size() >= PrefixSize && wording.replacement.size() - 2 * std::ranges::count(wording.replacement, '{') <= wording.original.size();
 		}));
@@ -333,6 +384,8 @@ namespace AVPE
 			return std::nullopt;
 		}
 		u32 rewritten = 0;
+		for (const u32 program_text : ProgramTexts)
+			rewritten += RewriteText(program_text, confirm_label, access, keyboard, keys);
 		std::vector<Entry> entries;
 		for (u32 index = 0; index <= header[0]; ++index)
 		{
