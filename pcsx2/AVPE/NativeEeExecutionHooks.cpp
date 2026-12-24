@@ -113,7 +113,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
-		       LoadPace::IsWorkPc(pc) ||
+		       LoadPace::ShouldInstrumentEePc(pc) ||
 		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
@@ -123,8 +123,8 @@ namespace AVPE::NativeEeExecutionHooks
 
 	void ObserveEeExecution(const u32 pc)
 	{
-		if (LoadPace::IsWorkPc(pc))
-			LoadPace::Process().Hurry();
+		if (LoadPace::ShouldInstrumentEePc(pc))
+			LoadPace::Process().ObserveEeExecution(pc);
 		if (NativeSaveCalls::Process().ShouldInstrumentEePc(pc))
 		{
 			AnswerSaveCall(pc);
@@ -159,7 +159,7 @@ namespace AVPE::NativeEeExecutionHooks
 		if (NativeInputDispatch::ShouldInstrumentEePc(pc))
 			NativeInputDispatch::ObserveEeExecution(pc);
 		if (pc == MissionHud::FramePc)
-			LoadPace::Process().Beat();
+			LoadPace::Process().Frame();
 		if (pc == MissionHud::FramePc)
 			MissionHud::Process().BeginFrame(cpuRegs.GPR.n.a0.UL[0], MissionHud::Guest::Live());
 		if (pc == MissionHud::FramePc)

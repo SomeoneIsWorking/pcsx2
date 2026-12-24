@@ -30,7 +30,7 @@ namespace AVPE
 		// By the clock, for a ticket that never ran or a mission that never came.
 		constexpr auto LongestCall = 10s;
 		constexpr auto LongestBriefing = 30s;
-		constexpr auto PressInterval = 300ms;
+		constexpr auto PressInterval = 50ms;
 		// While something keeps an autosave that is due from being made.
 		constexpr auto RetryInterval = 1s;
 

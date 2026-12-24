@@ -20,9 +20,8 @@ namespace AVPE
 		// Fields of the TV's 60 a second without either. A frame is two, a slow one a few more.
 		static inline constexpr u32 QuietFields = 10;
 
-		// Where the game sets out to load a level or a save, to write one or to list them. Fields need not go by to tell.
+		// Where the game sets out to load a save, to write one or to list them. Fields need not go by to tell.
 		static inline constexpr std::array WorkPcs{
-			Symbol::ShellLoadLevel__6CShellFPCc,
 			Symbol::LoadGame__8CProfileFi,
 			Symbol::SaveGame__8CProfileFPCcPCcii,
 			Symbol::DeleteGame__8CProfileFi,
@@ -37,10 +36,25 @@ namespace AVPE
 		// The player's program only: the control tests measure loads at the guest's own speed.
 		void Enable() { m_enabled.store(true, std::memory_order_relaxed); }
 
-		// EE thread: the game ran a frame, or decoded a film's picture.
+		// A level is loaded, and its objects made, in one call. The briefing waits for the player in the middle of it.
+		static inline constexpr u32 LevelPc = Symbol::ShellLoadLevel__6CShellFPCc;
+		static inline constexpr u32 LevelEndPc = Symbol::CShell_ShellLoadLevel_exit;
+		static inline constexpr u32 BriefingWaitPc = Symbol::GExitMissionGoalsButton_ct_wait_loop;
+		// Fields without that wait's loop, which runs many times in each.
+		static inline constexpr u32 QuietFieldsAfterBriefing = 2;
+
+		static constexpr bool ShouldInstrumentEePc(const u32 pc)
+		{
+			return pc == LevelPc || pc == LevelEndPc || pc == BriefingWaitPc || IsWorkPc(pc);
+		}
+		void ObserveEeExecution(u32 pc);
+
+		// EE thread: the game ran a frame. Those it runs to turn the loading sign keep no time.
+		void Frame();
+		// EE thread: a film's picture was decoded.
 		void Beat();
 		// CPU thread: what comes now is work, not play, so do not wait to find out.
-		void Hurry() { m_quiet = QuietFields; }
+		void Hurry() { m_quiet = m_patience; }
 		// CPU thread, once a field: whether to run without a limit, when that changes.
 		std::optional<bool> Field();
 
@@ -52,9 +66,13 @@ namespace AVPE
 		static LoadPace& Process();
 
 	private:
+		void Rest(u32 patience);
+
 		std::atomic_bool m_enabled{false};
 		std::atomic_bool m_started{false};
 		u32 m_quiet = QuietFields;
+		u32 m_patience = QuietFields;
+		bool m_level = false;
 		bool m_fast = false;
 	};
 } // namespace AVPE

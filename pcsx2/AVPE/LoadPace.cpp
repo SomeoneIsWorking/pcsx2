@@ -15,19 +15,44 @@ namespace AVPE
 		LoadPace s_process_load_pace;
 	} // namespace
 
-	void LoadPace::Beat()
+	void LoadPace::Rest(const u32 patience)
 	{
 		m_quiet = 0;
+		m_patience = patience;
 		m_started.store(true, std::memory_order_relaxed);
+	}
+
+	void LoadPace::Beat()
+	{
+		Rest(QuietFields);
+	}
+
+	void LoadPace::Frame()
+	{
+		if (!m_level)
+			Beat();
+	}
+
+	void LoadPace::ObserveEeExecution(const u32 pc)
+	{
+		if (pc == BriefingWaitPc)
+		{
+			Rest(QuietFieldsAfterBriefing);
+			return;
+		}
+		if (pc == LevelPc || pc == LevelEndPc)
+			m_level = pc == LevelPc;
+		if (pc != LevelEndPc)
+			Hurry();
 	}
 
 	std::optional<bool> LoadPace::Field()
 	{
 		if (!m_enabled.load(std::memory_order_relaxed))
 			return std::nullopt;
-		if (m_quiet < QuietFields)
+		if (m_quiet < m_patience)
 			m_quiet++;
-		const bool fast = m_quiet >= QuietFields;
+		const bool fast = m_quiet >= m_patience;
 		if (fast == m_fast)
 			return std::nullopt;
 		m_fast = fast;

@@ -40,11 +40,43 @@ namespace
 		for (u32 field = 0; field < 2 * LoadPace::QuietFields; field++)
 			EXPECT_EQ(pace.Field(), std::nullopt);
 	}
-} // namespace
 
-TEST(LoadPaceTest, TheStartOfALoadIsKnownFromWhatTheGameCalls)
-{
-	EXPECT_TRUE(LoadPace::IsWorkPc(AVPE::Symbol::ShellLoadLevel__6CShellFPCc));
-	EXPECT_TRUE(LoadPace::IsWorkPc(AVPE::Symbol::SaveGame__8CProfileFPCcPCcii));
-	EXPECT_FALSE(LoadPace::IsWorkPc(AVPE::Symbol::Process__12GInputDeviceFv));
-}
+	TEST(LoadPace, WhatTheGameCallsTellsTheStartOfALoad)
+	{
+		LoadPace pace;
+		pace.Enable();
+		pace.Frame();
+		EXPECT_EQ(pace.Field(), std::nullopt);
+		pace.ObserveEeExecution(AVPE::Symbol::SaveGame__8CProfileFPCcPCcii);
+		EXPECT_EQ(pace.Field(), true);
+		pace.Frame();
+		EXPECT_EQ(pace.Field(), false);
+		EXPECT_FALSE(LoadPace::ShouldInstrumentEePc(AVPE::Symbol::Process__12GInputDeviceFv));
+	}
+
+	TEST(LoadPace, ALevelsLoadWaitsOnlyInItsBriefing)
+	{
+		LoadPace pace;
+		pace.Enable();
+		pace.Frame();
+		pace.Field();
+		pace.ObserveEeExecution(LoadPace::LevelPc);
+		EXPECT_EQ(pace.Field(), true);
+		// The turning sign.
+		pace.Frame();
+		EXPECT_EQ(pace.Field(), std::nullopt);
+		pace.ObserveEeExecution(LoadPace::BriefingWaitPc);
+		EXPECT_EQ(pace.Field(), false);
+		pace.ObserveEeExecution(LoadPace::BriefingWaitPc);
+		EXPECT_EQ(pace.Field(), std::nullopt);
+		// Enter: the rest of the level's objects.
+		EXPECT_EQ(pace.Field(), true);
+		pace.ObserveEeExecution(LoadPace::LevelEndPc);
+		EXPECT_EQ(pace.Field(), std::nullopt);
+		pace.Frame();
+		EXPECT_EQ(pace.Field(), false);
+		for (u32 field = 2; field < LoadPace::QuietFields; field++)
+			EXPECT_EQ(pace.Field(), std::nullopt);
+		EXPECT_EQ(pace.Field(), true);
+	}
+} // namespace
