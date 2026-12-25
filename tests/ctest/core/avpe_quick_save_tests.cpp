@@ -113,15 +113,24 @@ namespace
 	{
 		Result none;
 		none.status = Status::MenuUnavailable;
-		EXPECT_TRUE(QuickSave::LoadsFrom(none, true));
+		EXPECT_TRUE(QuickSave::LoadsFrom(none, true, false));
 		// A film, the demo or a load.
-		EXPECT_FALSE(QuickSave::LoadsFrom(none, false));
+		EXPECT_FALSE(QuickSave::LoadsFrom(none, false, false));
 		Result menu;
 		menu.status = Status::Success;
 		menu.menu_vtable = Symbol::__vt__9GMainMenu;
-		EXPECT_TRUE(QuickSave::LoadsFrom(menu, false));
+		EXPECT_TRUE(QuickSave::LoadsFrom(menu, false, false));
+		// "Press Enter to Continue" of a mission's end, and the one after a new profile.
+		menu.menu_vtable = Symbol::__vt__23GPressKeyToContinueMenu;
+		EXPECT_TRUE(QuickSave::LoadsFrom(menu, true, false));
+		EXPECT_FALSE(QuickSave::LoadsFrom(menu, false, false));
+		// The profile gets the next mission after it.
+		EXPECT_FALSE(QuickSave::LoadsFrom(menu, true, true));
+		EXPECT_FALSE(QuickSave::LoadsFrom(none, true, true));
+		menu.menu_vtable = Symbol::__vt__15GMissionEndMenu;
+		EXPECT_TRUE(QuickSave::LoadsFrom(menu, true, true));
 		menu.menu_vtable = Symbol::__vt__13GLoadGameMenu;
-		EXPECT_FALSE(QuickSave::LoadsFrom(menu, true));
+		EXPECT_FALSE(QuickSave::LoadsFrom(menu, true, false));
 	}
 
 	TEST(QuickSave, AnAutosaveIsDueByTheGamesOwnTime)
