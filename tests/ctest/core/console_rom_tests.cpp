@@ -29,13 +29,18 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#endif
+
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 
 namespace
 {
@@ -104,6 +109,56 @@ namespace
 		settings.SetBoolValue("Logging", "EnableIOPConsole", true);
 		VMManager::Internal::LoadStartupSettings();
 	}
+
+	void StartUpToThePicture(const std::string& resources)
+	{
+		const std::filesystem::path scratch = std::filesystem::absolute(AVPE_TEST_SCRATCH_ROOT) / "console-rom";
+		std::filesystem::create_directories(scratch);
+		s_picture = (scratch / "boot-screen.png").string();
+		std::filesystem::remove(s_picture);
+
+		Log::SetHostOutputLevel(LOGLEVEL_INFO, &Listen);
+		static MemorySettingsInterface settings;
+		Choose(settings, resources, scratch.string());
+		AVPE::Firmware::Use(Path::Combine(resources, AVPE::Firmware::BuiltIn), (scratch / "console").string());
+
+		ASSERT_TRUE(VMManager::Internal::CPUThreadInitialize());
+		VMManager::ApplySettings();
+		VMBootParameters parameters;
+		parameters.source_type = CDVD_SourceType::NoDisc;
+		Error error;
+		const VMBootResult started = VMManager::Initialize(parameters, &error);
+		size_t colours = 0;
+		if (started == VMBootResult::StartupSuccess)
+		{
+			EXPECT_EQ(Cpu, &recCpu);
+			MTGS::SetSoftwareRendering(true, GSInterlaceMode::Automatic, false);
+			s_frame = 0;
+			StubHost::on_frame = [] {
+				if (++s_frame == Frames - 60)
+					MTGS::RunOnGSThread([] { GSQueueSnapshot(s_picture); });
+				if (s_frame == Frames)
+					VMManager::SetState(VMState::Stopping);
+			};
+			VMManager::SetState(VMState::Running);
+			while (VMManager::GetState() == VMState::Running)
+				VMManager::Execute();
+			colours = ColoursInPictureMemory();
+			StubHost::on_frame = nullptr;
+			VMManager::Shutdown(false);
+		}
+		VMManager::Internal::CPUThreadShutdown();
+		Log::SetHostOutputLevel(LOGLEVEL_NONE, nullptr);
+
+		ASSERT_EQ(started, VMBootResult::StartupSuccess) << error.GetDescription();
+		EXPECT_TRUE(Said("[openbios:ee] OpenPS2BIOS"));
+		EXPECT_TRUE(Said("[openbios:osd] drive")); // which the second processor tells it
+		EXPECT_FALSE(Said("fatal"));
+		EXPECT_FALSE(Said("unsupported"));
+		EXPECT_GT(colours, 2u) << "nothing was drawn";
+		EXPECT_TRUE(std::filesystem::exists(s_picture));
+		std::printf("%zu colours\n", colours);
+	}
 } // namespace
 
 TEST(ConsoleRom, StartsUpToItsPicture)
@@ -112,50 +167,15 @@ TEST(ConsoleRom, StartsUpToItsPicture)
 	if (!resources)
 		GTEST_SKIP() << "AVPE_TEST_RESOURCES names no folder";
 
-	const std::filesystem::path scratch = std::filesystem::absolute(AVPE_TEST_SCRATCH_ROOT) / "console-rom";
-	std::filesystem::create_directories(scratch);
-	s_picture = (scratch / "boot-screen.png").string();
-	std::filesystem::remove(s_picture);
-
-	Log::SetHostOutputLevel(LOGLEVEL_INFO, &Listen);
-	static MemorySettingsInterface settings;
-	Choose(settings, resources, scratch.string());
-	AVPE::Firmware::Use(Path::Combine(resources, AVPE::Firmware::BuiltIn), (scratch / "console").string());
-
-	ASSERT_TRUE(VMManager::Internal::CPUThreadInitialize());
-	VMManager::ApplySettings();
-	VMBootParameters parameters;
-	parameters.source_type = CDVD_SourceType::NoDisc;
-	Error error;
-	const VMBootResult started = VMManager::Initialize(parameters, &error);
-	size_t colours = 0;
-	if (started == VMBootResult::StartupSuccess)
-	{
-		EXPECT_EQ(Cpu, &recCpu);
-		MTGS::SetSoftwareRendering(true, GSInterlaceMode::Automatic, false);
-		s_frame = 0;
-		StubHost::on_frame = [] {
-			if (++s_frame == Frames - 60)
-				MTGS::RunOnGSThread([] { GSQueueSnapshot(s_picture); });
-			if (s_frame == Frames)
-				VMManager::SetState(VMState::Stopping);
-		};
-		VMManager::SetState(VMState::Running);
-		while (VMManager::GetState() == VMState::Running)
-			VMManager::Execute();
-		colours = ColoursInPictureMemory();
-		StubHost::on_frame = nullptr;
-		VMManager::Shutdown(false);
-	}
-	VMManager::Internal::CPUThreadShutdown();
-	Log::SetHostOutputLevel(LOGLEVEL_NONE, nullptr);
-
-	ASSERT_EQ(started, VMBootResult::StartupSuccess) << error.GetDescription();
-	EXPECT_TRUE(Said("[openbios:ee] OpenPS2BIOS"));
-	EXPECT_TRUE(Said("[openbios:osd] drive")); // which the second processor tells it
-	EXPECT_FALSE(Said("fatal"));
-	EXPECT_FALSE(Said("unsupported"));
-	EXPECT_GT(colours, 2u) << "nothing was drawn";
-	EXPECT_TRUE(std::filesystem::exists(s_picture));
-	std::printf("%zu colours\n", colours);
+	// The console has a thread of its own, as in the program: a Mac opens the graphics on the first one.
+	std::atomic_bool done = false;
+	std::thread console([&] {
+		StartUpToThePicture(resources);
+		done = true;
+	});
+#ifdef __APPLE__
+	while (!done)
+		CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+#endif
+	console.join();
 }
