@@ -1,42 +1,48 @@
 // SPDX-FileCopyrightText: 2026 isztld <https://isztld.com/>
+// SPDX-FileCopyrightText: 2026 AVPE contributors
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-// ARM64 IOP (R3000A) recompiler — Phase 6.
+// ARM64 IOP (R3000A) recompiler, as x86/iR3000A.cpp has it. Not here: the debugger's breakpoints.
 //
-// ARM64 counterpart to pcsx2/x86/iR3000A.cpp. The R3000A is plain 32-bit MIPS-I, so
+// The R3000A is plain 32-bit MIPS-I, so
 // this is a strict subset of the EE recompiler (pcsx2/arm64/aR5900.cpp): 32-bit GPRs,
 // no 128-bit / FPU state, and memory access via the iopMem* helpers (no vtlb fastmem).
-//
-// Execution model (bring-up): a C++ dispatcher loop (recExecuteBlock) drives the IOP
-// timeslice — it looks up the host block for psxRegs.pc in the recLUT (compiling on
-// miss), calls it, then charges the consumed cycles against the EE timeslice and runs
-// the IOP event test, exactly mirroring the interpreter's intExecuteBlock. Each block
-// has its own prologue/epilogue (saves x19+LR, pins RESTATEPTR=&psxRegs, RETs) and
-// ends by writing psxRegs.pc. Any opcode the rec cannot yet compile is single-stepped
-// through the interpreter via iopExecuteOneInst (so the rec is correct from day one;
-// native opcode generators are added incrementally and only improve speed). This
-// mirrors the EE rec's own Phase 4.3 bring-up before recLUT host-code chaining.
 
+#include "arm64/BlockTable.h"
 #include "arm64/aR3000A.h"
 
+#include "AVPE/NativeBiosTrace.h"
+#include "AVPE/NativeIopExecutionHooks.h"
+#include "AVPE/NativeIopReturnSites.h"
 #include "Config.h"
+#include "DebugTools/Debug.h"
+#include "DebugTools/SymbolGuardian.h"
+#include "Host.h"
 #include "IopBios.h"
 #include "IopDma.h"
 #include "IopHw.h"
 #include "IopMem.h"
 #include "Memory.h"
 #include "R3000A.h"
-#include "R5900OpcodeTables.h"
+#include "R5900.h"
 #include "VMManager.h"
 
 #include "common/Assertions.h"
 #include "common/Console.h"
 #include "common/Pcsx2Defs.h"
+#include "common/Perf.h"
 
+#include "fmt/format.h"
+
+#include <algorithm>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace a64 = vixl::aarch64;
+
+using namespace R3000A;
 
 // --------------------------------------------------------------------------------------
 //  IOP code-cache layout
@@ -46,7 +52,6 @@ namespace a64 = vixl::aarch64;
 // loads PC-relative) and roll a cursor through the rest.
 static constexpr u32 IOP_CONSTPOOL_SIZE = static_cast<u32>(_1mb);
 static constexpr u32 RECOMPILE_HEADROOM = static_cast<u32>(_1mb);
-static constexpr u32 MAX_BLOCK_INSTS = 256;
 
 static u8* recPtr = nullptr;
 static u8* recPtrEnd = nullptr;
@@ -57,9 +62,13 @@ static ArmConstantPool s_const_pool;
 // --------------------------------------------------------------------------------------
 // Two-level guest-PC -> host-block lookup. recLUT[pc>>16] holds a per-64 KB-page base,
 // pre-biased so that *(uptr*)(recLUT[pc>>16] + pc*2) is the one host-pointer slot for
-// that 4-byte guest word. A slot holds: a compiled block entry, 0 (needs compile), or
-// IOP_UNMAPPED (guest page not backed by RAM/ROM — should never be executed).
+// that 4-byte guest word.
 alignas(16) static uptr recLUT[0x10000];
+
+// What makes an address physical when added to it, by its page of 64 KB.
+alignas(16) static u32 hwLUT[0x10000];
+
+static __fi u32 HWADDR(u32 mem) { return hwLUT[mem >> 16] + mem; }
 
 static std::vector<uptr> recLutReserve;
 static std::vector<uptr> recLutUnmapped;
@@ -69,7 +78,15 @@ static uptr* recROM = nullptr;
 static uptr* recROM1 = nullptr;
 static uptr* recROM2 = nullptr;
 
-static constexpr uptr IOP_UNMAPPED = 1;
+static bool s_extra_ram = false;
+
+static BlockTable s_blocks;
+
+static const void* DispatcherReg = nullptr;
+static const void* JITCompile = nullptr;
+static const void* EnterRecompiledCode = nullptr;
+static const void* ExitRecompiledCode = nullptr;
+static const void* UnmappedRecLUTPage = nullptr;
 
 static __fi uptr* recPtrToBlock(u32 pc)
 {
@@ -89,13 +106,14 @@ static void recLUT_SetPage(uptr* mapbase, uint pagebase, uint pageidx, uint mapp
 	const uint page = pagebase + pageidx;
 	pxAssert(page < 0x10000);
 	recLUT[page] = reinterpret_cast<uptr>(&mapbase[(static_cast<s32>(mappage) - static_cast<s32>(page)) << 14]);
+	hwLUT[page] = 0u - (pagebase << 16);
 }
 
 static void recReserveLUT()
 {
 	recLutEntries = (Ps2MemSize::ExposedIopRam + Ps2MemSize::Rom + Ps2MemSize::Rom1 + Ps2MemSize::Rom2) / 4;
 	recLutReserve.assign(recLutEntries, 0);
-	recLutUnmapped.assign(_64kb / 4, IOP_UNMAPPED);
+	recLutUnmapped.assign(_64kb / 4, 0);
 
 	uptr* basepos = recLutReserve.data();
 	recRAM = basepos;
@@ -109,7 +127,10 @@ static void recReserveLUT()
 
 	uptr* const unmapped = recLutUnmapped.data();
 	for (int i = 0; i < 0x10000; i++)
+	{
 		recLUT_SetPage(unmapped, i, 0, 0);
+		hwLUT[i] = 0;
+	}
 
 	// IOP RAM is mirrored at segments 0x0000 / 0x8000 / 0xa000; 0x80 pages (8 MB worth)
 	// masked down to the actual RAM size so extra-RAM and 2 MB configs both alias right.
@@ -143,13 +164,10 @@ static void recReserveLUT()
 	}
 }
 
-// Reset every mapped slot to 0 (needs compile). Unmapped slots keep IOP_UNMAPPED.
 static void recClearLUT()
 {
-	for (uptr& slot : recLutReserve)
-		slot = 0;
-	for (uptr& slot : recLutUnmapped)
-		slot = IOP_UNMAPPED;
+	std::fill(recLutReserve.begin(), recLutReserve.end(), reinterpret_cast<uptr>(JITCompile));
+	std::fill(recLutUnmapped.begin(), recLutUnmapped.end(), reinterpret_cast<uptr>(UnmappedRecLUTPage));
 }
 
 static void recReserve()
@@ -172,11 +190,69 @@ static void recShutdown()
 	recPtrEnd = nullptr;
 }
 
+static void recError(u32 error)
+{
+	Host::ReportErrorAsync("R3000A Exception",
+		fmt::format("Jump to {} (PC: 0x{:08x})", error == 0 ? "unmapped recLUT page" : "unaligned address", psxRegs.pc));
+	VMManager::SetPaused(true);
+	Cpu->ExitExecution();
+}
+
+// The code comes out the same at the same place, so a reset while a block is translated may return into it.
+static void recGenDispatchers()
+{
+	armSetAsmPtr(recPtr, recPtrEnd - recPtr, &s_const_pool);
+	armStartBlock();
+
+	a64::Label dispatch, leave;
+
+	// *(uptr*)(recLUT[pc>>16] + pc*2)
+	DispatcherReg = armGetCurrentCodePointer();
+	armAsm->Bind(&dispatch);
+	armAsm->Ldr(RWARG1, a64::MemOperand(RESTATEPTR, IOP_PC_OFFSET));
+	armAsm->Lsr(RXARG2, RXARG1, 16);
+	armMoveAddressToReg(RXARG3, recLUT);
+	armAsm->Ldr(RXARG3, a64::MemOperand(RXARG3, RXARG2, a64::LSL, 3));
+	armAsm->Add(RXARG3, RXARG3, a64::Operand(RXARG1, a64::LSL, 1));
+	armAsm->Ldr(RXARG3, a64::MemOperand(RXARG3));
+	armAsm->Br(RXARG3);
+
+	JITCompile = armGetCurrentCodePointer();
+	armAsm->Ldr(RWARG1, a64::MemOperand(RESTATEPTR, IOP_PC_OFFSET));
+	armEmitCall(reinterpret_cast<const void*>(recRecompile));
+	armAsm->B(&dispatch);
+
+	EnterRecompiledCode = armGetCurrentCodePointer();
+	armBeginStackFrame(false);
+	armMoveAddressToReg(RESTATEPTR, &psxRegs);
+	armAsm->B(&dispatch);
+
+	ExitRecompiledCode = armGetCurrentCodePointer();
+	armAsm->Bind(&leave);
+	armEndStackFrame(false);
+	armAsm->Ret();
+
+	UnmappedRecLUTPage = armGetCurrentCodePointer();
+	armAsm->Mov(RWARG1, 0);
+	armEmitCall(reinterpret_cast<const void*>(recError));
+	armAsm->B(&leave);
+
+	recPtr = armEndBlock();
+}
+
 static void recResetRaw()
 {
+	if (CHECK_EXTRAMEM != s_extra_ram)
+	{
+		recReserveLUT();
+		s_extra_ram = !s_extra_ram;
+	}
+
 	recPtr = SysMemory::GetIOPRec();
 	s_const_pool.Reset();
+	recGenDispatchers();
 	recClearLUT();
+	s_blocks.Reset(JITCompile);
 	iopRecNeedsReset = false;
 }
 
@@ -184,9 +260,13 @@ static void recResetIOP()
 {
 	if (iopRecExecuting)
 	{
-		// Defer: don't rewind the cache under a running block. The recExecuteBlock loop
-		// performs the reset between block calls.
+		// The running block has to end first. The cycles that are left count as not run.
 		iopRecNeedsReset = true;
+		if (psxRegs.iopCycleEE > 0)
+		{
+			psxRegs.iopBreak += psxRegs.iopCycleEE;
+			psxRegs.iopCycleEE = 0;
+		}
 		return;
 	}
 	recResetRaw();
@@ -197,12 +277,8 @@ static void recResetIOP()
 // --------------------------------------------------------------------------------------
 
 // Emit psxRegs.code = op; then call the IOP interpreter handler for `op` (psxBSC, the
-// R3000A primary-opcode dispatch table). Used for delay-slot ops we have no native
-// generator for. The handler reads its operands from psxRegs.code and does NOT advance
-// pc or charge a cycle (execI does that in the interpreter), so it is safe in a delay
-// slot. RESTATEPTR(x19) is callee-saved across the call. Must not be used for a branch
-// op (psxBSC for a branch would call doBranch → nested delay slot + pc write); the block
-// compiler bails such cases to the interpreter.
+// R3000A primary-opcode dispatch table). The handler reads its operands from psxRegs.code
+// and does NOT advance pc or charge a cycle. Not for branches.
 static void recEmitInterpInline(u32 op)
 {
 	armAsm->Mov(RWARG1, op);
@@ -762,152 +838,8 @@ static void iopEmitSWR(u32 rt, u32 rs, s32 imm)
 	armEmitCall(reinterpret_cast<const void*>(&iopMemWrite32));
 }
 
-// --------------------------------------------------------------------------------------
-//  Branch / jump generators (Phase 6.3)
-// --------------------------------------------------------------------------------------
-// 32-bit counterparts of the EE branch generators (aR5900Branch.cpp). Each emits only the
-// control-flow effect — the psxRegs.pc write and, for the linking forms, the GPR[31]/GPR[rd]
-// return-address write. They do NOT compile the delay slot or end the block; the block
-// compiler compiles the delay slot after and RETs to the dispatcher loop, which re-reads
-// psxRegs.pc. Writing pc before the delay slot is safe (no IOP delay-slot op writes pc) and
-// required for JR/JALR (the target is GPR[rs] as it was *before* the delay slot).
-//
-// Target/fallthrough/link constants mirror the interpreter macros with _PC_ == branchpc+4:
-//   J/JAL  target = (instr_index << 2) | ((branchpc+4) & 0xF0000000)
-//   branch target = (branchpc+4) + (s16(imm) << 2)
-//   fallthrough / link = branchpc + 8
-// The R3000A doBranch a0-override (target 0xbfc4a000) and ClearIrxModules (target 0x890) are
-// interpreter-only quirks the x86 IOP rec also skips (psxSetBranchReg/Imm don't replicate
-// them), so the native generators omit them too. The psxJ IRX-import magic IS handled — by
-// bailing J-with-magic-delay-slot to the interpreter in the block compiler.
-
-static void iopWritePcReg(const a64::Register& src_w)
-{
-	armAsm->Str(src_w, a64::MemOperand(RESTATEPTR, IOP_PC_OFFSET));
-}
-
-static void iopWritePcImm(u32 pc)
-{
-	armAsm->Mov(RSCRATCHW, pc);
-	iopWritePcReg(RSCRATCHW);
-}
-
-// GPR[reg] = linkpc (32-bit).
-static void iopWriteLink(u32 reg, u32 linkpc)
-{
-	armAsm->Mov(RSCRATCHW, linkpc);
-	armAsm->Str(RSCRATCHW, iopGpr(reg));
-}
-
-// psxRegs.pc = cond ? target : fallthrough, given a preceding Cmp set the flags. Both
-// constants are Mov'd straight into their dest regs (x17 = fallthrough, x16 = target), so
-// neither Mov needs a VIXL temp and the Cmp flags survive into the Csel.
-static void iopSelectPc(u32 target, u32 fallthrough, a64::Condition cond)
-{
-	armAsm->Mov(RSCRATCHW, fallthrough);
-	armAsm->Mov(RSCRATCH2W, target);
-	armAsm->Csel(RSCRATCHW, RSCRATCH2W, RSCRATCHW, cond);
-	iopWritePcReg(RSCRATCHW);
-}
-
-// Compare signed 32-bit GPR[rs] against zero and select pc.
-static void iopBranchZero(u32 rs, u32 target, u32 fallthrough, a64::Condition cond)
-{
-	armAsm->Ldr(RSCRATCHW, iopGpr(rs));
-	armAsm->Cmp(RSCRATCHW, 0);
-	iopSelectPc(target, fallthrough, cond);
-}
-
-// Emit the control-flow effect of the branch/jump at branchpc. Returns true if handled
-// (always, for the ops recIsHandledBranch accepts).
-static bool recEmitIopBranch(u32 op, u32 branchpc)
-{
-	const u32 opcode = op >> 26;
-	const u32 rs = (op >> 21) & 0x1f;
-	const u32 rt = (op >> 16) & 0x1f;
-	const u32 rd = (op >> 11) & 0x1f;
-	const u32 funct = op & 0x3f;
-
-	const u32 delaypc = branchpc + 4;
-	const u32 jtarget = ((op & 0x03ffffff) << 2) | (delaypc & 0xf0000000u);
-	const u32 btarget = delaypc + (static_cast<u32>(static_cast<s32>(static_cast<s16>(op))) << 2);
-	const u32 fallthrough = branchpc + 8;
-	const u32 linkpc = branchpc + 8;
-
-	switch (opcode)
-	{
-		case 0x02: iopWritePcImm(jtarget); return true;                       // J
-		case 0x03: iopWriteLink(31, linkpc); iopWritePcImm(jtarget); return true; // JAL
-
-		case 0x04: // BEQ
-			armAsm->Ldr(RSCRATCHW, iopGpr(rs));
-			armAsm->Ldr(RSCRATCH2W, iopGpr(rt));
-			armAsm->Cmp(RSCRATCHW, RSCRATCH2W);
-			iopSelectPc(btarget, fallthrough, a64::eq);
-			return true;
-		case 0x05: // BNE
-			armAsm->Ldr(RSCRATCHW, iopGpr(rs));
-			armAsm->Ldr(RSCRATCH2W, iopGpr(rt));
-			armAsm->Cmp(RSCRATCHW, RSCRATCH2W);
-			iopSelectPc(btarget, fallthrough, a64::ne);
-			return true;
-		case 0x06: iopBranchZero(rs, btarget, fallthrough, a64::le); return true; // BLEZ (Rs <= 0)
-		case 0x07: iopBranchZero(rs, btarget, fallthrough, a64::gt); return true; // BGTZ (Rs >  0)
-
-		case 0x00: // SPECIAL: JR / JALR (target = GPR[rs] read before the delay slot)
-			if (funct == 0x08) // JR
-			{
-				armAsm->Ldr(RSCRATCHW, iopGpr(rs));
-				iopWritePcReg(RSCRATCHW);
-				return true;
-			}
-			if (funct == 0x09) // JALR
-			{
-				armAsm->Ldr(RSCRATCHW, iopGpr(rs));
-				iopWritePcReg(RSCRATCHW);
-				if (rd != 0)
-					iopWriteLink(rd, linkpc);
-				return true;
-			}
-			return false;
-
-		case 0x01: // REGIMM: BLTZ / BGEZ / BLTZAL / BGEZAL (rt selector)
-			switch (rt)
-			{
-				case 0x00: iopBranchZero(rs, btarget, fallthrough, a64::lt); return true; // BLTZ
-				case 0x01: iopBranchZero(rs, btarget, fallthrough, a64::ge); return true; // BGEZ
-				case 0x10: iopWriteLink(31, linkpc); iopBranchZero(rs, btarget, fallthrough, a64::lt); return true; // BLTZAL
-				case 0x11: iopWriteLink(31, linkpc); iopBranchZero(rs, btarget, fallthrough, a64::ge); return true; // BGEZAL
-				default: return false;
-			}
-
-		default: return false;
-	}
-}
-
-// Is `op` a control-flow op recEmitIopBranch can emit?
-static bool recIsHandledBranch(u32 op)
-{
-	const u32 opcode = op >> 26;
-	const u32 funct = op & 0x3f;
-	const u32 rt = (op >> 16) & 0x1f;
-	switch (opcode)
-	{
-		case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07:
-			return true;
-		case 0x00:
-			return funct == 0x08 || funct == 0x09;
-		case 0x01:
-			return rt == 0x00 || rt == 0x01 || rt == 0x10 || rt == 0x11;
-		default:
-			return false;
-	}
-}
-
 // Decode a single instruction into the open block. Returns true if a native generator
-// handled it, false to fall back to single-stepping it through the interpreter. Control-
-// flow ops are handled separately (recEmitIopBranch); coprocessor ops return false for now
-// — they end the native run and are interpreted (the interpreter handles delay slots).
+// handled it, false to fall back to the interpreter. Control-flow ops are handled separately.
 static bool recTranslateOp(u32 op)
 {
 	const u32 opcode = op >> 26;
@@ -948,7 +880,6 @@ static bool recTranslateOp(u32 op)
 				case 0x27: iopNOR(rd, rs, rt); return true;
 				case 0x2A: iopSLT(rd, rs, rt); return true;
 				case 0x2B: iopSLTU(rd, rs, rt); return true;
-				// JR/JALR (0x08/0x09), SYSCALL/BREAK (0x0C/0x0D), MTHI/etc handled above.
 				default: return false;
 			}
 
@@ -998,145 +929,430 @@ static bool recTranslateOp(u32 op)
 	}
 }
 
-// Compile one straight-line or delay-slot instruction: native generator if we have one,
-// otherwise an inline interpreter call. Must not be a branch (the caller guarantees this
-// for delay slots).
-static void recEmitOp(u32 op)
+// --------------------------------------------------------------------------------------
+//  The block that is being translated
+// --------------------------------------------------------------------------------------
+static u32 s_pc = 0; // the next instruction
+static u32 s_end = 0;
+static u32 s_cycles = 0;
+static bool s_over = false; // its last jump is written
+static u32 s_branch_to = 0; // where its branch leads
+static bool s_wait_loop = false; // it leads to its start and does nothing else
+
+static u32 Opcode(u32 op) { return op >> 26; }
+static u32 Rs(u32 op) { return (op >> 21) & 0x1f; }
+static u32 Rt(u32 op) { return (op >> 16) & 0x1f; }
+static u32 Rd(u32 op) { return (op >> 11) & 0x1f; }
+static u32 Funct(u32 op) { return op & 0x3f; }
+
+static bool IsRegisterJump(u32 op) { return Opcode(op) == 0 && (Funct(op) == 0x08 || Funct(op) == 0x09); }
+static bool IsJump(u32 op) { return Opcode(op) == 2 || Opcode(op) == 3; }
+static bool IsConditionalBranch(u32 op)
 {
-	if (!recTranslateOp(op))
-		recEmitInterpInline(op);
+	return (Opcode(op) >= 4 && Opcode(op) <= 7) || (Opcode(op) == 1 && (Rt(op) & 0x0e) == 0);
 }
 
-// --------------------------------------------------------------------------------------
-//  Block compiler
-// --------------------------------------------------------------------------------------
-// Compile a straight-line run starting at startpc into one self-contained host block and
-// install its entry in the recLUT slot for startpc. The block:
-//   - has a prologue (save x19+LR, pin RESTATEPTR=&psxRegs) and epilogue (restore, RET);
-//   - emits native ops we can codegen, charging 1 guest cycle each (R3000A is 1 cycle/op);
-//   - if the FIRST op is un-compilable, emits a one-shot interpreter single-step block
-//     (iopExecuteOneInst handles its own pc/delay/cycle), then RETs;
-//   - otherwise ends at the next un-compilable op / a branch / the length cap, writing
-//     psxRegs.pc and charging the accumulated block cycles to psxRegs.cycle.
-static void recRecompile(u32 startpc)
+static u32 BranchTarget(u32 op, u32 pc) { return pc + 4 + static_cast<u32>(static_cast<s16>(op)) * 4; }
+static u32 JumpTarget(u32 op, u32 pc) { return ((op & 0x03ffffff) << 2) | ((pc + 4) & 0xf0000000); }
+
+// Takes cycles of the main processor's clock from what this one may still run, and leaves the flags of what is left.
+// Without a number `cycles` holds them.
+static void EmitSubtractCycles(std::optional<u32> number, const a64::Register& cycles)
 {
-	if (recPtr >= recPtrEnd - RECOMPILE_HEADROOM)
-		iopRecNeedsReset = true;
-	if (iopRecNeedsReset)
-		recResetRaw();
-
-	armSetAsmPtr(recPtr, recPtrEnd - recPtr, &s_const_pool);
-	u8* const entry = armStartBlock();
-
-	// Prologue: save callee-saved x19 + LR, pin RESTATEPTR = &psxRegs.
-	armAsm->Stp(RESTATEPTR, a64::lr, a64::MemOperand(a64::sp, -16, a64::PreIndex));
-	armMoveAddressToReg(RESTATEPTR, &psxRegs);
-
-	u32 pc = startpc;
-	u32 block_cycles = 0;
-	u32 compiled = 0;
-	bool interp_step = false;
-
-	for (;;)
+	const a64::Register left = RWARG2;
+	if (!(psxHu32(HW_ICFG) & (1 << 3)))
 	{
-		const u32 op = iopMemRead32(pc);
-
-		if (recIsHandledBranch(op))
-		{
-			const u32 delay_op = iopMemRead32(pc + 4);
-
-			// Bail to the interpreter when we can't safely compile the branch+delay pair:
-			//  - J (0x02) whose delay slot is the IRX-import magic `addiu $0,$0,index`
-			//    (delay_op >> 16 == 0x2400) — psxJ runs irxImportExec, which the native
-			//    generator does not replicate.
-			//  - a delay slot that is itself a branch/jump — inline-interping it would nest
-			//    doBranch (a second delay slot + pc write). Illegal MIPS, but guard anyway.
-			const bool magic_j = (op >> 26) == 0x02 && (delay_op >> 16) == 0x2400;
-			if (magic_j || recIsHandledBranch(delay_op))
-			{
-				if (compiled == 0)
-				{
-					armEmitCall(reinterpret_cast<const void*>(iopExecuteOneInst));
-					interp_step = true;
-				}
-				else
-				{
-					recEmitWritePc(pc); // next dispatch single-steps the branch
-				}
-				break;
-			}
-
-			// Emit the branch effect (writes psxRegs.pc + any link), then the delay slot.
-			// The block ends here; the dispatcher re-reads psxRegs.pc for the next block.
-			recEmitIopBranch(op, pc);
-			recEmitOp(delay_op);
-			block_cycles += 2; // branch + delay slot, 1 cycle each (R3000A is 1 cycle/op)
-			break;
-		}
-
-		if (recTranslateOp(op))
-		{
-			block_cycles++;
-			pc += 4;
-			if (++compiled >= MAX_BLOCK_INSTS)
-			{
-				recEmitWritePc(pc);
-				break;
-			}
-			continue;
-		}
-
-		// Un-compilable op.
-		if (compiled == 0)
-		{
-			// One-shot interpreter single-step block. iopExecuteOneInst advances pc,
-			// charges its own cycle(s) and (for branches) runs the delay slot + event
-			// test. No block cycles to charge here.
-			armEmitCall(reinterpret_cast<const void*>(iopExecuteOneInst));
-			interp_step = true;
-			break;
-		}
-
-		// End the block; the next dispatch single-steps this op.
-		recEmitWritePc(pc);
-		break;
-	}
-
-	// Charge native block cycles to psxRegs.cycle (interpreter blocks charge their own).
-	if (!interp_step && block_cycles != 0)
-	{
-		armAsm->Ldr(RXARG1, a64::MemOperand(RESTATEPTR, IOP_CYCLE_OFFSET));
-		armAsm->Add(RXARG1, RXARG1, block_cycles);
-		armAsm->Str(RXARG1, a64::MemOperand(RESTATEPTR, IOP_CYCLE_OFFSET));
-	}
-
-	// Epilogue: restore x19 + LR, return to the dispatcher loop.
-	armAsm->Ldp(RESTATEPTR, a64::lr, a64::MemOperand(a64::sp, 16, a64::PostIndex));
-	armAsm->Ret();
-
-	recPtr = armEndBlock();
-
-	*recPtrToBlock(startpc) = reinterpret_cast<uptr>(entry);
-}
-
-// --------------------------------------------------------------------------------------
-//  Timeslice accounting (mirrors R3000AInterpreter.cpp intExecuteBlock)
-// --------------------------------------------------------------------------------------
-// Convert `cycles` of IOP clock consumed into the EE timeslice debit. Default PS2 mode
-// is a flat ×8; PS1 mode (HW_ICFG bit 3) uses the gcd ratio with a fractional carry.
-static __fi void iopAddEECycles(u32 cycles)
-{
-	if (!(psxHu32(HW_ICFG) & (1 << 3))) [[likely]]
-	{
-		psxRegs.iopCycleEE -= cycles * 8;
+		armAsm->Ldr(left, a64::MemOperand(RESTATEPTR, IOP_CYCLEEE_OFFSET));
+		number ? armAsm->Subs(left, left, *number * 8) : armAsm->Subs(left, left, cycles.W());
+		armAsm->Str(left, a64::MemOperand(RESTATEPTR, IOP_CYCLEEE_OFFSET));
 		return;
 	}
 
-	const u32 cnum = 1280; // PS2CLK / gcd
-	const u32 cdenom = 147; // PSXCLK / gcd
-	const u32 t = (cnum * cycles) + psxRegs.iopCycleEECarry;
-	psxRegs.iopCycleEE -= t / cdenom;
-	psxRegs.iopCycleEECarry = t % cdenom;
+	// A PS1 program: the clocks are as 1280 to 147, and the rest is kept.
+	static constexpr u32 CarryOffset = static_cast<u32>(offsetof(psxRegisters, iopCycleEECarry));
+	const a64::Register sum = RWARG3, whole = RWARG4, divisor = a64::w9;
+	if (number)
+		armAsm->Mov(cycles.W(), *number * 1280);
+	armAsm->Ldr(sum, a64::MemOperand(RESTATEPTR, CarryOffset));
+	armAsm->Add(sum, sum, cycles.W());
+	armAsm->Mov(divisor, 147);
+	armAsm->Udiv(whole, sum, divisor);
+	armAsm->Msub(sum, whole, divisor, sum);
+	armAsm->Str(sum, a64::MemOperand(RESTATEPTR, CarryOffset));
+	armAsm->Ldr(left, a64::MemOperand(RESTATEPTR, IOP_CYCLEEE_OFFSET));
+	armAsm->Subs(left, left, whole);
+	armAsm->Str(left, a64::MemOperand(RESTATEPTR, IOP_CYCLEEE_OFFSET));
+}
+
+static void EmitAddCycles()
+{
+	armAsm->Ldr(a64::x10, a64::MemOperand(RESTATEPTR, IOP_CYCLE_OFFSET));
+	armAsm->Add(a64::x10, a64::x10, s_cycles);
+	armAsm->Str(a64::x10, a64::MemOperand(RESTATEPTR, IOP_CYCLE_OFFSET));
+	EmitSubtractCycles(s_cycles, RXARG1);
+}
+
+// Counts the block's cycles, leaves when the time is up, and lets events happen that are due. Goes on at `target`, or at
+// psxRegs.pc without one.
+static void EmitEventTest(std::optional<u32> target)
+{
+	const a64::Register cycle = a64::x10, next = a64::x11;
+	a64::Label none;
+	if (EmuConfig.Speedhacks.WaitLoop && s_wait_loop && target == s_branch_to)
+	{
+		// Up to the next event, or as long as it may run.
+		const a64::Register now = a64::x12;
+		armAsm->Ldr(cycle, a64::MemOperand(RESTATEPTR, IOP_CYCLE_OFFSET));
+		armAsm->Ldr(now.W(), a64::MemOperand(RESTATEPTR, IOP_CYCLEEE_OFFSET));
+		armAsm->Add(now.W(), now.W(), 7);
+		armAsm->Add(now, cycle, a64::Operand(now, a64::LSR, 3));
+		armAsm->Ldr(next, a64::MemOperand(RESTATEPTR, IOP_NEXTEVENTCYCLE_OFFSET));
+		armAsm->Cmp(now, next);
+		armAsm->Csel(now, next, now, a64::pl);
+		armAsm->Str(now, a64::MemOperand(RESTATEPTR, IOP_CYCLE_OFFSET));
+		armAsm->Sub(now, now, cycle);
+		armAsm->Lsl(RXARG1, now, 3);
+		EmitSubtractCycles(std::nullopt, RXARG1);
+		armEmitCondBranch(a64::le, ExitRecompiledCode);
+	}
+	else
+	{
+		EmitAddCycles();
+		armEmitCondBranch(a64::le, ExitRecompiledCode);
+		armAsm->Ldr(next, a64::MemOperand(RESTATEPTR, IOP_NEXTEVENTCYCLE_OFFSET));
+		armAsm->Cmp(cycle, next);
+		armAsm->B(&none, a64::mi);
+	}
+
+	armEmitCall(reinterpret_cast<const void*>(iopEventTest));
+	if (!target)
+	{
+		armAsm->Bind(&none);
+		armEmitJmp(DispatcherReg);
+		return;
+	}
+
+	// An event may have led elsewhere.
+	armAsm->Ldr(RWARG1, a64::MemOperand(RESTATEPTR, IOP_PC_OFFSET));
+	armAsm->Mov(RWARG2, *target);
+	armAsm->Cmp(RWARG1, RWARG2);
+	armEmitCondBranch(a64::ne, DispatcherReg);
+	armAsm->Bind(&none);
+	s_blocks.EmitJump(HWADDR(*target));
+}
+
+static void EmitExit(u32 target)
+{
+	recEmitWritePc(target);
+	EmitEventTest(target);
+	s_over = true;
+}
+
+// A module's call into another one: j target; addiu $0, $0, number. Some are carried out here instead.
+static void EmitImport(u32 op, u32 pc)
+{
+	const u32 table = irxImportTableAddr(pc);
+	const u32 number = op & 0xffff;
+	if (!table)
+		return;
+
+	const std::string library = iopMemReadString(table + 12, 8);
+	const irxHLE carried_out = irxImportHLE(library, number);
+#ifdef PCSX2_DEVBUILD
+	const irxDEBUG debug = irxImportDebug(library, number);
+	const char* const name = irxImportFuncname(library, number);
+#else
+	const irxDEBUG debug = nullptr;
+	const char* const name = nullptr;
+#endif
+	if (!carried_out && !debug && !AVPE::NativeBiosTrace::IsEnabled())
+		return;
+
+	const auto call = [&](const void* function) {
+		armAsm->Mov(RWARG1, table);
+		armAsm->Mov(RWARG2, number);
+		armEmitCall(function);
+	};
+	armAsm->Mov(RWARG1, op);
+	armAsm->Str(RWARG1, a64::MemOperand(RESTATEPTR, IOP_CODE_OFFSET));
+	recEmitWritePc(pc + 4);
+	call(reinterpret_cast<const void*>(irxImportTraceStart));
+	if (TraceActive(IOP.Bios))
+	{
+		armAsm->Mov(RXARG3, reinterpret_cast<uintptr_t>(name));
+		call(reinterpret_cast<const void*>(irxImportLog_rec));
+	}
+	if (debug)
+		armEmitCall(reinterpret_cast<const void*>(debug));
+	if (carried_out)
+	{
+		a64::Label fallback;
+		armEmitCall(reinterpret_cast<const void*>(carried_out));
+		armAsm->Cbz(RWRET, &fallback);
+		armEmitCall(reinterpret_cast<const void*>(irxImportTraceHandled));
+		armEmitJmp(DispatcherReg);
+		armAsm->Bind(&fallback);
+	}
+	armEmitCall(reinterpret_cast<const void*>(irxImportTraceFallback));
+}
+
+static void EmitException(u32 code, u32 op, u32 pc, bool delay_slot)
+{
+	armAsm->Mov(RWARG1, op);
+	armAsm->Str(RWARG1, a64::MemOperand(RESTATEPTR, IOP_CODE_OFFSET));
+	recEmitWritePc(pc);
+	armAsm->Mov(RWARG1, code);
+	armAsm->Mov(RWARG2, delay_slot ? 1 : 0);
+	armEmitCall(reinterpret_cast<const void*>(psxException));
+
+	a64::Label same;
+	armAsm->Ldr(RWARG1, a64::MemOperand(RESTATEPTR, IOP_PC_OFFSET));
+	armAsm->Mov(RWARG2, pc);
+	armAsm->Cmp(RWARG1, RWARG2);
+	armAsm->B(&same, a64::eq);
+	EmitAddCycles();
+	armEmitJmp(DispatcherReg);
+	armAsm->Bind(&same);
+}
+
+// What an instruction costs beyond its one cycle.
+static u32 GetPenalty(u32 op)
+{
+	if (Opcode(op) != 0)
+		return 0;
+	switch (Funct(op))
+	{
+		case 0x18: case 0x19: return 7;
+		case 0x1a: case 0x1b: return 40;
+		default: return 0;
+	}
+}
+
+static void CompileInstruction(u32 pc, bool delay_slot);
+
+static void EmitLink(u32 reg, u32 pc)
+{
+	if (reg == 0)
+		return;
+	armAsm->Mov(RSCRATCHW, pc);
+	armAsm->Str(RSCRATCHW, iopGpr(reg));
+}
+
+static a64::Condition EmitBranchCondition(u32 op)
+{
+	armAsm->Ldr(RSCRATCHW, iopGpr(Rs(op)));
+	switch (Opcode(op))
+	{
+		case 0x04: // BEQ
+		case 0x05: // BNE
+			armAsm->Ldr(RSCRATCH2W, iopGpr(Rt(op)));
+			armAsm->Cmp(RSCRATCHW, RSCRATCH2W);
+			return Opcode(op) == 0x04 ? a64::eq : a64::ne;
+		case 0x06: // BLEZ
+		case 0x07: // BGTZ
+			armAsm->Cmp(RSCRATCHW, 0);
+			return Opcode(op) == 0x06 ? a64::le : a64::gt;
+		default: // BLTZ, BGEZ and with a link
+			armAsm->Cmp(RSCRATCHW, 0);
+			return (Rt(op) & 1) ? a64::ge : a64::lt;
+	}
+}
+
+static void CompileConditionalBranch(u32 op, u32 pc)
+{
+	if (Opcode(op) == 1 && (Rt(op) & 0x10))
+		EmitLink(31, pc + 8);
+
+	a64::Label not_taken;
+	armAsm->B(&not_taken, a64::InvertCondition(EmitBranchCondition(op)));
+	const u32 cycles = s_cycles;
+	CompileInstruction(pc + 4, true);
+	EmitExit(BranchTarget(op, pc));
+
+	s_cycles = cycles;
+	armAsm->Bind(&not_taken);
+	CompileInstruction(pc + 4, true);
+	EmitExit(pc + 8);
+}
+
+static void CompileRegisterJump(u32 op, u32 pc)
+{
+	static constexpr u32 TargetOffset = static_cast<u32>(offsetof(psxRegisters, pcWriteback));
+	armAsm->Ldr(RWARG1, iopGpr(Rs(op)));
+	armAsm->Str(RWARG1, a64::MemOperand(RESTATEPTR, TargetOffset));
+	if (Funct(op) == 0x09)
+		EmitLink(Rd(op), pc + 8);
+	CompileInstruction(pc + 4, true);
+
+	a64::Label aligned;
+	armAsm->Ldr(RWARG1, a64::MemOperand(RESTATEPTR, TargetOffset));
+	armAsm->Str(RWARG1, a64::MemOperand(RESTATEPTR, IOP_PC_OFFSET));
+	armAsm->Tst(RWARG1, 3);
+	armAsm->B(&aligned, a64::eq);
+	armAsm->Mov(RWARG1, 1);
+	armEmitCall(reinterpret_cast<const void*>(recError));
+	armEmitJmp(ExitRecompiledCode);
+	armAsm->Bind(&aligned);
+	EmitEventTest(std::nullopt);
+	s_over = true;
+}
+
+static void CompileInstruction(u32 pc, bool delay_slot)
+{
+	const u32 op = iopMemRead32(pc);
+	s_cycles += 1 + GetPenalty(op);
+
+	if (IsJump(op) || IsRegisterJump(op) || IsConditionalBranch(op))
+	{
+		if (delay_slot) // no program has that
+			return;
+		if (IsRegisterJump(op))
+		{
+			CompileRegisterJump(op, pc);
+		}
+		else if (IsConditionalBranch(op))
+		{
+			CompileConditionalBranch(op, pc);
+		}
+		else
+		{
+			if (Opcode(op) == 3)
+				EmitLink(31, pc + 8);
+			CompileInstruction(pc + 4, true);
+			EmitExit(JumpTarget(op, pc));
+		}
+	}
+	else if (op >> 16 == 0x2400)
+	{
+		EmitImport(op, pc);
+	}
+	else if (Opcode(op) == 0 && (Funct(op) == 0x0c || Funct(op) == 0x0d))
+	{
+		EmitException(Funct(op) == 0x0c ? 0x20 : 0x24, op, pc, delay_slot);
+	}
+	else if (!recTranslateOp(op))
+	{
+		recEmitInterpInline(op);
+	}
+}
+
+// --------------------------------------------------------------------------------------
+//  Blocks
+// --------------------------------------------------------------------------------------
+static void FindEnd(const u32 startpc)
+{
+	s_branch_to = 0xffffffff;
+	for (u32 pc = startpc;; pc += 4)
+	{
+		s_end = pc;
+		if (pc != startpc && (*recPtrToBlock(pc) != reinterpret_cast<uptr>(JITCompile) ||
+								 (pc - startpc) / 4 >= BlockTable::MaxWords - 2))
+		{
+			return;
+		}
+
+		const u32 op = iopMemRead32(pc);
+		if (IsRegisterJump(op))
+		{
+			s_end = pc + 8;
+			return;
+		}
+		if (IsJump(op) || IsConditionalBranch(op))
+		{
+			s_branch_to = IsJump(op) ? JumpTarget(op, pc) : BranchTarget(op, pc);
+			// A loop gets a block of its own.
+			s_end = (!IsJump(op) && s_branch_to > startpc && s_branch_to < pc) ? s_branch_to : pc + 8;
+			return;
+		}
+	}
+}
+
+static bool IsWaitLoop(const u32 startpc)
+{
+	if (s_branch_to != startpc)
+		return false;
+	for (u32 pc = startpc; pc < s_end; pc += 4)
+	{
+		if (pc != s_end - 8 && iopMemRead32(pc) != 0)
+			return false;
+	}
+	return true;
+}
+
+// What PCSX2 does to the console's own program at certain addresses.
+static void PatchBoot(const u32 startpc)
+{
+	// The second reset of an upgraded module set calls SYSMEM and LOADCORE directly.
+	if (startpc == 0x890)
+		R3000SymbolGuardian.ClearIrxModules();
+
+	// Injects the IRX that the settings name.
+	if (startpc == 0x1630 && EmuConfig.CurrentIRX.length() > 3 && iopMemRead32(0x20018) == 0x1F)
+		iopMemWrite32(0x20094, 0xbffc0000);
+
+	// The memory size that IOPBOOT is told. It runs once.
+	if (startpc == 0xbfc4a000)
+		psxRegs.GPR.n.a0 = Ps2MemSize::ExposedIopRam >> 20;
+}
+
+static void recRecompile(u32 startpc)
+{
+	pxAssert(startpc);
+	PatchBoot(startpc);
+
+	if (iopRecNeedsReset || recPtr >= recPtrEnd - RECOMPILE_HEADROOM)
+		recResetRaw();
+
+	armSetAsmPtr(recPtr, recPtrEnd - recPtr, &s_const_pool);
+	recPtr = armStartBlock();
+	const u32 start = HWADDR(startpc);
+	s_blocks.Add(start, recPtr);
+
+	s_pc = startpc;
+	s_cycles = 0;
+	s_over = false;
+	if (AVPE::NativeIopReturnSites::Contains(startpc))
+	{
+		armAsm->Mov(RWARG1, startpc);
+		armEmitCall(reinterpret_cast<const void*>(AVPE::NativeIopExecutionHooks::ObserveIopExecution));
+	}
+	if ((psxHu32(HW_ICFG) & 8) && (start == 0xa0 || start == 0xb0 || start == 0xc0))
+	{
+		a64::Label go_on;
+		armEmitCall(reinterpret_cast<const void*>(psxBiosCall));
+		armAsm->Tst(RWRET, 0xff);
+		armAsm->B(&go_on, a64::eq);
+		armEmitJmp(DispatcherReg);
+		armAsm->Bind(&go_on);
+	}
+
+	FindEnd(startpc);
+	s_wait_loop = IsWaitLoop(startpc);
+	while (!s_over && s_pc < s_end)
+	{
+		CompileInstruction(s_pc, false);
+		s_pc += 4;
+	}
+	if (s_over)
+	{
+		s_pc += 4; // the delay slot
+	}
+	else
+	{
+		EmitAddCycles();
+		recEmitWritePc(s_pc);
+		s_blocks.EmitJump(HWADDR(s_pc));
+	}
+
+	BlockTable::Words words;
+	for (u32 pc = startpc; pc < s_pc; pc += 4)
+		words.push_back(iopMemRead32(pc));
+	s_blocks.Keep(start, words.data(), static_cast<u32>(words.size()));
+	*recPtrToBlock(startpc) = reinterpret_cast<uptr>(recPtr);
+
+	const u8* const code = recPtr;
+	recPtr = armEndBlock();
+	Perf::iop.RegisterPC(code, static_cast<u32>(recPtr - code), startpc);
 }
 
 static s32 recExecuteBlock(s32 eeCycles)
@@ -1144,63 +1360,23 @@ static s32 recExecuteBlock(s32 eeCycles)
 	psxRegs.iopBreak = 0;
 	psxRegs.iopCycleEE = eeCycles;
 
+	if (iopRecNeedsReset)
+		recResetRaw();
 	iopRecExecuting = true;
-
-	while (psxRegs.iopCycleEE > 0)
-	{
-		if (iopRecNeedsReset)
-			recResetRaw();
-
-		// HLE BIOS entry (only when HW_ICFG bit 3 enables it), matching intExecuteBlock.
-		if ((psxHu32(HW_ICFG) & 8) &&
-			((psxRegs.pc & 0x1fffffffU) == 0xa0 || (psxRegs.pc & 0x1fffffffU) == 0xb0 ||
-				(psxRegs.pc & 0x1fffffffU) == 0xc0))
-		{
-			psxBiosCall();
-		}
-
-		const u64 startCycle = psxRegs.cycle;
-
-		uptr fn = *recPtrToBlock(psxRegs.pc);
-		if (fn == IOP_UNMAPPED) [[unlikely]]
-		{
-			Console.Error("ARM64 IOP rec: execute on unmapped page (PC=0x%08x)", psxRegs.pc);
-			break;
-		}
-		if (fn == 0)
-		{
-			recRecompile(psxRegs.pc);
-			fn = *recPtrToBlock(psxRegs.pc);
-		}
-
-		reinterpret_cast<void (*)()>(fn)();
-
-		iopAddEECycles(static_cast<u32>(psxRegs.cycle - startCycle));
-
-		if (static_cast<s64>(psxRegs.cycle - psxRegs.iopNextEventCycle) >= 0)
-			iopEventTest();
-	}
-
+	reinterpret_cast<void (*)()>(reinterpret_cast<uintptr_t>(EnterRecompiledCode))();
 	iopRecExecuting = false;
 
 	return psxRegs.iopBreak + psxRegs.iopCycleEE;
 }
 
-// --------------------------------------------------------------------------------------
-//  Invalidation
-// --------------------------------------------------------------------------------------
-// Targeted: reset only the recLUT slots covering [Addr, Addr + Size*4) back to 0 so the
-// next dispatch recompiles them. `Size` is in instructions (4-byte words), matching the
-// x86 recClearIOP contract. Orphaned host code is reclaimed at the next full reset.
+// `Size` is in words. Every word that this processor writes comes here.
 static void recClearIOP(u32 Addr, u32 Size)
 {
-	const u32 end = Addr + Size * 4;
-	for (u32 pc = Addr & ~3u; pc < end; pc += 4)
-	{
-		uptr* const slot = recPtrToBlock(pc);
-		if (*slot != IOP_UNMAPPED)
-			*slot = 0;
-	}
+	const u32 begin = HWADDR(Addr);
+	s_blocks.ForOverlapping(begin, begin + Size * 4, [](const u32 start, const BlockTable::Words&) {
+		s_blocks.Remove(start);
+		*recPtrToBlock(start) = reinterpret_cast<uptr>(JITCompile);
+	});
 }
 
 R3000Acpu psxRec = {
