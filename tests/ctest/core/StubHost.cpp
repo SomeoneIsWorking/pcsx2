@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "StubHost.h"
+
 #include "pcsx2/Achievements.h"
 #include "pcsx2/GS.h"
 #include "pcsx2/GameList.h"
@@ -11,6 +13,8 @@
 #include "pcsx2/Input/InputManager.h"
 #include "pcsx2/VMManager.h"
 #include "common/ProgressCallback.h"
+
+void (*StubHost::on_frame)() = nullptr;
 
 void Host::CommitBaseSettingChanges()
 {
@@ -101,7 +105,11 @@ void Host::SetMouseLock(bool state)
 
 std::optional<WindowInfo> Host::AcquireRenderWindow(bool recreate_window)
 {
-	return std::nullopt;
+	WindowInfo window;
+	window.type = WindowInfo::Type::Surfaceless;
+	window.surface_width = 640;
+	window.surface_height = 480;
+	return window;
 }
 
 void Host::ReleaseRenderWindow()
@@ -204,6 +212,8 @@ void Host::RequestVMShutdown(bool allow_confirm, bool allow_save_state, bool def
 
 void Host::PumpMessagesOnCPUThread()
 {
+	if (StubHost::on_frame)
+		StubHost::on_frame();
 }
 
 s32 Host::Internal::GetTranslatedStringImpl(

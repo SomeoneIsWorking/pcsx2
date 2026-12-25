@@ -46,11 +46,13 @@ add_pcsx2_test(core_test
 	ee_program_tests.cpp
 	iop_program_tests.cpp
 	vu_program_tests.cpp
+	console_rom_tests.cpp
 	EeMachine.cpp
 	EeMachine.h
 	patch_tests.cpp
 	MockMemoryInterface.h
 	StubHost.cpp
+	StubHost.h
 )
 set_target_properties(core_test PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
