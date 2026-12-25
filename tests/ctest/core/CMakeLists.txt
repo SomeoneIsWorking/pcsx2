@@ -59,6 +59,7 @@ add_pcsx2_test(core_test
 	iop_program_tests.cpp
 	vu_program_tests.cpp
 	console_rom_tests.cpp
+	ground_layer_tests.cpp
 	loading_sign_tests.cpp
 	game_run_tests.cpp
 	texel_edge_tests.cpp
