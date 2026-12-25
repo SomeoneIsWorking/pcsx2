@@ -66,10 +66,17 @@ namespace AVPE::SetupScreen
 			return config;
 		}
 
-		// The desktop's own file picker, beside the screen rather than instead of it.
-		std::unique_ptr<QFileDialog> OpenPicker(setup_ui::Session& session)
+		// Set by our test runs: a window of the system's would open on somebody's desktop.
+		constexpr const char* OwnFileWindow = "AVPE_OWN_FILE_WINDOW";
+
+		// A desktop that has a file window but cannot open it says so as if the player had closed it, only sooner than anyone can.
+		constexpr auto SoonestDismissal = std::chrono::milliseconds(400);
+
+		// The desktop's own file picker, or Qt's, beside the screen rather than instead of it.
+		std::unique_ptr<QFileDialog> OpenPicker(setup_ui::Session& session, const bool of_qt)
 		{
 			auto picker = std::make_unique<QFileDialog>(nullptr, QStringLiteral("Choose the game disc"));
+			picker->setOption(QFileDialog::DontUseNativeDialog, of_qt);
 			picker->setDirectory(QDir::homePath());
 			picker->setFileMode(QFileDialog::ExistingFile);
 			picker->setNameFilters({QStringLiteral("Disc images (*.chd *.iso *.bin *.cso *.zso *.gz *.img *.mdf *.CHD *.ISO *.BIN)"),
@@ -105,6 +112,8 @@ namespace AVPE::SetupScreen
 		}
 
 		std::unique_ptr<QFileDialog> picker;
+		std::chrono::steady_clock::time_point asked;
+		bool of_qt = qEnvironmentVariableIsSet(OwnFileWindow);
 		while (view.running())
 		{
 			for (const setup_ui::Request& request : view.poll())
@@ -112,9 +121,19 @@ namespace AVPE::SetupScreen
 				if (request.kind == setup_ui::RequestKind::Cancel)
 					return Outcome::Dismissed;
 				if (request.kind == setup_ui::RequestKind::Browse && !(picker && picker->isVisible()))
-					picker = OpenPicker(session);
+				{
+					asked = std::chrono::steady_clock::now();
+					picker = OpenPicker(session, of_qt);
+				}
 			}
 			application.processEvents();
+			if (!of_qt && picker && !picker->isVisible() && picker->result() == QDialog::Rejected &&
+				std::chrono::steady_clock::now() - asked < SoonestDismissal)
+			{
+				lucent::warn("avpe-setup", "the desktop did not open its file window");
+				of_qt = true;
+				picker = OpenPicker(session, of_qt);
+			}
 			view.frame();
 			if (session.status() == setup_ui::Status::Accepted)
 			{
