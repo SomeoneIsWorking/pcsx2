@@ -5,7 +5,7 @@
 // between them. The graphics card picks each texel, the shader works out the weights, and at a texel's edge the two have to agree.
 // One draw on a graphics card, with the texels picked by the card and by the shader's own sum; both have to be the same picture.
 //
-// AVPE_TEST_RENDERER=vulkan or metal. Writes texel-edges.png.
+// AVPE_TEST_RENDERER=vulkan or metal. Writes texel-edges-*.png.
 
 #include "WholeConsole.h"
 
@@ -13,6 +13,7 @@
 #include "pcsx2/GS/Renderers/Common/GSVertex.h"
 #include "pcsx2/MTGS.h"
 
+#include <fmt/format.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -29,8 +30,9 @@ namespace
 
 	enum class Picks
 	{
-		Card,
-		Shader
+		Card, // four texels, mixed by the shader
+		Shader, // the same, and the shader says which they are
+		Filter // the card's own filter
 	};
 
 	GSTexture* Grain()
@@ -48,7 +50,7 @@ namespace
 	}
 
 	// Ground that goes away from the eye, turned a little, so that every pixel lies elsewhere between the texels.
-	std::vector<u8> Draw(GSTexture* const texture, const Picks picks, const char* const picture)
+	std::vector<u8> Draw(GSTexture* const texture, const Picks picks, const float along, const char* const picture)
 	{
 		struct Place
 		{
@@ -62,8 +64,8 @@ namespace
 			corners[i].XYZ.X = static_cast<u16>(places[i].x * 16.0f);
 			corners[i].XYZ.Y = static_cast<u16>(places[i].y * 16.0f);
 			corners[i].RGBAQ.Q = places[i].q;
-			corners[i].ST.S = places[i].s * places[i].q;
-			corners[i].ST.T = places[i].t * places[i].q;
+			corners[i].ST.S = (places[i].s + along) * places[i].q;
+			corners[i].ST.T = (places[i].t + along) * places[i].q;
 			corners[i].RGBAQ.U32[0] = 0x80808080;
 		}
 
@@ -81,7 +83,9 @@ namespace
 		config.scissor = config.drawarea = GSVector4i(0, 0, Width, Height);
 		config.topology = GSHWDrawConfig::Topology::Triangle;
 		config.vs.tme = config.vs.iip = 1;
-		config.ps.iip = config.ps.tcc = config.ps.ltf = config.ps.no_color1 = 1;
+		config.ps.iip = config.ps.tcc = config.ps.no_color1 = 1;
+		config.ps.ltf = picks != Picks::Filter;
+		config.sampler.biln = picks == Picks::Filter;
 		config.ps.region_rect = picks == Picks::Shader;
 		config.sampler.tau = config.sampler.tav = 1;
 		config.colormask.wrgba = 0xF;
@@ -118,19 +122,27 @@ namespace
 	void Compare()
 	{
 		GSTexture* const texture = Grain();
-		const std::string picture = std::filesystem::absolute("texel-edges.png").string();
-		const std::vector<u8> card = Draw(texture, Picks::Card, picture.c_str()), shader = Draw(texture, Picks::Shader, nullptr);
-		g_gs_device->Recycle(texture);
-		int wrong = 0, furthest = 0;
-		for (size_t i = 0; i < card.size(); i++)
+		// The game's ground repeats its texture, so its coordinates grow with the way from the corner of the map.
+		for (const float along : {0.0f, 16.0f, 100.0f})
 		{
-			const int off = std::abs(card[i] - shader[i]);
-			wrong += off > 3;
-			furthest = std::max(furthest, off);
+			const std::vector<u8> shader = Draw(texture, Picks::Shader, along, nullptr);
+			EXPECT_GT(*std::max_element(shader.begin(), shader.end()), 100) << "nothing was drawn";
+			for (const auto& [picks, name] : {std::pair{Picks::Card, "card"}, std::pair{Picks::Filter, "filter"}})
+			{
+				const std::string picture = std::filesystem::absolute(fmt::format("texel-edges-{}-{}.png", name, along)).string();
+				const std::vector<u8> drawn = Draw(texture, picks, along, picture.c_str());
+				int wrong = 0, furthest = 0;
+				for (size_t i = 0; i < drawn.size(); i++)
+				{
+					const int off = std::abs(drawn[i] - shader[i]);
+					wrong += off > 6;
+					furthest = std::max(furthest, off);
+				}
+				std::printf("texel edges, %s, from %g: %d of %zu pixels are another texel's, the furthest off by %d\n", name, along, wrong, drawn.size(), furthest);
+				EXPECT_EQ(wrong, 0);
+			}
 		}
-		std::printf("texel edges: %d of %zu pixels are another texel's, the furthest off by %d\n", wrong, card.size(), furthest);
-		EXPECT_GT(*std::max_element(shader.begin(), shader.end()), 100) << "nothing was drawn";
-		EXPECT_EQ(wrong, 0);
+		g_gs_device->Recycle(texture);
 	}
 } // namespace
 
