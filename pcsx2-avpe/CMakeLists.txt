@@ -80,7 +80,10 @@ target_compile_definitions(avpe PRIVATE QT_NO_EXCEPTIONS)
 
 fixup_file_properties(avpe)
 setup_main_executable(avpe STANDALONE NO_DEPLOY_CODESIGN
-	INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in")
+	INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/mac/Info.plist.in")
+if(APPLE)
+	pcsx2_resource(avpe "${CMAKE_CURRENT_SOURCE_DIR}/mac/avpe.icns" "${CMAKE_CURRENT_SOURCE_DIR}/mac")
+endif()
 
 # The console ROM the game runs on, built from source for the console's own processors.
 find_program(AVPE_FIRMWARE_MAKE NAMES gmake make REQUIRED)
@@ -108,6 +111,10 @@ add_custom_target(avpe-firmware
 	COMMENT "Building the console ROM"
 	VERBATIM)
 add_dependencies(avpe avpe-firmware)
+if(APPLE)
+	add_custom_command(TARGET avpe POST_BUILD VERBATIM
+		COMMAND "${CMAKE_COMMAND}" -E copy_directory "${avpe_firmware}" "$<TARGET_BUNDLE_CONTENT_DIR:avpe>/Resources/firmware")
+endif()
 
 # The AVPE host owns a relocatable install boundary for hosted/package checks.
 # PCSX2's legacy developer install rules target its source-tree bin directory;

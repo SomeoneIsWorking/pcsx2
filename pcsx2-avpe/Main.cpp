@@ -14,7 +14,7 @@
 
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QApplication>
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
 #include <QtWidgets/QMessageBox>
 #endif
 
@@ -49,11 +49,11 @@ namespace
 			program, program);
 	}
 
-	// A Windows program has no terminal, so there a window says why the game does not start.
+	// A program on Windows or a Mac has no terminal, so there a window says why the game does not start.
 	int Refuse(const std::string& reason)
 	{
 		lucent::error("avpe", "{}", reason);
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
 		QMessageBox::critical(nullptr, QStringLiteral("Aliens Versus Predator: Extinction"), QString::fromStdString(reason));
 #endif
 		return EXIT_FAILURE;
