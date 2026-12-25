@@ -94,6 +94,14 @@ namespace AVPE::NativeMenuItems
 		       read.word(item + ItemHotkeyOffset, &hotkey) && hotkey == 0;
 	}
 
+	// The states of a button with several, as "Difficulty: Medium", are its children. The menu hears nothing of a focus on one, and
+	// Enter would act on the row before.
+	static bool HoldsStates(const u32 item, const NativeInputCallbacks::Access& read)
+	{
+		u32 vtable = 0;
+		return read.word(item, &vtable) && (vtable == Symbol::__vt__21GMenuMultiStateButton || vtable == Symbol::__vt__18GDifficultyControl);
+	}
+
 	Status ReadSelectableItems(const u32 menu, std::vector<PointTarget>* const items, const char** const error,
 		const NativeInputCallbacks::Access& read)
 	{
@@ -109,7 +117,14 @@ namespace AVPE::NativeMenuItems
 			u32 item = drawn;
 			if (!IsSelectable(drawn, read))
 				continue;
-			if (IsDecoration(drawn, read))
+			u32 holder = 0;
+			if (read.word(drawn + PARENT_OFFSET, &holder) && holder != 0 && HoldsStates(holder, read))
+			{
+				if (!IsSelectable(holder, read))
+					continue;
+				item = holder;
+			}
+			else if (IsDecoration(drawn, read))
 			{
 				u32 vtable = 0;
 				if (!read.word(drawn + PARENT_OFFSET, &item) || item == menu || !read.word(item, &vtable) ||

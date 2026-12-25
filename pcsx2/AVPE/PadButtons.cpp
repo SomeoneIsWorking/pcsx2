@@ -38,7 +38,7 @@ namespace AVPE
 		ImVec4 FaceColour(const PadButton button, const PadFamily family)
 		{
 			const FaceColours& colours = IsPlayStation(family) ? PlayStationColours : family == PadFamily::Nintendo ? NintendoColours :
-			                                                                                                      XboxColours;
+			                                                                                                          XboxColours;
 			return colours[static_cast<size_t>(button)];
 		}
 
@@ -155,7 +155,7 @@ namespace AVPE
 		if (button > PadButton::L2)
 			return {};
 		const Labels& labels = IsPlayStation(family) ? PlayStationLabels : family == PadFamily::Nintendo ? NintendoLabels :
-		                                                                                               XboxLabels;
+		                                                                                                   XboxLabels;
 		return labels[static_cast<size_t>(button)];
 	}
 

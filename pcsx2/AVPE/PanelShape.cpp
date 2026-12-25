@@ -99,7 +99,8 @@ namespace AVPE
 				.ends_straight = Length(in) > Length(out) * StraightShare,
 				.starts_straight = Length(out) > Length(in) * StraightShare,
 			};
-			passage.way = passage.ends_straight ? from : passage.starts_straight ? to : Unit(from + to);
+			passage.way = passage.ends_straight ? from : passage.starts_straight ? to :
+			                                                                       Unit(from + to);
 			return passage;
 		}
 
@@ -131,6 +132,7 @@ namespace AVPE
 				loop.push_back({corner.x * scale.x - origin.x, corner.y * scale.y - origin.y});
 			const size_t count = loop.size();
 			std::vector<Passage> passages;
+			passages.reserve(count);
 			for (size_t index = 0; index < count; index++)
 				passages.push_back(PassageAt(loop, index));
 			// The first point may lie in the middle of a round corner.
@@ -323,7 +325,7 @@ namespace AVPE
 			{
 				const bool chosen = part == Part::ChosenSheen;
 				fill(Stop(0.0f, "#ffffff", chosen ? 0.24f : 0.14f) + Stop(0.42f, "#ffffff", chosen ? 0.05f : 0.02f) + Stop(0.5f, "#000000", 0.0f) +
-					Stop(1.0f, "#000000", 0.3f));
+					 Stop(1.0f, "#000000", 0.3f));
 				if (chosen)
 				{
 					// A bright mark at the side its label starts on.

@@ -23,7 +23,8 @@ namespace AVPE::NativeMenuItems
 	};
 	// Every item below the menu that is shown, selectable and not greyed out. A decoration,
 	// a plain GMenuItem without a command, stands for the item that holds it or is left out:
-	// the guest calls a menu's frame selectable too, and with the focus on it nothing answers.
+	// the guest calls a menu's frame selectable too, and with the focus on it nothing answers. The state a
+	// multi-state button shows stands for the button.
 	Status ReadSelectableItems(u32 menu, std::vector<PointTarget>* items, const char** error,
 		const NativeInputCallbacks::Access& read = {});
 
