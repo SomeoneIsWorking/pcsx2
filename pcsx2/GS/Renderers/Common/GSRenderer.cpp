@@ -1,16 +1,11 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-#include "AVPE/ControlsPage.h"
-#include "AVPE/PadControlsPage.h"
-#include "AVPE/SettingsPage.h"
 #include "AVPE/SvgArt.h"
 #include "AVPE/LoadPace.h"
-#include "AVPE/MenuPanels.h"
-#include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
-#include "AVPE/NativePromptOverlay.h"
 #include "AVPE/NativeWideView.h"
+#include "AVPE/OverPicture.h"
 #include "AVPE/PresentedDisplay.h"
 #include "AVPE/QuickSave.h"
 #include "AVPE/SharpText.h"
@@ -592,13 +587,7 @@ void GSRenderer::EndPresentFrame()
 	if (const std::optional<AVPE::DisplayRect> display = AVPE::PresentedDisplay::Process().Load())
 	{
 		AVPE::NativeWideView::Process().CoverSides(*display);
-		AVPE::MenuPanels::Process().Render(*display);
-		AVPE::SharpText::Process().Render(*display);
-		AVPE::NativePromptOverlay::Process().Render(AVPE::PresentedDisplay::Flat(*display));
-		AVPE::MissionHud::Process().Render(*display);
-		AVPE::ControlsPage::Process().Render(*display);
-		AVPE::PadControlsPage::Process().Render(*display);
-		AVPE::SettingsPage::Process().Render(*display);
+		AVPE::OverPicture::Process().Render(*display);
 		AVPE::QuickSave::Process().Render(*display);
 	}
 	AVPE::LoadPace::Process().RenderSign(static_cast<float>(g_gs_device->GetWindowWidth()), static_cast<float>(g_gs_device->GetWindowHeight()));

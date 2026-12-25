@@ -5,7 +5,7 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/NativeMenuItems.h"
 #include "AVPE/NativeWideView.h"
-#include "MTGS.h"
+#include "AVPE/OverPicture.h"
 
 #include <algorithm>
 #include <cstring>
@@ -15,10 +15,7 @@ namespace AVPE
 {
 	namespace
 	{
-		NativePromptPlacement s_process_placement([](PromptFrame frame) {
-			MTGS::RunOnGSThread(
-				[frame = std::move(frame)]() mutable { NativePromptOverlay::Process().Publish(std::move(frame)); });
-		});
+		NativePromptPlacement s_process_placement([](PromptFrame frame) { OverPicture::Process().Take(std::move(frame)); });
 
 		template <typename T>
 		bool ReadValue(const NativePromptPlacement::GuestReader read, const u32 address, T* const value)
@@ -177,6 +174,7 @@ namespace AVPE
 					static_cast<float>(pending.ymin) + offset->y, static_cast<float>(pending.xmax) + across,
 					static_cast<float>(pending.ymax) + offset->y});
 				frame.prompts.back().button = pending.button;
+				frame.prompts.back().layer = pending.window;
 				const auto label = std::ranges::find(
 					drawn, pending.item + NativeDrawnItems::LabelNodeOffset, &NativeDrawnItems::Part::node);
 				if (label != drawn.end())

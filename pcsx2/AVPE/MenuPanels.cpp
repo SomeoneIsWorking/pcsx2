@@ -3,8 +3,8 @@
 #include "AVPE/MenuPanels.h"
 
 #include "AVPE/NativePromptPlacement.h"
+#include "AVPE/OverPicture.h"
 #include "AVPE/SvgArt.h"
-#include "MTGS.h"
 
 #include <fmt/format.h>
 
@@ -316,6 +316,7 @@ namespace AVPE
 			place.y = (place.y - viewport[2]) * down + centre[1] - (Placement::GsPrimitiveCentre - NativeWideView::FrameHeight * 0.5f);
 			taken.panel.scale.x *= across;
 			taken.panel.scale.y *= down;
+			taken.panel.layer = taken.window;
 			frame.push_back(std::move(taken.panel));
 		}
 		for (Panel& ground : frame)
@@ -330,7 +331,6 @@ namespace AVPE
 				rim.chosen |= rim.kind == Kind::Rim && rim.place.x == ground.place.x && rim.place.y == ground.place.y;
 		}
 		m_taken.clear();
-		m_blank = frame.empty();
 		m_publisher(std::move(frame));
 	}
 
@@ -338,13 +338,6 @@ namespace AVPE
 	{
 		m_taken.clear();
 		m_materials.clear();
-		Clear();
-	}
-
-	void MenuPanels::Clear()
-	{
-		if (!std::exchange(m_blank, true))
-			m_publisher({});
 	}
 
 	void MenuPanels::Render(const DisplayRect& display) const
@@ -356,6 +349,7 @@ namespace AVPE
 		ImDrawList* const draw = ImGui::GetBackgroundDrawList();
 		for (const Panel& panel : m_shown)
 		{
+			const int first = draw->VtxBuffer.Size;
 			const PanelShape::Scale scale{panel.scale.x * across, panel.scale.y * down};
 			const float x = std::round(display.left + panel.place.x * across);
 			const float y = std::round(display.top + panel.place.y * down);
@@ -363,6 +357,7 @@ namespace AVPE
 				DrawGround(draw, panel.outline->id, panel.outline->shape, scale, x, y, panel.colour, panel.chosen, false);
 			else
 				DrawRim(draw, panel.outline->id, panel.outline->shape, scale, x, y, panel.colour, panel.chosen || panel.kind == Kind::Focus);
+			panel.veil.Lay(draw, first);
 		}
 	}
 
@@ -390,9 +385,7 @@ namespace AVPE
 
 	MenuPanels& MenuPanels::Process()
 	{
-		static MenuPanels s_process_panels([](Frame frame) {
-			MTGS::RunOnGSThread([shown = std::move(frame)]() mutable { Process().Show(std::move(shown)); });
-		});
+		static MenuPanels s_process_panels([](Frame frame) { OverPicture::Process().Take(std::move(frame)); });
 		return s_process_panels;
 	}
 } // namespace AVPE

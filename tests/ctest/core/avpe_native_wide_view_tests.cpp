@@ -223,6 +223,33 @@ namespace
 		EXPECT_FLOAT_EQ(view.FlatSpread(LeftItem + 0x70), 0.0f);
 	}
 
+	// As that of a load that failed, which comes while the mission's screens still are.
+	TEST(NativeWideViewTest, AMessageDrawnAloneIsNotTornApart)
+	{
+		Memory memory;
+		NativeWideView view;
+		Widen(view, memory);
+		PutUplink(memory);
+		view.EndFrame(memory.Guest());
+		constexpr u32 renderer = 0x00F10000;
+		memory.Put<u32>(Symbol::pThe__9CRenderer, renderer);
+		constexpr u32 packet = 0x00500000;
+		// How far apart two letters of a line across the middle are.
+		const auto apart = [&](const u32 whole) {
+			memory.Put(renderer + NativeWideView::WholeFrameOffset, whole);
+			for (const u32 letter : {packet, packet + 0x100})
+			{
+				memory.Put<u32>(letter + 0x10, 7);
+				memory.Put(letter + 0x2C, 200.0f);
+				memory.Put(letter + 0x3C, letter == packet ? 110.0f : 125.0f);
+				view.NarrowSprites(letter, letter + 0x70, memory.Guest());
+			}
+			return memory.Get<float>(packet + 0x13C) - memory.Get<float>(packet + 0x3C);
+		};
+		EXPECT_GT(apart(1), 100.0f);
+		EXPECT_NEAR(apart(0), 10.0f, 1e-2f);
+	}
+
 	TEST(NativeWideViewTest, MovesThePanelsOfOnePictureApart)
 	{
 		Memory memory;

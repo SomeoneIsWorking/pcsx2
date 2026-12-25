@@ -94,11 +94,6 @@ namespace AVPE
 		m_frame = std::move(frame);
 	}
 
-	void NativePromptOverlay::Clear()
-	{
-		m_frame = {};
-	}
-
 	DisplayRect NativePromptOverlay::MapToDisplay(
 		const PromptRect& prompt, const PromptFrame& frame, const DisplayRect& display)
 	{
@@ -138,6 +133,7 @@ namespace AVPE
 		const PadFamily family = PadButtons::Family();
 		for (const PromptRect& prompt : m_frame.prompts)
 		{
+			const int first = draw->VtxBuffer.Size;
 			DisplayRect cover = MapToDisplay(prompt, m_frame, display);
 			if (controller)
 			{
@@ -146,6 +142,7 @@ namespace AVPE
 				const float margin_y = CoverMargin * (display.bottom - display.top) / m_frame.framebuffer_height;
 				cover = {cover.left + margin_x, cover.top + margin_y, cover.right - margin_x, cover.bottom - margin_y};
 				PadButtons::Draw(draw, cover, ButtonOf(prompt.button), family);
+				prompt.veil.Lay(draw, first);
 				continue;
 			}
 			if (prompt.beside_label)
@@ -170,6 +167,7 @@ namespace AVPE
 					width * m_frame.framebuffer_width / (display.right - display.left), std::memory_order_relaxed);
 			}
 			DrawKeyCap(draw, {centre_x - width * 0.5f, cover.top, centre_x + width * 0.5f, cover.bottom}, label, text_size);
+			prompt.veil.Lay(draw, first);
 		}
 	}
 

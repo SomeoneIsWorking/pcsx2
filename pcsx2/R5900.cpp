@@ -20,6 +20,7 @@
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeDragSelect.h"
 #include "AVPE/MenuPanels.h"
+#include "AVPE/OverPicture.h"
 #include "AVPE/SharpText.h"
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativePromptPlacement.h"
@@ -79,6 +80,7 @@ void cpuReset()
 	AVPE::NativeDrawnItems::Process().Reset();
 	AVPE::MenuPanels::Process().Reset();
 	AVPE::SharpText::Process().Reset();
+	AVPE::OverPicture::Process().Clear();
 	AVPE::NativeUnitCommands::Process().Reset();
 	AVPE::MissionHud::Process().Reset();
 	AVPE::NativeMouseButtons::Process().Reset();

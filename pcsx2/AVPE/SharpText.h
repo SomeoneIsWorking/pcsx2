@@ -7,6 +7,7 @@
 #include "AVPE/PadButtons.h"
 #include "AVPE/PresentedDisplay.h"
 #include "AVPE/TextKeys.h"
+#include "AVPE/Veil.h"
 
 #include "common/Pcsx2Types.h"
 
@@ -63,6 +64,9 @@ namespace AVPE
 			DisplayRect clip;
 			// A picture of a controller's button, for which the one in use is drawn.
 			std::optional<PadButton> button = {};
+			// Of the game, and what it lays over it.
+			u32 layer = 0;
+			Veil veil = {};
 		};
 
 		// The name of a key, or of the controller's button that starts, which a cap is drawn for.
@@ -76,6 +80,9 @@ namespace AVPE
 			float ink = 0.0f;
 			float alpha = 0.0f;
 			DisplayRect clip{};
+			// Of the game, and what it lays over it.
+			u32 layer = 0;
+			Veil veil = {};
 		};
 
 		struct Frame
@@ -96,8 +103,6 @@ namespace AVPE
 		// After the wide view has placed the windows.
 		void EndFrame(const Guest& guest, float narrowing);
 		void Reset();
-		// Nothing is shown until the next frame's text.
-		void Clear();
 
 		// GS thread.
 		void Show(Frame frame) { m_shown = std::move(frame); }
@@ -155,8 +160,6 @@ namespace AVPE
 		void DropGlyphs();
 
 		Publisher m_publisher;
-		// Nothing was published last.
-		bool m_blank = true;
 		u32 m_first = 0;
 		u32 m_end = 0;
 		// The glyphs of the buttons in the text's font, by PadButton; none in most fonts.

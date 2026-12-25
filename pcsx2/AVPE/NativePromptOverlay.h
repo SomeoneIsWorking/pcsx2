@@ -6,6 +6,7 @@
 #include "AVPE/NativePromptGlyphs.h"
 #include "AVPE/NativePromptKeys.h"
 #include "AVPE/PresentedDisplay.h"
+#include "AVPE/Veil.h"
 
 #include <atomic>
 #include <optional>
@@ -31,6 +32,9 @@ namespace AVPE
 		bool beside_label = false;
 		// The original button, for which a controller player sees that of the controller in use.
 		PromptButton button = PromptButton::Cross;
+		// Of the game, and what it lays over it.
+		u32 layer = 0;
+		Veil veil = {};
 	};
 
 	// Every prompt glyph one guest frame drew.
@@ -59,7 +63,6 @@ namespace AVPE
 		static inline constexpr float CoverMargin = 2.0f;
 
 		void Publish(PromptFrame frame);
-		void Clear();
 		// Draws into the current ImGui frame; GS thread only.
 		void Render(const DisplayRect& display) const;
 

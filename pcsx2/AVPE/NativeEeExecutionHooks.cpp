@@ -40,6 +40,7 @@
 #include "AVPE/NativeTbdText.h"
 #include "AVPE/NativeTitleTransition.h"
 #include "AVPE/NativeWideView.h"
+#include "AVPE/OverPicture.h"
 #include "AVPE/QuickSave.h"
 #include "AVPE/SharpText.h"
 #include "AVPE/SaveSlots.h"
@@ -260,7 +261,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       pc == MissionSave::SavePc || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
-		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
+		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc || pc == OverPicture::BeginLayerPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
 	}
 
@@ -406,6 +407,8 @@ namespace AVPE::NativeEeExecutionHooks
 				cpuRegs.GPR.n.s0.UD[0] = drawn->node;
 			}
 		}
+		if (pc == OverPicture::BeginLayerPc)
+			OverPicture::Process().BeginLayer(cpuRegs.GPR.n.a1.UL[0], OverPicture::Guest::Live());
 		if (pc == MissionPortraits::RenderReturnPc)
 		{
 			MissionPortraits::Process().EndRender(MissionPortraits::Guest::Live());
@@ -468,6 +471,7 @@ namespace AVPE::NativeEeExecutionHooks
 			DecorFog::Process().EndFrame();
 			MenuPanels::Process().EndFrame(MenuPanels::Guest::Live());
 			SharpText::Process().EndFrame(SharpText::Guest::Live(), narrowing);
+			OverPicture::Process().EndFrame(MissionHud::Process().IsShown(), OverPicture::Guest::Live());
 		}
 		else if (pc == NativeWideView::SpritePacketPc)
 		{
