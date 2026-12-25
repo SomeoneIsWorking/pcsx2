@@ -7,6 +7,7 @@
 #include <array>
 #include <ctime>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -42,7 +43,11 @@ namespace AVPE
 		// The file's number, from 0.
 		s32 Open(std::string_view name, u32 mode);
 		// What was written replaces the file only here, in one step.
-		s32 Close(s32 file);
+		s32 Close(s32 file) { return Release(file, {})(); }
+		// The same in two steps: the file is no longer open, and what this returns writes it, from any thread, after `change`
+		// had its bytes.
+		using Change = std::function<void(std::vector<u8>&)>;
+		std::function<s32()> Release(s32 file, Change change);
 		s32 Read(s32 file, std::span<u8> bytes);
 		s32 Write(s32 file, std::span<const u8> bytes);
 		s32 Seek(s32 file, s32 offset, u32 origin);
