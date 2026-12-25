@@ -357,6 +357,50 @@ namespace
 		EXPECT_EQ(memory.Get<s16>(packet + 0x60), 2709);
 	}
 
+	TEST(NativeWideViewTest, APictureOfTheWholeFrameCoversTheWindow)
+	{
+		Memory memory;
+		NativeWideView view;
+		Widen(view, memory);
+		const u32 data = NativePromptPlacement::WindowDataBase + 7 * NativePromptPlacement::WindowDataStride;
+		memory.Put(data + 0xC0 + 5 * 4, 1.0f / 240.0f);
+		memory.Put(data + 0xC0 + 13 * 4, -1.0f);
+		memory.Put<u32>(NativePromptPlacement::CurrentWindowAddress, 7);
+		constexpr u32 stack = 0x00600000;
+		constexpr u32 submesh = 0x00700000;
+		constexpr u32 frames = 0x00700100;
+		constexpr u32 frame = 0x00700200;
+		memory.Put<u32>(submesh + 0x10, frames);
+		memory.Put<u32>(frames, frame);
+		memory.Put(frame, std::array<u16, 4>{3, 3, 0x1C, 0});
+		memory.Put<s16>(frame + 0x30, 0);
+		memory.Put<s16>(frame + 0x40, 32767);
+		memory.Put<s16>(frame + 0x50, 32767);
+		// Its left and right side, then what it is made larger by from the frame's middle downwards.
+		const auto draw = [&](const float left, const float width) {
+			memory.Put(frame + 8, width);
+			memory.Put(stack + 0x160, 1.0f);
+			memory.Put(stack + 0x160 + 5 * 4, 1.0f);
+			memory.Put(stack + 0x190, left);
+			memory.Put(stack + 0x194, 0.0f);
+			view.NarrowMesh(submesh, stack, memory.Guest());
+			const float scale = memory.Get<float>(stack + 0x160);
+			const float moved = memory.Get<float>(stack + 0x190);
+			EXPECT_NEAR(240.0f - memory.Get<float>(stack + 0x194), 240.0f * memory.Get<float>(stack + 0x160 + 5 * 4), 1e-2f);
+			return std::array<float, 3>{moved, moved + scale * width, memory.Get<float>(stack + 0x160 + 5 * 4)};
+		};
+		const auto near = [](const std::array<float, 3>& got, const std::array<float, 3>& wanted) {
+			for (size_t index = 0; index < got.size(); index++)
+				EXPECT_NEAR(got[index], wanted[index], 1e-2f);
+		};
+		near(draw(0.0f, 640.0f), {0.0f, 640.0f, 1.5f});
+		// Wide enough already, then not quite.
+		near(draw(-160.0f, 960.0f), {0.0f, 640.0f, 1.0f});
+		near(draw(-80.0f, 800.0f), {0.0f, 640.0f, 1.2f});
+		// One that leaves a side of the frame free is no backdrop.
+		near(draw(100.0f, 540.0f), {320.0f - 220.0f / 1.5f, 320.0f + 320.0f / 1.5f, 1.0f});
+	}
+
 	TEST(NativeWideViewTest, NarrowsAModelsPanel)
 	{
 		Memory memory;
