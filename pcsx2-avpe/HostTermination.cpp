@@ -18,11 +18,24 @@ namespace AVPE
 #ifndef _WIN32
 	static constexpr int TerminationSignals[] = {SIGTERM, SIGINT, SIGHUP};
 
+	// pipe2 with O_CLOEXEC | O_NONBLOCK, which a Mac does not have.
+	static bool OpenPipe(int (&fds)[2])
+	{
+		if (pipe(fds) != 0)
+			return false;
+		for (const int fd : fds)
+		{
+			if (fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 || fcntl(fd, F_SETFL, O_NONBLOCK) != 0)
+				return false;
+		}
+		return true;
+	}
+
 	HostTermination::HostTermination(std::function<void()> request_exit)
 		: m_request_exit(std::move(request_exit))
 	{
 		int fds[2] = {-1, -1};
-		if (pipe2(fds, O_CLOEXEC | O_NONBLOCK) != 0)
+		if (!OpenPipe(fds))
 		{
 			lucent::error("avpe", "termination signal pipe could not be created");
 			std::abort();
