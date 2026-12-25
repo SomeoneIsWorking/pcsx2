@@ -1450,6 +1450,9 @@ GSDevice::PresentResult GSDeviceMTL::BeginPresent(bool frame_skip)
 		s_capture_next = true;
 	if (frame_skip || m_window_info.type == WindowInfo::Type::Surfaceless || !g_gs_device)
 	{
+		// Without a window nothing else hands the frame's work over, as EndPresent does with one.
+		if (!frame_skip)
+			FlushEncoders();
 		ImGui::EndFrame();
 		return PresentResult::FrameSkipped;
 	}
