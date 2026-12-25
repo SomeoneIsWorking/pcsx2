@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-// Starts the console as the program does, without a window, in the software renderer. Once in a process: it needs one of its own.
+// Starts the console as the program does, without a window. Once in a process: it needs one of its own.
 //
 // AVPE_TEST_RESOURCES names a folder with PCSX2's resources and firmware/OpenPS2BIOS.bin in it.
 class WholeConsole
@@ -20,6 +20,8 @@ public:
 	{
 		std::string disc; // none where it is empty
 		std::filesystem::path folder; // of the console's data
+		bool on_graphics_card = false; // else drawn in software, the same on every computer
+		float speed = 10.0f; // the most, 1 for the PS2's own
 		std::function<void()> prepare; // with the settings in place, before the start
 		std::function<bool(u32 frame)> on_frame; // on the console's thread, from 1 on; false ends the run
 		std::function<void()> at_end; // while the console still stands

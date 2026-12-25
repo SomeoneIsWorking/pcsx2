@@ -43,7 +43,7 @@ namespace
 		s_said.append(message).append("\n");
 	}
 
-	void Choose(MemorySettingsInterface& settings, const std::string& resources, const std::string& folder)
+	void Choose(MemorySettingsInterface& settings, const std::string& resources, const std::string& folder, const float speed)
 	{
 		EmuFolders::SetAppRoot();
 		EmuFolders::Resources = resources;
@@ -64,7 +64,7 @@ namespace
 		settings.SetIntValue("EmuCore/GS", "Renderer", static_cast<int>(renderer));
 		settings.SetBoolValue("EmuCore/GS", "VsyncEnable", false);
 		settings.SetIntValue("EmuCore/GS", "ScreenshotFormat", static_cast<int>(GSScreenshotFormat::PNG));
-		settings.SetFloatValue("Framerate", "NominalScalar", 10.0f);
+		settings.SetFloatValue("Framerate", "NominalScalar", speed);
 		settings.SetStringValue("SPU2/Output", "OutputModule", "nullout");
 		settings.SetBoolValue("InputSources", "SDL", false);
 		settings.SetBoolValue("InputSources", "XInput", false);
@@ -84,7 +84,7 @@ namespace
 		Log::SetHostOutputLevel(LOGLEVEL_INFO, &Listen);
 		static MemorySettingsInterface settings;
 		const std::string resources = WholeConsole::Resources();
-		Choose(settings, resources, run.folder.string());
+		Choose(settings, resources, run.folder.string(), run.speed);
 		AVPE::Firmware::Use(Path::Combine(resources, AVPE::Firmware::BuiltIn), (run.folder / "console").string());
 		if (!VMManager::Internal::CPUThreadInitialize())
 			return "no memory for the console";
@@ -99,9 +99,11 @@ namespace
 		const bool started = VMManager::Initialize(parameters, &error) == VMBootResult::StartupSuccess;
 		if (started)
 		{
-			MTGS::SetSoftwareRendering(true, GSInterlaceMode::Automatic, false);
+			if (!run.on_graphics_card)
+				MTGS::SetSoftwareRendering(true, GSInterlaceMode::Automatic, false);
 			s_run = &run;
 			s_frame = 0;
+			StubHost::cpu_thread = std::this_thread::get_id();
 			StubHost::on_frame = [] {
 				if (!s_run->on_frame(++s_frame))
 					VMManager::SetState(VMState::Stopping);

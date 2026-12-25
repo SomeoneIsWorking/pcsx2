@@ -14,7 +14,16 @@
 #include "pcsx2/VMManager.h"
 #include "common/ProgressCallback.h"
 
+#include <future>
+#include <mutex>
+#include <vector>
+
 void (*StubHost::on_frame)() = nullptr;
+std::thread::id StubHost::cpu_thread;
+
+// Asked for on another thread, done before the next frame.
+static std::mutex s_tasks_mutex;
+static std::vector<std::packaged_task<void()>> s_tasks;
 
 void Host::CommitBaseSettingChanges()
 {
@@ -167,6 +176,19 @@ void Host::OnSaveStateSaved(const std::string_view filename)
 
 void Host::RunOnCPUThread(std::function<void()> function, bool block /* = false */)
 {
+	// Without a running console there is no such thread.
+	if (!StubHost::on_frame)
+		return;
+	if (std::this_thread::get_id() == StubHost::cpu_thread)
+		return function();
+	std::packaged_task<void()> task(std::move(function));
+	std::future<void> done = task.get_future();
+	{
+		const std::lock_guard lock(s_tasks_mutex);
+		s_tasks.push_back(std::move(task));
+	}
+	if (block)
+		done.wait();
 }
 
 void Host::RunOnGSThread(std::function<void()> function)
@@ -212,8 +234,16 @@ void Host::RequestVMShutdown(bool allow_confirm, bool allow_save_state, bool def
 
 void Host::PumpMessagesOnCPUThread()
 {
-	if (StubHost::on_frame)
-		StubHost::on_frame();
+	if (!StubHost::on_frame)
+		return;
+	std::vector<std::packaged_task<void()>> tasks;
+	{
+		const std::lock_guard lock(s_tasks_mutex);
+		tasks.swap(s_tasks);
+	}
+	for (std::packaged_task<void()>& task : tasks)
+		task();
+	StubHost::on_frame();
 }
 
 s32 Host::Internal::GetTranslatedStringImpl(
