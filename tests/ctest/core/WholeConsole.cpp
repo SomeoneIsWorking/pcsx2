@@ -43,11 +43,11 @@ namespace
 		s_said.append(message).append("\n");
 	}
 
-	void Choose(MemorySettingsInterface& settings, const std::string& resources, const std::string& folder, const float speed)
+	void Choose(MemorySettingsInterface& settings, const std::string& resources, const WholeConsole::Run& run)
 	{
 		EmuFolders::SetAppRoot();
 		EmuFolders::Resources = resources;
-		EmuFolders::DataRoot = folder;
+		EmuFolders::DataRoot = run.folder.string();
 
 		ImGuiManager::FontInfo font{};
 		font.data = FileSystem::MapBinaryFileForRead(Path::Combine(resources, "fonts/Roboto-Regular.ttf").c_str());
@@ -64,7 +64,8 @@ namespace
 		settings.SetIntValue("EmuCore/GS", "Renderer", static_cast<int>(renderer));
 		settings.SetBoolValue("EmuCore/GS", "VsyncEnable", false);
 		settings.SetIntValue("EmuCore/GS", "ScreenshotFormat", static_cast<int>(GSScreenshotFormat::PNG));
-		settings.SetFloatValue("Framerate", "NominalScalar", speed);
+		settings.SetFloatValue("Framerate", "NominalScalar", run.speed);
+		settings.SetFloatValue("EmuCore/GS", "upscale_multiplier", run.scale);
 		settings.SetStringValue("SPU2/Output", "OutputModule", "nullout");
 		settings.SetBoolValue("InputSources", "SDL", false);
 		settings.SetBoolValue("InputSources", "XInput", false);
@@ -84,7 +85,7 @@ namespace
 		Log::SetHostOutputLevel(LOGLEVEL_INFO, &Listen);
 		static MemorySettingsInterface settings;
 		const std::string resources = WholeConsole::Resources();
-		Choose(settings, resources, run.folder.string(), run.speed);
+		Choose(settings, resources, run);
 		AVPE::Firmware::Use(Path::Combine(resources, AVPE::Firmware::BuiltIn), (run.folder / "console").string());
 		if (!VMManager::Internal::CPUThreadInitialize())
 			return "no memory for the console";

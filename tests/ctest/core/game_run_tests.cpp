@@ -13,13 +13,15 @@
 //     500 save / 900 load    the port's quick save and quick load
 //     1000 end
 //
-// AVPE_TEST_CLOCK=device runs the game as fast as the computer does, as the program; else by the PS2's clock.
-// AVPE_TEST_RENDERER=device draws on the graphics card, as the program; else in software.
+// AVPE_TEST_CLOCK=device runs the game as the program does, at 60 frames and as fast as the computer's processor is; else at 30
+// by the PS2's clock, the same each time.
+// AVPE_TEST_SCALE=3 draws on the graphics card at that many times the PS2's resolution; else in software.
 // AVPE_TEST_SPEED=1 keeps to the game's own speed; else ten times that, where the computer can.
 // What it makes goes to the working directory.
 
 #include "WholeConsole.h"
 
+#include "pcsx2/AVPE/FramePace.h"
 #include "pcsx2/AVPE/GuestClock.h"
 #include "pcsx2/AVPE/LoadPace.h"
 #include "pcsx2/AVPE/NativeSaveCalls.h"
@@ -34,6 +36,7 @@
 
 #ifdef __APPLE__
 #include <libproc.h>
+#include <mach/mach_time.h>
 #include <sys/resource.h>
 #include <unistd.h>
 #endif
@@ -104,25 +107,33 @@ namespace
 		}
 		std::string Second()
 		{
-			char text[160];
-			std::snprintf(text, sizeof(text), "%.1f s, longest %.1f ms, late %u, instructions %llu",
-				std::chrono::duration<double>(m_last - m_start).count(), std::exchange(m_longest, 0.0), std::exchange(m_late, 0u),
-				static_cast<unsigned long long>(Instructions()));
-			return text;
+			char text[80];
+			std::snprintf(text, sizeof(text), "%.1f s, longest %.1f ms, late %u",
+				std::chrono::duration<double>(m_last - m_start).count(), std::exchange(m_longest, 0.0), std::exchange(m_late, 0u));
+			return text + Work();
 		}
 
 	private:
 		using Clock = std::chrono::steady_clock;
 
-		// Of the whole process so far, which other programs do not change; 0 where the system does not tell.
-		static u64 Instructions()
+		// Of the whole process so far. Other programs change the time and the cycles, never the instructions.
+		static std::string Work()
 		{
 #ifdef __APPLE__
 			rusage_info_v4 usage{};
-			if (proc_pid_rusage(getpid(), RUSAGE_INFO_V4, reinterpret_cast<rusage_info_t*>(&usage)) == 0)
-				return usage.ri_instructions;
+			if (proc_pid_rusage(getpid(), RUSAGE_INFO_V4, reinterpret_cast<rusage_info_t*>(&usage)) != 0)
+				return {};
+			mach_timebase_info_data_t unit{};
+			mach_timebase_info(&unit);
+			const double busy = static_cast<double>(usage.ri_user_time + usage.ri_system_time) * unit.numer / unit.denom / 1e9;
+			char text[160];
+			std::snprintf(text, sizeof(text), ", busy %.1f s, %llu instructions, %llu cycles, at most %llu MB", busy,
+				static_cast<unsigned long long>(usage.ri_instructions), static_cast<unsigned long long>(usage.ri_cycles),
+				static_cast<unsigned long long>(usage.ri_lifetime_max_phys_footprint >> 20));
+			return text;
+#else
+			return {};
 #endif
-			return 0;
 		}
 
 		const Clock::time_point m_start = Clock::now();
@@ -179,7 +190,11 @@ TEST(GameRun, Steps)
 	WholeConsole::Run run;
 	run.disc = disc;
 	run.folder = std::filesystem::absolute("console");
-	run.on_graphics_card = Is("AVPE_TEST_RENDERER", "device");
+	if (const char* const scale = std::getenv("AVPE_TEST_SCALE"); scale && *scale)
+	{
+		run.on_graphics_card = true;
+		run.scale = std::strtof(scale, nullptr);
+	}
 	if (Is("AVPE_TEST_SPEED", "1"))
 		run.speed = 1.0f;
 	run.prepare = [&] {
@@ -188,7 +203,10 @@ TEST(GameRun, Steps)
 		AVPE::QuickSave::Process().EnableAutosaves(false);
 		AVPE::LoadPace::Process().Enable();
 		if (Is("AVPE_TEST_CLOCK", "device"))
+		{
 			AVPE::GuestClock::RunAtDeviceSpeed();
+			AVPE::FramePace::Process().RunAtSixty(true);
+		}
 	};
 	run.on_frame = [&](const u32 frame) {
 		times.Step();

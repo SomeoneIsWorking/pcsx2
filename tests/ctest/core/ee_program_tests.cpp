@@ -361,6 +361,14 @@ TEST_F(EeProgram, TheCounterGoesOnWithinABlock)
 	EXPECT_EQ(Value(end, V1) - Value(end, V0), 92u);
 }
 
+// The time is brought up to date only for registers that go with it, for it is rounded up each time.
+TEST_F(EeProgram, ReadingStatusTakesNoMoreTime)
+{
+	const State status = machine->RunRecompiler(machine->Place(Words(8, Mfc0(V0, 12))), start);
+	const State address = machine->RunRecompiler(machine->Place(Words(8, Mfc0(V0, 14))), start);
+	EXPECT_EQ(Cycles(status), Cycles(address));
+}
+
 TEST_F(EeProgram, OneCycleABlockAtDeviceSpeed)
 {
 #ifdef GTEST_HAS_DEATH_TEST

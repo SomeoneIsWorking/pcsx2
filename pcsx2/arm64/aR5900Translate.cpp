@@ -162,6 +162,24 @@ static bool recTranslateMMI3(u32 sa, u32 rd, u32 rs, u32 rt)
 	}
 }
 
+// MFC0 and MTC0 of a register that goes with the time: the same ones as on x86, for every commit rounds up to a cycle.
+static bool NeedsTime(u32 op, u32 rs, u32 rt, u32 rd)
+{
+	const bool writes = rs == 0x04;
+	if (rs != 0x00 && !writes)
+		return false;
+	switch (rd)
+	{
+		case 9: return true; // Count
+		case 12: return writes; // Status
+		case 25: // the counters, and their control where the lowest bit is clear
+			if (op & 1)
+				return writes || rt != 0;
+			return writes && (op & 0x3e) == 0;
+		default: return false;
+	}
+}
+
 static bool recTranslateOp(u32 op)
 {
 	const u32 opcode = op >> 26;
@@ -375,7 +393,7 @@ static bool recTranslateOp(u32 op)
 
 		// COP0: the interpreter does it. Some registers go with the time, which has to be right before the call.
 		case 0x10:
-			if ((rs == 0x00 || rs == 0x04) && (rd == 9 || rd == 12 || rd == 25))
+			if (NeedsTime(op, rs, rt, rd))
 				EmitCommitCycles(RXARG1);
 			return false;
 
