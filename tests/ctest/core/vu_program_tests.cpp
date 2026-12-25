@@ -54,7 +54,7 @@ namespace
 	enum class Kind
 	{
 		Vector, // dest, ft, fs, fd
-		VectorAll, // the same with xyzw
+		VectorAll, // the same with xyz
 		Divide, // two components in the place of dest
 		LoadVector, // dest ft, imm11(is)
 		StoreVector, // dest fs, imm11(it)
@@ -135,9 +135,9 @@ namespace
 			{"FMEQ", Kind::MacCompare, Lower(0x18)}, {"FMAND", Kind::MacCompare, Lower(0x1A)}, {"FMOR", Kind::MacCompare, Lower(0x1B)},
 			{"FCGET", Kind::MacCompare, Lower(0x1C)}, {"MFP", Kind::RandomNumber, Lower3(0x19, 0)},
 			{"XTOP", Kind::MacCompare, Lower3(0x1A, 0)}, {"XITOP", Kind::MacCompare, Lower3(0x1A, 1)},
-			{"ESADD", Kind::Vector, Lower3(0x1C, 0)}, {"ERSADD", Kind::Vector, Lower3(0x1C, 1)},
-			{"ELENG", Kind::Vector, Lower3(0x1C, 2)}, {"ERLENG", Kind::Vector, Lower3(0x1C, 3)},
-			{"EATANxy", Kind::Vector, Lower3(0x1D, 0)}, {"EATANxz", Kind::Vector, Lower3(0x1D, 1)}, {"ESUM", Kind::Vector, Lower3(0x1D, 2)},
+			{"ESADD", Kind::VectorAll, Lower3(0x1C, 0)}, {"ERSADD", Kind::VectorAll, Lower3(0x1C, 1)},
+			{"ELENG", Kind::VectorAll, Lower3(0x1C, 2)}, {"ERLENG", Kind::VectorAll, Lower3(0x1C, 3)},
+			{"EATANxy", Kind::Divide, (12u << 21) | Lower3(0x1D, 0)}, {"EATANxz", Kind::Divide, (10u << 21) | Lower3(0x1D, 1)}, {"ESUM", Kind::Divide, (15u << 21) | Lower3(0x1D, 2)},
 			{"ESQRT", Kind::Divide, Lower3(0x1E, 0)}, {"ERSQRT", Kind::Divide, Lower3(0x1E, 1)}, {"ERCPR", Kind::Divide, Lower3(0x1E, 2)},
 			{"WAITP", Kind::Divide, Lower3(0x1E, 3)}, {"ESIN", Kind::Divide, Lower3(0x1F, 0)}, {"EATAN", Kind::Divide, Lower3(0x1F, 1)},
 			{"EEXP", Kind::Divide, Lower3(0x1F, 2)}};
@@ -147,7 +147,8 @@ namespace
 
 	u32 Encode(const Instruction& instruction, Random& random)
 	{
-		const u32 dest = (1 + random() % 15) << 21, one = (1u << (random() % 4)) << 21, components = (random() % 16) << 21;
+		const u32 dest = (1 + random() % 15) << 21, one = (1u << (random() % 4)) << 21, any = (random() % 16) << 21;
+		const u32 components = (instruction.bits & (15u << 21)) ? 0 : any; // some need certain ones
 		const u32 ft = (random() % 8) << 16, fs = (random() % 8) << 11, fd = (random() % 8) << 6;
 		const u32 it = (random() % 8) << 16, is = (random() % 8) << 11, id = (random() % 8) << 6;
 		const u32 offset = random() & 0x7FF;
@@ -286,8 +287,16 @@ namespace
 	{
 		std::string text;
 		char line[120];
+		// An operation without an outcome, 0 times infinity, gives a NaN that is negative on x86 and positive on arm. The
+		// PS2 has neither, so the sign is left out, in the flags too.
+		bool none = false;
+		const auto word = [&none](const u32 value) {
+			none |= (value & 0x7FFFFFFF) == 0x7FC00000;
+			return value == 0xFFC00000 ? 0x7FC00000 : value;
+		};
 		const auto vector = [&](const char* name, const u32 i, const VECTOR& value) {
-			std::snprintf(line, sizeof(line), "%s%02u %08X %08X %08X %08X\n", name, i, value.UL[0], value.UL[1], value.UL[2], value.UL[3]);
+			std::snprintf(line, sizeof(line), "%s%02u %08X %08X %08X %08X\n", name, i, word(value.UL[0]), word(value.UL[1]),
+				word(value.UL[2]), word(value.UL[3]));
 			text += line;
 		};
 		for (u32 i = 0; i < 32; i++)
@@ -295,7 +304,8 @@ namespace
 		vector("acc", 0, outcome.acc);
 		for (u32 i = 0; i < 24; i++)
 		{
-			std::snprintf(line, sizeof(line), "vi%02u %08X\n", i, outcome.vi[i]);
+			const u32 signs = !none ? 0 : i == REG_STATUS_FLAG ? 0x82 : i == REG_MAC_FLAG ? 0xF0 : 0;
+			std::snprintf(line, sizeof(line), "vi%02u %08X\n", i, word(outcome.vi[i]) & ~signs);
 			text += line;
 		}
 		for (u32 i = 0; i < 256; i++)
@@ -562,6 +572,17 @@ namespace
 
 	void PrintTo(const Case& one, std::ostream* const out) { *out << one.name; }
 
+	// A case knows nothing of those before it: what is on its way in the units, and their memory, counts too.
+	std::string RunAlone(const Case& one)
+	{
+		CpuMicroVU0.Reset();
+		CpuMicroVU1.Reset();
+		Random random(0);
+		VuMachine::Get()->Fill(VU0, random);
+		VuMachine::Get()->Fill(VU1, random);
+		return one.run(one);
+	}
+
 	class VuProgram : public testing::TestWithParam<Case>
 	{
 	};
@@ -573,7 +594,7 @@ TEST_P(VuProgram, SameAsOnX86)
 		GTEST_SKIP() << "no memory for the console";
 	const auto found = Expected().find(GetParam().name);
 	ASSERT_NE(found, Expected().end());
-	EXPECT_EQ(Checksum(GetParam().run(GetParam())), found->second)
+	EXPECT_EQ(Checksum(RunAlone(GetParam())), found->second)
 		<< "VuOutcomes.DISABLED_Write writes both out; compare vu-outcomes.txt with that of x86";
 }
 
@@ -590,7 +611,7 @@ TEST(VuOutcomes, DISABLED_Write)
 	{
 		std::fprintf(outcomes, "== %s\n", one.name.c_str());
 		std::fflush(outcomes);
-		const std::string text = one.run(one);
+		const std::string text = RunAlone(one);
 		std::fputs(text.c_str(), outcomes);
 		std::fprintf(table, "{\"%s\", 0x%08X},\n", one.name.c_str(), Checksum(text));
 	}
