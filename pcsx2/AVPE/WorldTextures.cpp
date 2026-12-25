@@ -2,6 +2,8 @@
 
 #include "AVPE/WorldTextures.h"
 
+#include "AVPE/BackgroundThread.h"
+
 #include "common/Error.h"
 #include "common/FileSystem.h"
 #include "common/Path.h"
@@ -13,14 +15,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
-
-#if defined(_WIN32)
-#include "common/RedtapeWindows.h"
-#elif defined(__linux__)
-#include <sys/resource.h>
-#include <sys/syscall.h>
-#include <unistd.h>
-#endif
 
 namespace AVPE
 {
@@ -40,17 +34,6 @@ namespace AVPE
 			u8 most_alpha;
 			u16 levels;
 		};
-
-		// The game goes first wherever there are too few cores.
-		void StepBack()
-		{
-#if defined(_WIN32)
-			SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
-#elif defined(__linux__)
-			constexpr int Nicest = 19;
-			setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), Nicest);
-#endif
-		}
 	} // namespace
 
 	WorldTextures::~WorldTextures()
