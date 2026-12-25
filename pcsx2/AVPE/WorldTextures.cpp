@@ -140,6 +140,23 @@ namespace AVPE
 		return std::exchange(m_was_on, IsOn()) != IsOn();
 	}
 
+	std::shared_ptr<const TextureMaker> WorldTextures::Maker()
+	{
+		std::lock_guard lock(m_maker_mutex);
+		if (m_maker)
+			return m_maker;
+		const std::optional<std::vector<u8>> file = FileSystem::ReadBinaryFile(m_network_file.c_str());
+		std::optional<PictureNetwork> network = file ? PictureNetwork::Read(*file) : std::nullopt;
+		if (!network)
+		{
+			lucent::error("avpe-textures", "no finer textures: {} is missing or damaged", m_network_file);
+			m_can.store(false, std::memory_order_relaxed);
+			return nullptr;
+		}
+		m_maker = std::make_shared<const TextureMaker>(std::move(*network));
+		return m_maker;
+	}
+
 	void WorldTextures::Work()
 	{
 		Threading::SetNameOfCurrentThread("AVPE textures");
@@ -148,7 +165,6 @@ namespace AVPE
 		while (true)
 		{
 			Job job;
-			std::shared_ptr<const TextureMaker> maker;
 			{
 				std::unique_lock lock(m_mutex);
 				m_wake.wait(lock, [this, &stop] { return stop() || !m_jobs.empty(); });
@@ -161,20 +177,10 @@ namespace AVPE
 					continue;
 				job = std::move(m_jobs.front());
 				m_jobs.pop_front();
-				if (!m_maker)
-				{
-					const std::optional<std::vector<u8>> file = FileSystem::ReadBinaryFile(m_network_file.c_str());
-					std::optional<PictureNetwork> network = file ? PictureNetwork::Read(*file) : std::nullopt;
-					if (!network)
-					{
-						lucent::error("avpe-textures", "no finer textures: {} is missing or damaged", m_network_file);
-						m_can.store(false, std::memory_order_relaxed);
-						return;
-					}
-					m_maker = std::make_shared<const TextureMaker>(std::move(*network));
-				}
-				maker = m_maker;
 			}
+			const std::shared_ptr<const TextureMaker> maker = Maker();
+			if (!maker)
+				return;
 			const auto begun = Clock::now();
 			// Asked in each row of a picture.
 			std::optional<TextureMaker::Made> made = maker->Make(job.texture, [this, &stop] {
