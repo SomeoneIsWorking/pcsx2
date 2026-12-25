@@ -33,6 +33,7 @@
 #include "pcsx2/GS/Renderers/Common/GSDevice.h"
 #include "pcsx2/MTGS.h"
 #include "pcsx2/Memory.h"
+#include "pcsx2/PerformanceMetrics.h"
 #include "pcsx2/R5900.h"
 #include "pcsx2/SIO/Pad/Pad.h"
 #include "pcsx2/SIO/Pad/PadDualshock2.h"
@@ -200,17 +201,12 @@ namespace
 	}
 } // namespace
 
-// How long the graphics card has worked since the last time this was asked, from the second time on.
+// What a frame cost the graphics card lately, and how much of its time that is; both count from the second time this is asked.
 static std::string CardWork()
 {
-	float milliseconds = 0.0f;
-	MTGS::RunOnGSThread([&] {
-		milliseconds = g_gs_device->GetAndResetAccumulatedGPUTime();
-		g_gs_device->SetGPUTimingEnabled(true);
-	});
-	MTGS::WaitGS(false);
-	char text[48];
-	std::snprintf(text, sizeof(text), ", graphics card %.1f ms", milliseconds);
+	MTGS::RunOnGSThread([] { g_gs_device->SetGPUTimingEnabled(true); });
+	char text[64];
+	std::snprintf(text, sizeof(text), ", graphics card %.2f ms a frame, %.0f %%", PerformanceMetrics::GetGPUAverageTime(), PerformanceMetrics::GetGPUUsage());
 	return text;
 }
 
