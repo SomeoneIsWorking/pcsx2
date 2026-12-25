@@ -18,7 +18,7 @@
 // by the PS2's clock, the same each time.
 // AVPE_TEST_SCALE=3 draws on the graphics card at that many times the PS2's resolution; else in software.
 // AVPE_TEST_RENDERER=metal draws by Metal on a Mac, not through MoltenVK.
-// AVPE_TEST_LOOK=1 puts light and soft mist on the world, which only Vulkan can.
+// AVPE_TEST_LOOK=1 puts light and soft mist on the world, which only Vulkan can. Without 0 plants are as light as their ground.
 // AVPE_TEST_PLAYER=1 has the filter, the smooth edges and the finer textures that a player who chose nothing has.
 // AVPE_TEST_SPEED=1 keeps to the game's own speed; else ten times that, where the computer can.
 // AVPE_TEST_WINDOW=1 shows it in a window on a Mac, at the resolution and with the look that the program has there by itself.
@@ -27,6 +27,7 @@
 #include "TestWindow.h"
 #include "WholeConsole.h"
 
+#include "pcsx2/AVPE/DecorFog.h"
 #include "pcsx2/AVPE/FramePace.h"
 #include "pcsx2/AVPE/GuestClock.h"
 #include "pcsx2/AVPE/LoadPace.h"
@@ -293,6 +294,7 @@ TEST(GameRun, Steps)
 		AVPE::QuickSave::Process().EnableAutosaves(false);
 		AVPE::LoadPace::Process().Enable();
 		AVPE::WorldLight::Process().TurnOn(Is("AVPE_TEST_LOOK", "1"), Is("AVPE_TEST_LOOK", "1"));
+		AVPE::DecorFog::Process().TurnOn(!Is("AVPE_TEST_LOOK", "0"));
 		if (Is("AVPE_TEST_CLOCK", "device"))
 		{
 			AVPE::GuestClock::RunAtDeviceSpeed();
