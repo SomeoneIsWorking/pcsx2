@@ -103,7 +103,7 @@ namespace
 		static MemorySettingsInterface settings;
 		const std::string resources = WholeConsole::Resources();
 		Choose(settings, resources, run);
-		AVPE::Firmware::Use(Path::Combine(resources, AVPE::Firmware::BuiltIn), (run.folder / "console").string());
+		AVPE::Firmware::Use(Path::Combine(resources, AVPE::Firmware::BuiltIn), (run.folder / "console.bin").string());
 		if (!VMManager::Internal::CPUThreadInitialize())
 			return "no memory for the console";
 
