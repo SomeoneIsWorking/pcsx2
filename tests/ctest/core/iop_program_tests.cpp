@@ -447,6 +447,9 @@ TEST_F(IopProgram, WaitLoop)
 	EXPECT_EQ(end.registers.pc, Done);
 	EXPECT_EQ(end.registers.cycle - 0x10000, 1000u);
 	EXPECT_EQ(machine->Left(), 0);
+	// Called with a few cycles too many run already, it goes on to the next event: so does x86, and the game's whole timing
+	// follows from it.
+	EXPECT_EQ(machine->Run(psxRec, Done, machine->Blank(), -1).registers.cycle - 0x10000, 0x1000000u);
 }
 
 // The time that a PS1 program's slower clock leaves is kept for the next turn.

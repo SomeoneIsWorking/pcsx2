@@ -1004,7 +1004,7 @@ static void EmitEventTest(std::optional<u32> target)
 		const a64::Register now = a64::x12;
 		armAsm->Ldr(cycle, a64::MemOperand(RESTATEPTR, IOP_CYCLE_OFFSET));
 		armAsm->Ldr(now.W(), a64::MemOperand(RESTATEPTR, IOP_CYCLEEE_OFFSET));
-		armAsm->Add(now.W(), now.W(), 7);
+		armAsm->Add(now, now, 7); // in 64 bits, as x86: with a few cycles too many run already, on to the next event
 		armAsm->Add(now, cycle, a64::Operand(now, a64::LSR, 3));
 		armAsm->Ldr(next, a64::MemOperand(RESTATEPTR, IOP_NEXTEVENTCYCLE_OFFSET));
 		armAsm->Cmp(now, next);
