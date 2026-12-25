@@ -1,0 +1,41 @@
+<!-- The setup screen, which asks for the game's disc. setup-ui fills the elements with ids and puts the state's class on
+     #screen (3rdparty/setup-ui/docs/design.md); AVPE/SetupLook.cpp puts in the words in braces. -->
+<rml>
+<head>
+	<link type="text/rcss" href="setup.rcss"/>
+</head>
+<body>
+	<div id="sky"></div>
+	<div id="screen">
+		<div id="flare"></div>
+		<div id="disc"></div>
+		<div id="land"></div>
+		<div id="side">
+			<div id="column">
+				<p id="game">Aliens Versus Predator: Extinction</p>
+				<h1 id="title"></h1>
+				<p id="message"></p>
+				<p id="status"></p>
+				<div id="actions">
+					<button id="browse"></button>
+					<button id="details-toggle"></button>
+				</div>
+				<div id="details">
+					<div><p class="what">Disc</p><p class="value">USA edition, {serial}</p></div>
+					<div><p class="what">File</p><p class="value">.chd, .iso, .bin, .cso or .zso</p></div>
+					<div><p class="what">CRC32 of the disc as one .bin</p><p class="value">{image-crc}</p></div>
+					<div><p class="what">CRC32 of {program} on it</p><p class="value">{program-crc}</p></div>
+				</div>
+				<p id="footer"></p>
+			</div>
+		</div>
+	</div>
+	<div id="picker">
+		<h1 id="picker-title"></h1>
+		<p id="picker-path"></p>
+		<div id="picker-rows"></div>
+		<p id="picker-count"></p>
+		<div id="picker-buttons"></div>
+	</div>
+</body>
+</rml>

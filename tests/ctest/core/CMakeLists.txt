@@ -29,6 +29,7 @@ add_pcsx2_test(core_test
 	avpe_native_mission_end_tests.cpp
 	avpe_native_profile_name_tests.cpp
 	avpe_mission_hud_tests.cpp
+	avpe_setup_look_tests.cpp
 	avpe_svg_art_tests.cpp
 	avpe_glyph_trace_tests.cpp
 	avpe_panel_shape_tests.cpp

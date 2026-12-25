@@ -199,6 +199,7 @@ set(pcsx2Sources
 	AVPE/WorldTextures.cpp
 	AVPE/WorldTextureCache.cpp
 	AVPE/SettingsPage.cpp
+	AVPE/SetupLook.cpp
 	AVPE/SvgArt.cpp
 	AVPE/GlyphTrace.cpp
 	AVPE/SharpText.cpp
