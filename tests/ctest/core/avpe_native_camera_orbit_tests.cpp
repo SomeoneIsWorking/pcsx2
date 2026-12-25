@@ -1,4 +1,5 @@
 #include "AVPE/MissionIntro.h"
+#include "AVPE/NativeCameraInput.h"
 #include "AVPE/NativeCameraOrbit.h"
 
 #include <gtest/gtest.h>
@@ -112,5 +113,32 @@ namespace
 		words[AVPE::MissionIntro::RunningAddress] = 0;
 		Settle();
 		EXPECT_EQ(Distance(), before);
+	}
+
+	TEST(NativeCameraMoveTest, AMoveGoesOnInFramesWithoutOneAndEnds)
+	{
+		using AVPE::NativeCameraInput::HeldMove;
+		constexpr u32 Camera = 0x500000;
+		static std::map<u32, u32> s_words;
+		s_words = {{NativeCameraOrbit::CameraInstance, Camera}, {Camera + 0x158, 0}, {Camera + 0x15C, 0}};
+		const HeldMove::Guest camera{
+			.read = [](const u32 address, u32* const value) { *value = s_words[address]; return true; },
+			.write = [](const u32 address, const u32 value) { s_words[address] = value; return true; },
+		};
+		HeldMove move;
+		move.Keep(Camera, 2.0f, 0.0f);
+		u32 frames = 0;
+		for (u32 frame = 0; frame < 20; frame++)
+		{
+			move.Step(camera);
+			frames += s_words[Camera + 0x158] == std::bit_cast<u32>(2.0f) ? 1 : 0;
+			s_words[Camera + 0x158] = 0;
+		}
+		EXPECT_EQ(frames, HeldMove::LongestWait);
+		// Another mission's camera is left alone.
+		move.Keep(Camera, 2.0f, 0.0f);
+		s_words[NativeCameraOrbit::CameraInstance] = Camera + 0x1000;
+		move.Step(camera);
+		EXPECT_EQ(s_words[Camera + 0x158], 0u);
 	}
 } // namespace
