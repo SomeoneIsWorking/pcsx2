@@ -131,7 +131,3 @@ namespace R5900
 		void Run(u32 start, u32 end, EEINST* inst_cache) override;
 	};
 } // namespace R5900
-
-// M1.3 — env-gated (EE_COP2_DUMP=1) annotated dump of a block's computed COP2 flags.
-// Pure diagnostic; no-op unless the env var is set. (No behavior change.)
-void eeDumpCOP2AnnotatedBlock(u32 start, u32 end, EEINST* inst_cache);
