@@ -225,7 +225,11 @@ namespace AVPE
 		if (event.isAutoRepeat())
 			return m_consumed_keys.contains(event.key()) || m_camera_keys.contains(event.key());
 		if (m_camera_keys.erase(event.key()) != 0)
+		{
+			// What other keys still hold goes on with the next tick.
+			NativeCameraInput::LetGo();
 			return true;
+		}
 		return m_consumed_keys.erase(event.key()) != 0;
 	}
 

@@ -205,11 +205,14 @@ namespace AVPE::NativeCameraInput
 		m_camera = camera;
 		m_x = x;
 		m_y = y;
+		m_let_go.store(false, std::memory_order_release);
 		m_frames = x == 0.0f && y == 0.0f ? 0 : LongestWait;
 	}
 
 	void HeldMove::Step(const Guest& guest)
 	{
+		if (m_let_go.exchange(false, std::memory_order_acq_rel))
+			m_frames = 0;
 		if (m_frames == 0)
 			return;
 		m_frames--;
@@ -234,6 +237,11 @@ namespace AVPE::NativeCameraInput
 			.read = [](const u32 address, u32* const value) { return GuestObjects::ReadWord(address, value); },
 			.write = [](const u32 address, const u32 value) { return vtlb_memSafeWriteBytes(address, &value, sizeof(value)); },
 		});
+	}
+
+	void LetGo()
+	{
+		s_held_move.LetGo();
 	}
 
 	Result Apply(const Action action, const float x, const float y)

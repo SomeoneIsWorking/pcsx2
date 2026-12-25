@@ -4,11 +4,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <utility>
 
 namespace
 {
@@ -115,30 +117,96 @@ namespace
 		EXPECT_EQ(Distance(), before);
 	}
 
-	TEST(NativeCameraMoveTest, AMoveGoesOnInFramesWithoutOneAndEnds)
+	using AVPE::NativeCameraInput::HeldMove;
+
+	// GAvPCamera's own way with a speed: it goes towards it, slower up than down, and forgets it.
+	class NativeCameraMoveTest : public testing::Test
 	{
-		using AVPE::NativeCameraInput::HeldMove;
-		constexpr u32 Camera = 0x500000;
-		static std::map<u32, u32> s_words;
-		s_words = {{NativeCameraOrbit::CameraInstance, Camera}, {Camera + 0x158, 0}, {Camera + 0x15C, 0}};
-		const HeldMove::Guest camera{
+	protected:
+		static constexpr u32 Camera = 0x500000;
+		static constexpr u32 SpeedX = Camera + 0x158;
+		static constexpr float Speed = 30.0f;
+		static constexpr float Faster = 60.0f;
+		static constexpr float Slower = 120.0f;
+		static inline std::map<u32, u32> s_words;
+		static constexpr HeldMove::Guest Guest{
 			.read = [](const u32 address, u32* const value) { *value = s_words[address]; return true; },
 			.write = [](const u32 address, const u32 value) { s_words[address] = value; return true; },
 		};
-		HeldMove move;
-		move.Keep(Camera, 2.0f, 0.0f);
-		u32 frames = 0;
-		for (u32 frame = 0; frame < 20; frame++)
+
+		void SetUp() override { s_words = {{NativeCameraOrbit::CameraInstance, Camera}}; }
+
+		// How far the camera gets in this time, in seconds. `period` 0 is a move in every frame.
+		static float Travel(const float seconds, const float frame, const float phase, const float period)
 		{
-			move.Step(camera);
-			frames += s_words[Camera + 0x158] == std::bit_cast<u32>(2.0f) ? 1 : 0;
-			s_words[Camera + 0x158] = 0;
+			HeldMove move;
+			float next = phase;
+			float speed = 0.0f;
+			float place = 0.0f;
+			for (long count = 0; count < std::lround(seconds / frame); count++)
+			{
+				const float now = static_cast<float>(count) * frame;
+				if (next <= now)
+				{
+					s_words[SpeedX] = std::bit_cast<u32>(Speed);
+					move.Keep(Camera, Speed, 0.0f);
+					// Those that came while the first one waited for its frame are one with it.
+					while (next <= now)
+						next += std::max(period, frame * 0.5f);
+				}
+				move.Step(Guest);
+				const float wanted = std::bit_cast<float>(std::exchange(s_words[SpeedX], 0));
+				speed = wanted > speed ? std::min(wanted, speed + Faster * frame) : std::max(wanted, speed - Slower * frame);
+				place += speed * frame;
+			}
+			return place;
 		}
-		EXPECT_EQ(frames, HeldMove::LongestWait);
+	};
+
+	TEST_F(NativeCameraMoveTest, ASecondGoesAsFarHoweverTheTimerFallsAgainstTheFrames)
+	{
+		constexpr float Second = 1.0f;
+		// As far as with the pad on the console.
+		const float expected = Travel(Second, 1.0f / 30.0f, 0.0f, 0.0f);
+		for (const float frame : {1.0f / 60.0f, 1.0f / 59.94f, 1.0f / 30.0f, 1.0f / 20.0f})
+		{
+			for (const float period : {0.016f, 0.0167f, 0.025f, 0.034f, 0.05f, 0.07f, 0.1f, 0.15f})
+			{
+				for (int part = 0; part < 8; part++)
+				{
+					// What is left of the first move's own delay is not the matter here.
+					const float phase = frame * static_cast<float>(part) / 8.0f;
+					const float place = Travel(Second + (part == 0 ? 0.0f : frame), frame, phase, period);
+					EXPECT_NEAR(place, expected, expected * 0.06f) << "frame " << frame << " period " << period << " phase " << phase;
+				}
+			}
+		}
+	}
+
+	TEST_F(NativeCameraMoveTest, LettingGoEndsItAtOnceAndSilenceInTime)
+	{
+		HeldMove move;
+		const auto frames_moved = [&move] {
+			u32 frames = 0;
+			for (u32 frame = 0; frame < 40; frame++)
+			{
+				move.Step(Guest);
+				frames += std::exchange(s_words[SpeedX], 0) != 0 ? 1 : 0;
+			}
+			return frames;
+		};
+		move.Keep(Camera, Speed, 0.0f);
+		EXPECT_EQ(frames_moved(), HeldMove::LongestWait);
+		move.Keep(Camera, Speed, 0.0f);
+		move.LetGo();
+		EXPECT_EQ(frames_moved(), 0u);
+		// A new move after it counts again.
+		move.LetGo();
+		move.Keep(Camera, Speed, 0.0f);
+		EXPECT_EQ(frames_moved(), HeldMove::LongestWait);
 		// Another mission's camera is left alone.
-		move.Keep(Camera, 2.0f, 0.0f);
+		move.Keep(Camera, Speed, 0.0f);
 		s_words[NativeCameraOrbit::CameraInstance] = Camera + 0x1000;
-		move.Step(camera);
-		EXPECT_EQ(s_words[Camera + 0x158], 0u);
+		EXPECT_EQ(frames_moved(), 0u);
 	}
 } // namespace
