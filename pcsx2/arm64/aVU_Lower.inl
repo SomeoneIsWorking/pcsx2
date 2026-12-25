@@ -2031,7 +2031,8 @@ mVUop(mVU_XGKICK)
 			armMoveAddressToReg(RSCRATCHADDR, &VU1.cycle);
 			armAsm->Ldr(gprT1q, a64::MemOperand(RSCRATCHADDR));
 			armAsm->Add(gprT2q, gprT2q, gprT1q);
-			mvuStr32(&VU1.xgkicklastcycle, gprT2);
+			armMoveAddressToReg(RSCRATCHADDR, &VU1.xgkicklastcycle);
+			armAsm->Str(gprT2q, a64::MemOperand(RSCRATCHADDR));
 			armAsm->Mov(gprT1.W(), regS.W());
 			armAsm->And(gprT1.W(), gprT1.W(), 0x3FF);
 			armAsm->Lsl(gprT1.W(), gprT1.W(), 4);
