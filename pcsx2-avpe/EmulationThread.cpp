@@ -18,6 +18,8 @@
 #include <QtCore/QMetaObject>
 #include <QtCore/QtGlobal>
 
+#include <array>
+
 namespace AVPE
 {
 	EmulationThread::EmulationThread(QThread* ui_thread)
@@ -116,14 +118,19 @@ namespace AVPE
 	static VMBootResult Boot(const VMBootParameters& parameters, Error* const error)
 	{
 		VMBootResult result = VMManager::Initialize(parameters, error);
+#if defined(_WIN32) || defined(__APPLE__)
 #ifdef _WIN32
-		// Of the graphics systems Windows has, the core tries only the one it is set to, or the one it holds for the best. The next
+		constexpr std::array Renderers{GSRendererType::Auto, GSRendererType::VK, GSRendererType::DX11};
+#else
+		constexpr std::array Renderers{GSRendererType::Auto, GSRendererType::Metal};
+#endif
+		// Of the graphics systems the computer has, the core tries only the one it is set to, or the one it holds for the best. The next
 		// that works is kept; when that one fails on a later start, a new graphics card for one, the search begins again.
 		if (result != VMBootResult::StartupFailure)
 			return result;
 		const auto failed = static_cast<GSRendererType>(
 			Host::GetBaseIntSettingValue("EmuCore/GS", "Renderer", static_cast<int>(GSRendererType::Auto)));
-		for (const GSRendererType renderer : {GSRendererType::Auto, GSRendererType::VK, GSRendererType::DX11})
+		for (const GSRendererType renderer : Renderers)
 		{
 			if (renderer == failed)
 				continue;

@@ -13,13 +13,17 @@
 #include "common/HostSys.h"
 #include "fmt/format.h"
 
+#include <cerrno>
 #include <csignal>
 #include <cstring>
 #include <cstdlib>
 #include <optional>
+#include <sched.h>
+#include <sys/event.h>
 #include <sys/sysctl.h>
 #include <thread>
 #include <time.h>
+#include <unistd.h>
 #include <mach/mach_time.h>
 #include <mach/message.h>
 #include <mach/task.h>
@@ -215,26 +219,69 @@ void Common::DetachMousePositionCb()
 	mouseEventTap = nullptr;
 }
 
+namespace
+{
+	// The one kind of timer that macOS never puts off to wake for several at once. nanosleep and mach_wait_until come 1 to 4 ms
+	// late in an app with a window, sometimes 10, and up to 100 in a program without one.
+	class PreciseTimer
+	{
+	public:
+		PreciseTimer()
+			: m_queue(kqueue())
+		{
+		}
+		~PreciseTimer()
+		{
+			if (m_queue >= 0)
+				close(m_queue);
+		}
+		PreciseTimer(const PreciseTimer&) = delete;
+		PreciseTimer& operator=(const PreciseTimer&) = delete;
+
+		// False when the system refuses.
+		bool SleepUntil(const u64 ticks) const
+		{
+			if (m_queue < 0)
+				return false;
+
+			struct kevent64_s timer, fired;
+			EV_SET64(&timer, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_MACHTIME | NOTE_ABSOLUTE | NOTE_CRITICAL, ticks, 0, 0, 0);
+			int count;
+			do
+			{
+				count = kevent64(m_queue, &timer, 1, &fired, 1, 0, nullptr);
+			} while (count < 0 && errno == EINTR);
+			return count == 1 && !(fired.flags & EV_ERROR);
+		}
+
+	private:
+		const int m_queue;
+	};
+} // namespace
+
 void Threading::Sleep(int ms)
 {
-	usleep(1000 * ms);
+	if (ms <= 0)
+	{
+		sched_yield();
+		return;
+	}
+	SleepUntil(GetCPUTicks() + static_cast<u64>(ms) * GetTickFrequency() / 1000);
 }
 
 void Threading::SleepUntil(u64 ticks)
 {
-	// This is definitely sub-optimal, but apparently clock_nanosleep() doesn't exist.
 	const s64 diff = static_cast<s64>(ticks - GetCPUTicks());
 	if (diff <= 0)
 		return;
 
-	const u64 nanos = (static_cast<u64>(diff) * static_cast<u64>(s_timebase_info.denom)) / static_cast<u64>(s_timebase_info.numer);
-	if (nanos == 0)
+	thread_local const PreciseTimer timer;
+	if (timer.SleepUntil(ticks))
 		return;
 
-	struct timespec ts;
-	ts.tv_sec = nanos / 1000000000ULL;
-	ts.tv_nsec = nanos % 1000000000ULL;
-	nanosleep(&ts, nullptr);
+	const u64 nanos = static_cast<u64>(diff) * s_timebase_info.numer / s_timebase_info.denom;
+	const timespec time{static_cast<time_t>(nanos / 1000000000ULL), static_cast<long>(nanos % 1000000000ULL)};
+	nanosleep(&time, nullptr);
 }
 
 std::vector<DarwinMisc::CPUClass> DarwinMisc::GetCPUClasses()

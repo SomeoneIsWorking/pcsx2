@@ -7,6 +7,7 @@
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/ControlsPage.h"
 #include "AVPE/PadControlsPage.h"
+#include "AVPE/DecorFog.h"
 #include "AVPE/DrawListWait.h"
 #include "AVPE/DrawnPlaces.h"
 #include "AVPE/FramePace.h"
@@ -91,6 +92,10 @@ namespace AVPE::NativeEeExecutionHooks
 			GuestObjects::ReadBytes(address, &value, sizeof(value));
 			return value;
 		}
+
+		// A film has more finished pictures than the TV has shown. Its three threads then hand the turn round through the console's
+		// own program, which kept a whole processor busy, and only the end of a field gives them something to do.
+		constexpr u32 FilmWaitPc = Symbol::decBs0_wait_for_picture;
 
 		// The game asks for the time over and over: nothing changes before the console's next event.
 		void PassTimeUntilNextEvent()
@@ -251,8 +256,8 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeInputDispatch::ShouldInstrumentEePc(pc) || NativeMenuInput::ShouldObserveEePc(pc) ||
 		       NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
-		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
-		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
+		       NativeWideView::ShouldInstrumentEePc(pc) || DecorFog::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
+		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || pc == FilmWaitPc || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
 		       pc == MissionSave::SavePc || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
@@ -262,7 +267,7 @@ namespace AVPE::NativeEeExecutionHooks
 
 	void ObserveEeExecution(const u32 pc)
 	{
-		if (DrawListWait::IsWaitLoop(pc))
+		if (DrawListWait::IsWaitLoop(pc) || pc == FilmWaitPc)
 		{
 			if (GuestClock::IsDeviceSpeed())
 				PassTimeUntilNextEvent();
@@ -386,7 +391,10 @@ namespace AVPE::NativeEeExecutionHooks
 			}
 		}
 		if (pc == MissionHud::RenderNodePc)
+		{
 			NativeWideView::Process().BeginNode(cpuRegs.GPR.n.s0.UL[0], NativeWideView::Guest::Live());
+			DecorFog::Process().BeginNode(cpuRegs.GPR.n.s0.UL[0]);
+		}
 		if (pc == MissionHud::RenderNodePc && (MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()) || ControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0]) || PadControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0]) || SettingsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0])))
 		{
 			cpuRegs.GPR.n.t9.UD[0] = MissionHud::RenderNothing;
@@ -402,7 +410,10 @@ namespace AVPE::NativeEeExecutionHooks
 		if (pc == OverPicture::BeginLayerPc)
 			OverPicture::Process().BeginLayer(cpuRegs.GPR.n.a1.UL[0], OverPicture::Guest::Live());
 		if (pc == MissionPortraits::RenderReturnPc)
+		{
 			MissionPortraits::Process().EndRender(MissionPortraits::Guest::Live());
+			DecorFog::Process().EndNode();
+		}
 		if (pc == NativeDragSelect::GrowBoxReturnPc)
 		{
 			NativeDragSelect::Process().ObserveGrowBox(NativeDragSelect::Access::Guest());
@@ -457,6 +468,7 @@ namespace AVPE::NativeEeExecutionHooks
 			// The frame just made was narrowed by this; the next may not be.
 			const float narrowing = NativeWideView::Process().Narrowing();
 			NativeWideView::Process().EndFrame(NativeWideView::Guest::Live());
+			DecorFog::Process().EndFrame();
 			MenuPanels::Process().EndFrame(MenuPanels::Guest::Live());
 			SharpText::Process().EndFrame(SharpText::Guest::Live(), narrowing);
 			OverPicture::Process().EndFrame(MissionHud::Process().IsShown(), OverPicture::Guest::Live());
@@ -471,6 +483,11 @@ namespace AVPE::NativeEeExecutionHooks
 		else if (pc == NativeWideView::ShapePc)
 		{
 			NativeWideView::Process().NarrowShape(cpuRegs.GPR.n.sp.UL[0], NativeWideView::Guest::Live());
+		}
+		else if (pc == DecorFog::LightPc)
+		{
+			if (const std::optional<u32> light = DecorFog::Process().LightFor(cpuRegs.GPR.n.sp.UL[0], cpuRegs.GPR.n.s2.UL[0]))
+				cpuRegs.GPR.n.s2.UD[0] = *light;
 		}
 		else if (pc == NativeWideView::MeshPc)
 		{

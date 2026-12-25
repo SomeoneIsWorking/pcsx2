@@ -15,10 +15,12 @@ struct WindowInfo
 		Win32,
 		X11,
 		Wayland,
-		MacOS
+		MacOS,
+		Headless
 	};
 
 	/// The type of the surface. Surfaceless indicates it will not be displayed on screen at all.
+	/// Headless is drawn and handed over like a window's picture, by Vulkan, and nobody shows it.
 	Type type = Type::Surfaceless;
 
 	/// Connection to the display server. On most platforms except X11/Wayland, this is implicit and null.

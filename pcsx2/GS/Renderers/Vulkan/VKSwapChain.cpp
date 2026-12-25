@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/FinishedPicture.h"
 #include "GS/Renderers/Vulkan/GSDeviceVK.h"
 #include "GS/Renderers/Vulkan/VKBuilders.h"
 #include "GS/Renderers/Vulkan/VKSwapChain.h"
@@ -123,6 +124,19 @@ VkSurfaceKHR VKSwapChain::CreateVulkanSurface(VkInstance instance, VkPhysicalDev
 		return surface;
 	}
 #endif
+
+	if (wi->type == WindowInfo::Type::Headless)
+	{
+		const VkHeadlessSurfaceCreateInfoEXT surface_create_info = {VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT};
+		VkSurfaceKHR surface;
+		const VkResult res = vkCreateHeadlessSurfaceEXT(instance, &surface_create_info, nullptr, &surface);
+		if (res != VK_SUCCESS)
+		{
+			LOG_VULKAN_ERROR(res, "vkCreateHeadlessSurfaceEXT failed: ");
+			return VK_NULL_HANDLE;
+		}
+		return surface;
+	}
 
 	return VK_NULL_HANDLE;
 }
@@ -358,6 +372,8 @@ bool VKSwapChain::CreateSwapChain()
 
 	// Select swap chain flags, we only need a colour attachment
 	VkImageUsageFlags image_usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	if (AVPE::FinishedPicture::Process().IsAllowed())
+		image_usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 	if ((surface_capabilities.supportedUsageFlags & image_usage) != image_usage)
 	{
 		Console.Error("Vulkan: Swap chain does not support usage as color attachment");

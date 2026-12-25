@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "StubHost.h"
+
 #include "pcsx2/Achievements.h"
 #include "pcsx2/GS.h"
 #include "pcsx2/GameList.h"
@@ -11,6 +13,18 @@
 #include "pcsx2/Input/InputManager.h"
 #include "pcsx2/VMManager.h"
 #include "common/ProgressCallback.h"
+
+#include <future>
+#include <mutex>
+#include <vector>
+
+void (*StubHost::on_frame)() = nullptr;
+std::thread::id StubHost::cpu_thread;
+WindowInfo StubHost::window;
+
+// Asked for on another thread, done before the next frame.
+static std::mutex s_tasks_mutex;
+static std::vector<std::packaged_task<void()>> s_tasks;
 
 void Host::CommitBaseSettingChanges()
 {
@@ -101,7 +115,7 @@ void Host::SetMouseLock(bool state)
 
 std::optional<WindowInfo> Host::AcquireRenderWindow(bool recreate_window)
 {
-	return std::nullopt;
+	return StubHost::window;
 }
 
 void Host::ReleaseRenderWindow()
@@ -159,6 +173,19 @@ void Host::OnSaveStateSaved(const std::string_view filename)
 
 void Host::RunOnCPUThread(std::function<void()> function, bool block /* = false */)
 {
+	// Without a running console there is no such thread.
+	if (!StubHost::on_frame)
+		return;
+	if (std::this_thread::get_id() == StubHost::cpu_thread)
+		return function();
+	std::packaged_task<void()> task(std::move(function));
+	std::future<void> done = task.get_future();
+	{
+		const std::lock_guard lock(s_tasks_mutex);
+		s_tasks.push_back(std::move(task));
+	}
+	if (block)
+		done.wait();
 }
 
 void Host::RunOnGSThread(std::function<void()> function)
@@ -204,6 +231,16 @@ void Host::RequestVMShutdown(bool allow_confirm, bool allow_save_state, bool def
 
 void Host::PumpMessagesOnCPUThread()
 {
+	if (!StubHost::on_frame)
+		return;
+	std::vector<std::packaged_task<void()>> tasks;
+	{
+		const std::lock_guard lock(s_tasks_mutex);
+		tasks.swap(s_tasks);
+	}
+	for (std::packaged_task<void()>& task : tasks)
+		task();
+	StubHost::on_frame();
 }
 
 s32 Host::Internal::GetTranslatedStringImpl(

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/BackgroundThread.h"
 #include "Common.h"
 #include "Gif_Unit.h"
 #include "MTVU.h"
@@ -128,6 +129,7 @@ void VU_Thread::Reset()
 void VU_Thread::ExecuteRingBuffer()
 {
 	Threading::SetNameOfCurrentThread("MTVU");
+	AVPE::StepForward();
 
 	for (;;)
 	{

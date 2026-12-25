@@ -224,6 +224,9 @@ function(disable_compiler_warnings_for_target target)
 endfunction()
 
 function(detect_page_size)
+	if(HOST_PAGE_SIZE) # a build for another computer names it
+		return()
+	endif()
 	message(STATUS "Determining host page size")
 	set(detect_page_size_file ${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CMakeTmp/src.c)
 	file(WRITE ${detect_page_size_file} "
@@ -250,6 +253,9 @@ int main() {
 endfunction()
 
 function(detect_cache_line_size)
+	if(HOST_CACHE_LINE_SIZE)
+		return()
+	endif()
 	message(STATUS "Determining host cache line size")
 	set(detect_cache_line_size_file ${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CMakeTmp/src.c)
 	file(WRITE ${detect_cache_line_size_file} "

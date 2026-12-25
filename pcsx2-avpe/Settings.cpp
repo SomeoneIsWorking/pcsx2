@@ -5,6 +5,7 @@
 #include "pcsx2-avpe/RenderScale.h"
 #include "pcsx2-avpe/Runtime.h"
 
+#include "pcsx2/AVPE/DecorFog.h"
 #include "pcsx2/AVPE/Firmware.h"
 #include "pcsx2/AVPE/FramePace.h"
 #include "pcsx2/AVPE/KeyBindings.h"
@@ -123,6 +124,7 @@ namespace AVPE::Settings
 		const u32 filter = settings.InForce(PlayerSetting::TextureFilter);
 		Host::SetBaseIntSettingValue(DrawingSection, "MaxAnisotropy", filter == 0 ? 0 : 1 << filter);
 		Host::SetBaseBoolSettingValue(DrawingSection, "fxaa", settings.InForce(PlayerSetting::SmoothEdges) != 0);
+		DecorFog::Process().TurnOn(settings.IsOn(PlayerSetting::Look));
 		WorldTextures::Process().TurnOn(settings.InForce(PlayerSetting::FinerTextures) != 0);
 		WorldLight::Process().TurnOn(settings.InForce(PlayerSetting::Light) != 0, settings.InForce(PlayerSetting::SoftMist) != 0);
 	}
