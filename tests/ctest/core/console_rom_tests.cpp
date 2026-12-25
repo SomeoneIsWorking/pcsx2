@@ -82,7 +82,13 @@ namespace
 
 		Host::Internal::SetBaseSettingsLayer(&settings);
 		VMManager::SetDefaultSettings(settings, true, true, true, true, true);
-		settings.SetIntValue("EmuCore/GS", "Renderer", static_cast<int>(GSRendererType::SW));
+		// On Linux the software renderer would show its picture through OpenGL, which wants a window.
+#ifdef __APPLE__
+		constexpr GSRendererType renderer = GSRendererType::Metal;
+#else
+		constexpr GSRendererType renderer = GSRendererType::VK;
+#endif
+		settings.SetIntValue("EmuCore/GS", "Renderer", static_cast<int>(renderer));
 		settings.SetBoolValue("EmuCore/GS", "VsyncEnable", false);
 		settings.SetIntValue("EmuCore/GS", "ScreenshotFormat", static_cast<int>(GSScreenshotFormat::PNG));
 		settings.SetFloatValue("Framerate", "NominalScalar", 10.0f);
@@ -125,6 +131,7 @@ TEST(ConsoleRom, StartsUpToItsPicture)
 	if (started == VMBootResult::StartupSuccess)
 	{
 		EXPECT_EQ(Cpu, &recCpu);
+		MTGS::SetSoftwareRendering(true, GSInterlaceMode::Automatic, false);
 		s_frame = 0;
 		StubHost::on_frame = [] {
 			if (++s_frame == Frames - 60)
