@@ -802,6 +802,8 @@ struct alignas(16) GSHWDrawConfig
 				// AVP:E's world: relief from the texture, and mist that fades where something stands in it.
 				u32 world_relief : 1;
 				u32 world_mist : 1;
+				// Its leaves, whose edges are one pixel wide.
+				u32 leaf_edges : 1;
 			};
 
 			struct

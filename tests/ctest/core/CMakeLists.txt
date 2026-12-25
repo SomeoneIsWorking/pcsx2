@@ -14,6 +14,7 @@ add_pcsx2_test(core_test
 	avpe_settings_page_tests.cpp
 	avpe_texture_tests.cpp
 	avpe_world_light_tests.cpp
+	avpe_leaf_edges_tests.cpp
 	avpe_key_bindings_tests.cpp
 	avpe_draw_list_wait_tests.cpp
 	avpe_texture_gate_tests.cpp

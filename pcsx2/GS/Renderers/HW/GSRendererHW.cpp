@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/LeafEdges.h"
+#include "AVPE/PlayerSettings.h"
 #include "AVPE/WorldLightDraws.h"
 #include "AVPE/WorldTextureCache.h"
 #include "GS/Renderers/HW/GSRendererHW.h"
@@ -9382,6 +9384,10 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	// Initialize to default assumption that we do not use dual source blend.
 	// Other stages may set this to false (enable dual source blend).
 	m_conf.ps.no_color1 = true;
+
+	// AVPE: leaves without a light rim.
+	m_conf.ps.leaf_edges = AVPE::WorldTextureCache::IsWorldDraw() && AVPE::PlayerSettings::Process().IsOn(AVPE::PlayerSetting::Look) &&
+	                       AVPE::LeafEdges::AreIn(m_cached_ctx.TEST, m_context->ALPHA, GetAlphaMinMax().max);
 
 	// Perform alpha test first pass setup here as bending depends on it.
 	EmulateAlphaTest(date_options);

@@ -5001,6 +5001,7 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
 	AddMacro(ss, "PS_PABE", sel.pabe);
 	AddMacro(ss, "PS_SCANMSK", sel.scanmsk);
 	AddMacro(ss, "PS_WORLD_RELIEF", sel.world_relief);
+	AddMacro(ss, "PS_LEAF_EDGES", sel.leaf_edges);
 	AddMacro(ss, "PS_WORLD_MIST", sel.world_mist);
 	AddMacro(ss, "PS_TEX_IS_FB", sel.tex_is_fb);
 	AddMacro(ss, "PS_NO_COLOR", sel.no_color);
