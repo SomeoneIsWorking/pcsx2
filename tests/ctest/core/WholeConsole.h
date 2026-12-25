@@ -23,6 +23,7 @@ public:
 		bool on_graphics_card = false; // else drawn in software, the same on every computer
 		float scale = 1.0f; // of the PS2's resolution, on the graphics card
 		float speed = 10.0f; // the most, 1 for the PS2's own
+		bool as_the_player_has_it = false; // the filter, the smooth edges and the finer textures
 		std::function<void()> prepare; // with the settings in place, before the start
 		std::function<bool(u32 frame)> on_frame; // on the console's thread, from 1 on; false ends the run
 		std::function<void()> at_end; // while the console still stands

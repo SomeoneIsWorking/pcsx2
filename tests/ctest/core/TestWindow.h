@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: 2026 AVPE contributors
+// SPDX-License-Identifier: GPL-3.0+
+
+#pragma once
+
+#include "common/WindowInfo.h"
+
+#include <optional>
+
+// A window for the whole console, on a Mac only: elsewhere there is none.
+namespace TestWindow
+{
+	// As large as the program's own at its start. On the first thread. It does not take the keyboard from another program.
+	bool Open();
+	// Any thread, nothing where none was opened.
+	std::optional<WindowInfo> Get();
+	// Lets the system work on the window for this long; on the first thread.
+	void Pump(double seconds);
+	// Whether the system shows any of it: what is covered is not drawn at full speed.
+	bool IsSeen();
+	void Close();
+} // namespace TestWindow

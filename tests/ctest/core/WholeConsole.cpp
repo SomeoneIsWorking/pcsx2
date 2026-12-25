@@ -4,8 +4,11 @@
 #include "WholeConsole.h"
 
 #include "StubHost.h"
+#include "TestWindow.h"
 
 #include "pcsx2/AVPE/Firmware.h"
+#include "pcsx2/AVPE/PlayerSettings.h"
+#include "pcsx2/AVPE/WorldTextures.h"
 #include "pcsx2/CDVD/CDVDcommon.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/GS/GS.h"
@@ -67,7 +70,8 @@ namespace
 		settings.SetIntValue("EmuCore/GS", "ScreenshotFormat", static_cast<int>(GSScreenshotFormat::PNG));
 		settings.SetFloatValue("Framerate", "NominalScalar", run.speed);
 		settings.SetFloatValue("EmuCore/GS", "upscale_multiplier", run.scale);
-		settings.SetStringValue("SPU2/Output", "OutputModule", "nullout");
+		settings.SetStringValue("SPU2/Output", "Backend", "Null");
+		settings.SetBoolValue("SPU2/Output", "OutputMuted", true);
 		settings.SetBoolValue("InputSources", "SDL", false);
 		settings.SetBoolValue("InputSources", "XInput", false);
 		Pad::ClearPortBindings(settings, 0);
@@ -77,6 +81,18 @@ namespace
 		settings.SetBoolValue("Logging", "EnableSystemConsole", true);
 		settings.SetBoolValue("Logging", "EnableEEConsole", true);
 		settings.SetBoolValue("Logging", "EnableIOPConsole", true);
+		if (run.as_the_player_has_it)
+		{
+			// As the program's own Settings.cpp puts them for a player who chose nothing.
+			using AVPE::PlayerSetting;
+			using AVPE::PlayerSettings;
+			settings.SetIntValue("EmuCore/GS", "MaxAnisotropy", 1 << PlayerSettings::Default(PlayerSetting::TextureFilter));
+			settings.SetBoolValue("EmuCore/GS", "fxaa", PlayerSettings::Default(PlayerSetting::SmoothEdges) != 0);
+			settings.SetIntValue("EmuCore/GS", "OsdMessagesPos", static_cast<int>(OsdOverlayPos::None));
+			settings.SetBoolValue("EmuCore/GS", "OsdShowIndicators", false);
+			AVPE::WorldTextures::Process().Use((run.folder / "world-textures").string(), Path::Combine(resources, "avpe/picture-network.dat"));
+			AVPE::WorldTextures::Process().TurnOn(true);
+		}
 		VMManager::Internal::LoadStartupSettings();
 	}
 
@@ -118,6 +134,7 @@ namespace
 			StubHost::on_frame = nullptr;
 			VMManager::Shutdown(false);
 		}
+		AVPE::WorldTextures::Process().Stop();
 		VMManager::Internal::CPUThreadShutdown();
 		Log::SetHostOutputLevel(LOGLEVEL_NONE, nullptr);
 		return started ? std::string() : "no start: " + error.GetDescription();
@@ -140,7 +157,12 @@ std::string WholeConsole::Play(const Run& run)
 	});
 #ifdef __APPLE__
 	while (!done)
-		CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+	{
+		if (TestWindow::Get())
+			TestWindow::Pump(0.05);
+		else
+			CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+	}
 #endif
 	console.join();
 	return failure;

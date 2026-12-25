@@ -20,8 +20,10 @@
 // AVPE_TEST_RENDERER=metal draws by Metal on a Mac, not through MoltenVK.
 // AVPE_TEST_LOOK=1 puts light and soft mist on the world, which only Vulkan can.
 // AVPE_TEST_SPEED=1 keeps to the game's own speed; else ten times that, where the computer can.
+// AVPE_TEST_WINDOW=1 shows it in a window on a Mac, at the resolution and with the look that the program has there by itself.
 // What it makes goes to the working directory.
 
+#include "TestWindow.h"
 #include "WholeConsole.h"
 
 #include "pcsx2/AVPE/FramePace.h"
@@ -38,6 +40,9 @@
 #include "pcsx2/SIO/Pad/Pad.h"
 #include "pcsx2/SIO/Pad/PadDualshock2.h"
 #include "pcsx2/VMManager.h"
+#ifdef __APPLE__
+#include "pcsx2-avpe/RenderScale.h"
+#endif
 
 #include "common/HostSys.h"
 #include "common/Threading.h"
@@ -269,6 +274,17 @@ TEST(GameRun, Steps)
 	Threading::Sleep(12);
 	std::printf("a sleep of 12 ms took %.1f\n", static_cast<double>(GetCPUTicks() - before_sleep) * 1000.0 / static_cast<double>(GetTickFrequency()));
 #endif
+#ifdef __APPLE__
+	if (Is("AVPE_TEST_WINDOW", "1"))
+	{
+		ASSERT_TRUE(TestWindow::Open());
+		const u32 height = TestWindow::Get()->surface_height;
+		run.on_graphics_card = run.as_the_player_has_it = true;
+		run.scale = static_cast<float>(AVPE::RenderScale::ForSurfaceHeight(height));
+		std::printf("a window of %u to %u, drawn at %.0f times the PS2's resolution\n", TestWindow::Get()->surface_width, height, run.scale);
+	}
+	bool was_seen = true;
+#endif
 	run.prepare = [&] {
 		std::filesystem::create_directories(run.folder / "saves");
 		AVPE::NativeSaveCalls::Process().Use((run.folder / "saves").string());
@@ -288,6 +304,10 @@ TEST(GameRun, Steps)
 	run.on_frame = [&](const u32 frame) {
 		times.Step();
 		AVPE::QuickSave::Process().Tick();
+#ifdef __APPLE__
+		if (const bool seen = !TestWindow::Get() || TestWindow::IsSeen(); seen != std::exchange(was_seen, seen))
+			std::printf("frame %u: the window is %s\n", frame, seen ? "seen" : "covered");
+#endif
 		if (frame % 60 == 0)
 		{
 			std::printf("frame %u: %s%s, cycle %llu, memory %016llx\n", frame, times.Second().c_str(), run.on_graphics_card ? CardWork().c_str() : "",
@@ -303,4 +323,7 @@ TEST(GameRun, Steps)
 		return next < steps.size();
 	};
 	EXPECT_EQ(WholeConsole::Play(run), "");
+#ifdef __APPLE__
+	TestWindow::Close();
+#endif
 }

@@ -80,6 +80,11 @@ target_compile_definitions(core_test PRIVATE
 	AVPE_TEST_SCRATCH_ROOT="${avpe_test_data}"
 	AVPE_TEST_RESOURCES="${avpe_test_resources}")
 
+if(APPLE)
+	target_sources(core_test PRIVATE TestWindow.h TestWindow.mm)
+	set_source_files_properties(TestWindow.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
+
 if(ARCH_ARM64)
 	target_sources(core_test PRIVATE arm64_emit_test.cpp)
 endif()
