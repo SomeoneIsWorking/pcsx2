@@ -110,7 +110,7 @@ TEST(LoadingSign, IsWholeFromTheFirstFrames)
 	run.on_frame = [&](const u32 frame) {
 		if (frame == 60)
 			WholeConsole::TakePicture(run.folder / "shown.png");
-		if (frame % 40 == 20)
+		if (frame % 40 == 36) // close to the look at the window: the console changes its words now and then
 			MTGS::RunOnGSThread([&picture] { AVPE::FinishedPicture::Process().Ask([&picture](Picture shown) { picture = std::move(shown); }); });
 		if (frame % 40 != 0)
 			return true;

@@ -155,15 +155,19 @@ std::string WholeConsole::Play(const Run& run)
 {
 	// The console has a thread of its own, as in the program: a Mac opens the graphics on the first one.
 	AVPE::FinishedPicture::Process().Allow();
+	// The shape of the program's own window at its start. The game's view is fitted to it, so a run whose memory is held against another
+	// computer's has the TV's shape, where nothing is fitted.
+	const u32 width = static_cast<u32>(640.0f * run.scale);
+	const u32 height = static_cast<u32>((run.on_graphics_card ? 448.0f : 480.0f) * run.scale);
 #ifdef __APPLE__
 	const bool unseen = !TestWindow::Get();
 	if (unseen)
-		TestWindow::OpenUnseen(static_cast<u32>(640.0f * run.scale), static_cast<u32>(448.0f * run.scale));
+		TestWindow::OpenUnseen(width, height);
 	StubHost::window = *TestWindow::Get();
 #else
 	StubHost::window.type = WindowInfo::Type::Headless;
-	StubHost::window.surface_width = static_cast<u32>(640.0f * run.scale);
-	StubHost::window.surface_height = static_cast<u32>(448.0f * run.scale);
+	StubHost::window.surface_width = width;
+	StubHost::window.surface_height = height;
 #endif
 	std::string failure;
 	std::atomic_bool done = false;
