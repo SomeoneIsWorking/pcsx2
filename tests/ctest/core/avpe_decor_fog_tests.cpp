@@ -1,5 +1,5 @@
 #include "AVPE/DecorFog.h"
-#include "GS/Renderers/Common/GSVertex.h"
+#include "GS/GSState.h"
 
 #include <gtest/gtest.h>
 
@@ -69,26 +69,43 @@ namespace
 		EXPECT_FLOAT_EQ(fog.At(0.0f, 0.0f)[0], 1.0f);
 	}
 
-	TEST(DecorFog, OnlyMarkedCornersGetTheLightOfTheGroundBelowThem)
+	TEST(DecorFog, CornersGetTheLightOfTheGroundBelowThemAndKeepTheirOpacity)
 	{
 		const std::optional<DecorFog::View> view = DecorFog::View::From(SlotFromAbove());
 		ASSERT_TRUE(view.has_value());
-		const DecorFog::Frame frame{.fog = SmallFog(), .view = *view};
-		// Lit, high above unseen ground, and another model's.
-		std::array corners{Corner({10.0f, 20.0f, 0.0f}, 125), Corner({10.0f, 21.0f, 3.0f}, 126), Corner({10.0f, 21.0f, 0.0f}, 127)};
+		// Lit, and high above unseen ground.
+		std::array corners{Corner({10.0f, 20.0f, 0.0f}, 121), Corner({10.0f, 21.0f, 3.0f}, 127)};
 		const DecorFog::Point world = view->World(corners[1].XYZ.X / 16.0f, corners[1].XYZ.Y / 16.0f, static_cast<float>(corners[1].XYZ.Z));
 		EXPECT_NEAR(world[0], 10.0f, 0.02f);
 		EXPECT_NEAR(world[1], 21.0f, 0.02f);
 		EXPECT_NEAR(world[2], 3.0f, 0.02f);
-		for (u32 again = 0; again < 2; again++)
+		DecorFog::Shade(corners, {.fog = SmallFog(), .view = *view});
+		EXPECT_NEAR(corners[0].RGBAQ.R, 100, 2);
+		EXPECT_EQ(corners[0].RGBAQ.A, 121);
+		EXPECT_NEAR(corners[1].RGBAQ.R, 0, 2);
+		EXPECT_EQ(corners[1].RGBAQ.A, 127);
+	}
+
+	TEST(DecorFog, APlaceThatIsNoNumberIsOnTheMap)
+	{
+		EXPECT_FLOAT_EQ(SmallFog().At(NAN, NAN)[0], 1.0f);
+	}
+
+	TEST(DecorFog, TheMarkIsNoPartOfTheBlendAndNoMarkedDrawIsJoinedWithAnother)
+	{
+		// What the game sets, and what it is with the mark.
+		for (const u32 blend : {0x00u, 0x44u, 0x48u, 0x06u})
+			EXPECT_FALSE(DecorFog::IsMarked(blend));
+		for (const u32 blend : {0x00u, 0x44u, 0x48u})
 		{
-			DecorFog::Shade(corners, frame);
-			EXPECT_NEAR(corners[0].RGBAQ.R, 100, 2);
-			EXPECT_EQ(corners[0].RGBAQ.A, 121);
-			EXPECT_EQ(corners[1].RGBAQ.A, 127);
-			EXPECT_NEAR(corners[1].RGBAQ.R, 0, 2);
-			EXPECT_EQ(corners[2].RGBAQ.R, 100);
+			GIFRegALPHA given{};
+			given.U32[0] = blend;
+			GIFRegALPHA marked{};
+			marked.U32[0] = blend | DecorFog::BlendMark;
+			EXPECT_TRUE(DecorFog::IsMarked(marked.U32[0]));
+			EXPECT_TRUE(marked.A == given.A && marked.B == given.B && marked.C == given.C && marked.D == given.D && marked.FIX == given.FIX);
 		}
+		EXPECT_NE(ALPHA_REG_MASK & DecorFog::BlendMark, 0u);
 	}
 
 	TEST(DecorFog, NoViewFromAnEmptySlot)

@@ -23,9 +23,17 @@ namespace AVPE
 		constexpr u32 NodeStub = 0x6C;
 		constexpr u32 StubLight = 0x18;
 		constexpr u32 StubNode = 0x3C;
-		constexpr u32 MaterialOpacity = 0x3C;
 		// Of PS2ProcessVerts: 16 bytes of its stack that it never uses.
 		constexpr u32 FreeStack = 0x114;
+		// The way the model is mixed with what is there: 0 not at all, 1 by its opacity, 2 added. 0x80 is another flag.
+		constexpr u32 StackBlend = 0x140;
+		constexpr u32 BlendMask = 0x7F;
+		// By that number VU1 takes the ALPHA register from the low half of y in a table that is sent with every frame. Rows 7 to 9 hold
+		// GIF tags: there that half has BlendMark and 14 bits that say nothing, in which the port puts the same ways to mix.
+		constexpr u32 BlendTable = Symbol::SpriteMeshDMA + 0x14;
+		constexpr u32 BlendRow = 0x10;
+		constexpr u32 FirstMarkedBlend = 7;
+		constexpr std::array<u16, 3> MarkedBlends{DecorFog::BlendMark, DecorFog::BlendMark | 0x44, DecorFog::BlendMark | 0x48};
 		constexpr u32 WorldWindow = 0;
 
 		// GFOWManager.
@@ -124,8 +132,9 @@ namespace AVPE
 
 	DecorFog::Colour DecorFog::Fog::At(const float x, const float y) const
 	{
-		const float along = std::clamp(x - left, 0.0f, static_cast<float>(across - 1));
-		const float along_down = std::clamp(y - top, 0.0f, static_cast<float>(down - 1));
+		// What is no number is taken as 0.
+		const float along = std::fmin(std::fmax(x - left, 0.0f), static_cast<float>(across - 1));
+		const float along_down = std::fmin(std::fmax(y - top, 0.0f), static_cast<float>(down - 1));
 		const s32 column = std::min(static_cast<s32>(along), across - 2);
 		const s32 row = std::min(static_cast<s32>(along_down), down - 2);
 		const float right = along - static_cast<float>(column);
@@ -180,23 +189,21 @@ namespace AVPE
 		          (Read(node + NodeStub, &stub) && stub != 0 && light == stub + StubLight && Read(stub + StubNode, &back) && back == node);
 	}
 
-	std::optional<u32> DecorFog::LightFor(const u32 material, const u32 stack, const u32 light)
+	std::optional<u32> DecorFog::LightFor(const u32 stack, const u32 light)
 	{
 		u32 window = 0;
 		std::array<float, 4> given{};
-		float opacity = 0.0f;
+		u32 blend = 0;
 		if (!m_decor || light == 0 || !Read(NativePromptPlacement::CurrentWindowAddress, &window) || window != WorldWindow ||
-			!Read(light, &given) || given[3] != 1.0f || !Read(material + MaterialOpacity, &opacity))
+			!Read(light, &given) || given[3] != 1.0f || !Read(stack + StackBlend, &blend))
 		{
 			return std::nullopt;
 		}
-		// What fades or lets the ground through stays the game's.
-		const auto mark = std::ranges::find_if(Marks, [opacity](const Mark& each) { return std::abs(opacity - each.opacity) < 0.001f; });
-		if (mark == Marks.end())
+		if ((blend & BlendMask) >= MarkedBlends.size())
 			return std::nullopt;
-		// VU1 writes 128 times the opacity, without the fraction and never above 127.
-		const std::array<float, 4> full{1.0f, 1.0f, 1.0f, (static_cast<float>(mark->marked) + 0.5f) / 128.0f / opacity};
-		if (!vtlb_memSafeWriteBytes(stack + FreeStack, full.data(), sizeof(full)))
+		blend += FirstMarkedBlend;
+		constexpr std::array<float, 4> FullLight{1.0f, 1.0f, 1.0f, 1.0f};
+		if (!vtlb_memSafeWriteBytes(stack + FreeStack, FullLight.data(), sizeof(FullLight)) || !vtlb_memSafeWriteBytes(stack + StackBlend, &blend, sizeof(blend)))
 			return std::nullopt;
 		m_any = true;
 		return stack + FreeStack;
@@ -211,6 +218,8 @@ namespace AVPE
 				MTGS::RunOnGSThread([] { Process().m_frame.reset(); });
 			return;
 		}
+		for (u32 blend = 0; blend < MarkedBlends.size(); blend++)
+			vtlb_memSafeWriteBytes(BlendTable + (FirstMarkedBlend + blend) * BlendRow, &MarkedBlends[blend], sizeof(u16));
 		std::array<float, 24> slot{};
 		std::optional<Fog> fog = ReadFog();
 		std::optional<View> view = Read(Symbol::ViewportData, &slot) ? View::From(slot) : std::nullopt;
@@ -230,16 +239,12 @@ namespace AVPE
 	{
 		for (GSVertex& corner : corners)
 		{
-			const auto mark = std::ranges::find(Marks, corner.RGBAQ.A, &Mark::marked);
-			if (mark == Marks.end())
-				continue;
 			const Point world = frame.view.World(static_cast<float>(corner.XYZ.X) / 16.0f, static_cast<float>(corner.XYZ.Y) / 16.0f, static_cast<float>(corner.XYZ.Z));
 			const Colour light = frame.fog.At(world[0], world[1]);
 			const auto shaded = [](const u32 full, const float share) { return static_cast<u8>(std::clamp(static_cast<float>(full) * share + 0.5f, 0.0f, 255.0f)); };
 			corner.RGBAQ.R = shaded(corner.RGBAQ.R, light[0]);
 			corner.RGBAQ.G = shaded(corner.RGBAQ.G, light[1]);
 			corner.RGBAQ.B = shaded(corner.RGBAQ.B, light[2]);
-			corner.RGBAQ.A = mark->own;
 		}
 	}
 

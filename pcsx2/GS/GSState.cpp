@@ -2583,7 +2583,7 @@ void GSState::FlushPrim()
 		// Update scissor, it may have been modified by a previous draw
 		m_env.CTXT[PRIM->CTXT].UpdateScissor();
 		// AVPE: plants get the light of the ground below them.
-		if (PRIM->TME && !PRIM->FST)
+		if (AVPE::DecorFog::IsMarked(m_context->ALPHA.U32[0]))
 			AVPE::DecorFog::Process().Shade({vtx_buff.buff, tail});
 		m_vt.Update(vtx_buff.buff, idx_buff.buff, vtx_buff.tail, idx_buff.tail, GSUtil::GetPrimClass(PRIM->PRIM));
 

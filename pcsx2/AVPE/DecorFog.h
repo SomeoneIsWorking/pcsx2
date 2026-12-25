@@ -28,17 +28,9 @@ namespace AVPE
 		static inline constexpr u32 LightPc = Symbol::PS2ProcessVerts__FP10PS2SubMeshP8MaterialfPC8CVector4R7CVectori + 0xA8C;
 		static constexpr bool ShouldInstrumentEePc(const u32 pc) { return pc == LightPc; }
 
-		// A model is marked by the opacity of its corners, which is put right before anything is drawn. Nothing else keeps the marked
-		// ones; what fades passes one for a frame at most.
-		struct Mark
-		{
-			float opacity;
-			// Of a corner on the GS: what it is without a mark, and with it.
-			u8 own;
-			u8 marked;
-		};
-		// Of the bushes of Marine 1, and of the bones of Predator 1 and stalagmites of Alien 1.
-		static inline constexpr std::array<Mark, 2> Marks{{{0.95f, 121, 125}, {1.0f, 127, 126}}};
+		// A marked model's draws have this bit in the GS's ALPHA register. The GS does not use it and the game never sets it.
+		static inline constexpr u32 BlendMark = 0x4000;
+		static constexpr bool IsMarked(const u32 blend) { return (blend & BlendMark) != 0; }
 
 		// The fog as the game keeps it: for each corner of the ground when its light is gone, or less than 0 where nobody was.
 		struct Fog
@@ -80,13 +72,14 @@ namespace AVPE
 		void TurnOn(const bool on) { m_on.store(on, std::memory_order_relaxed); }
 		void BeginNode(u32 node);
 		void EndNode() { m_decor = false; }
-		// At LightPc: the material as it is drawn, the stack and the pointer to the light it gets. Returns the pointer to use instead.
-		std::optional<u32> LightFor(u32 material, u32 stack, u32 light);
+		// At LightPc: the stack and the pointer to the light the model gets. Marks the model and returns the pointer to use instead.
+		std::optional<u32> LightFor(u32 stack, u32 light);
 		// The frame is made and the GS gets it next.
 		void EndFrame();
 
 		// GS thread.
 		void Show(Frame frame) { m_frame = std::move(frame); }
+		// The corners of a marked draw, once each.
 		void Shade(std::span<GSVertex> corners);
 		static void Shade(std::span<GSVertex> corners, const Frame& frame);
 

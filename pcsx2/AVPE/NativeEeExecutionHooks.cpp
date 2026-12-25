@@ -478,7 +478,7 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		else if (pc == DecorFog::LightPc)
 		{
-			if (const std::optional<u32> light = DecorFog::Process().LightFor(cpuRegs.GPR.n.s0.UL[0], cpuRegs.GPR.n.sp.UL[0], cpuRegs.GPR.n.s2.UL[0]))
+			if (const std::optional<u32> light = DecorFog::Process().LightFor(cpuRegs.GPR.n.sp.UL[0], cpuRegs.GPR.n.s2.UL[0]))
 				cpuRegs.GPR.n.s2.UD[0] = *light;
 		}
 		else if (pc == NativeWideView::MeshPc)
