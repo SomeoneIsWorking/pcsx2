@@ -40,6 +40,7 @@ namespace AVPE
 		constexpr float FadeInAFrame = 1.0f / 20.0f;
 		// The same way all over a mission: from above, and the left and behind as it begins, so that shadows fall to the front.
 		constexpr WorldCamera::Direction Light{-0.451f, 0.751f, -0.481f};
+		constexpr WorldCamera::Direction Up{0.0f, 1.0f, 0.0f};
 	} // namespace
 
 	WorldLight::Step WorldLight::Next(const Stage stage, const Draw& draw)
@@ -57,14 +58,7 @@ namespace AVPE
 	void WorldLight::See(const std::vector<Corner>& corners)
 	{
 		for (const Corner& corner : corners)
-		{
-			if (m_nearest.nearness == 0.0f)
-				m_nearest = m_farthest = corner;
-			if (corner.nearness > m_nearest.nearness)
-				m_nearest = corner;
-			if (corner.nearness < m_farthest.nearness)
-				m_farthest = corner;
-		}
+			m_depth_line.See(corner.depth, corner.nearness);
 		m_corner_draws++;
 	}
 
@@ -90,7 +84,7 @@ namespace AVPE
 
 	WorldLight::Shading WorldLight::For(const Draw& draw) const
 	{
-		return {.light = m_camera.Seen(Light), .centre = {MiddleAcross * draw.scale, MiddleDown * draw.scale}, .focal = {MiddleAcross * draw.scale * m_camera.across, HalfHeight * draw.scale * m_camera.down}, .relief = ReliefStrength * m_light_now, .mist = MistDepth * m_mist_now};
+		return {.light = m_camera.Seen(Light), .up = m_camera.Seen(Up), .centre = {MiddleAcross * draw.scale, MiddleDown * draw.scale}, .focal = {MiddleAcross * draw.scale * m_camera.across, HalfHeight * draw.scale * m_camera.down}, .relief = ReliefStrength * m_light_now, .mist = MistDepth * m_mist_now};
 	}
 
 	void WorldLight::EndFrame()
@@ -108,7 +102,7 @@ namespace AVPE
 		m_distance = m_before = nullptr;
 		m_stage = Stage::Flat;
 		m_corner_draws = 0;
-		m_nearest = m_farthest = {};
+		m_depth_line = {};
 	}
 
 	void WorldLight::Run(const WorldPass pass, const std::initializer_list<GSTexture*> pictures, GSTexture* const target, const WorldConstants& constants)
@@ -134,12 +128,11 @@ namespace AVPE
 
 	void WorldLight::PutShade()
 	{
-		const float apart = m_nearest.depth - m_farthest.depth;
-		if ((m_light_now <= 0.0f && m_mist_now <= 0.0f) || !m_world.depth || !(apart > 0.0f) || !g_gs_device->PrepareWorldPasses())
+		const std::optional<DepthLine::Line> line = m_depth_line.Get();
+		if ((m_light_now <= 0.0f && m_mist_now <= 0.0f) || !m_world.depth || !line || !g_gs_device->PrepareWorldPasses())
 			return;
 		WorldConstants constants = Constants();
-		constants.depth_to_nearness[1] = (m_nearest.nearness - m_farthest.nearness) / apart;
-		constants.depth_to_nearness[0] = m_farthest.depth - m_farthest.nearness / constants.depth_to_nearness[1];
+		constants.depth_to_nearness = {line->offset, line->factor};
 
 		const GSVector2i size = m_world.colour->GetSize();
 		const int smaller = static_cast<int>(constants.smaller);
@@ -183,7 +176,7 @@ namespace AVPE
 		{
 			g_gs_device->CopyRect(m_world.colour, picture, m_world.colour->GetRect(), 0, 0);
 			WorldConstants constants = Constants();
-			constants.light = m_camera.Seen({0.0f, 1.0f, 0.0f});
+			constants.light = m_camera.Seen(Up);
 			constants.blur = {1.0f / GlowWidth, 1.0f / GlowHeight};
 			Run(WorldPass::Bright, {picture}, one, constants);
 			Run(WorldPass::Lamps, {one, m_before}, lamps, constants);

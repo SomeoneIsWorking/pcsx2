@@ -1,3 +1,4 @@
+#include "AVPE/DepthLine.h"
 #include "AVPE/WorldCamera.h"
 #include "AVPE/WorldLight.h"
 
@@ -47,6 +48,19 @@ namespace
 		const WorldLight::Step step = WorldLight::Next(Stage::Solid, Flat);
 		EXPECT_TRUE(step.shade);
 		EXPECT_TRUE(step.finish);
+	}
+
+	TEST(DepthLine, OneCornerThatIsOffDoesNotTurnIt)
+	{
+		AVPE::DepthLine line;
+		line.See(0.002, 0.024);
+		EXPECT_FALSE(line.Get().has_value());
+		for (u32 i = 0; i <= 100; i++)
+			line.See(0.002 + 0.0000003 * i, 0.024 + 0.0001 * i);
+		line.See(0.00203, 0.0335);
+		const AVPE::DepthLine::Line got = line.Get().value();
+		EXPECT_NEAR((0.002f - got.offset) * got.factor, 0.024f, 0.0001f);
+		EXPECT_NEAR((0.00203f - got.offset) * got.factor, 0.034f, 0.0001f);
 	}
 
 	TEST(WorldCamera, ComesFromTheMatrixToTheScreen)
