@@ -173,8 +173,8 @@ mVUop(mVU_DIV)
 	pass2
 	{
 		a64::VRegister Ft;
-		if (_Ftf_) Ft = mVU.regAlloc->allocReg(_Ft_, 0, (1 << (3 - _Ftf_)));
-		else       Ft = mVU.regAlloc->allocReg(_Ft_);
+		if (_Ftf_ || clampE) Ft = mVU.regAlloc->allocReg(_Ft_, 0, (1 << (3 - _Ftf_)));
+		else                 Ft = mVU.regAlloc->allocReg(_Ft_);
 		const a64::VRegister Fs = mVU.regAlloc->allocReg(_Fs_, 0, (1 << (3 - _Fsf_)));
 		const a64::VRegister t1 = mVU.regAlloc->allocReg();
 
