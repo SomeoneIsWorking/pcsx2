@@ -69,7 +69,6 @@ namespace AVPE
 		constexpr size_t MaxMeshBlocks = 32;
 		constexpr float LargestPlace = 32767.0f;
 
-		constexpr float BackdropMargin = NativeWideView::BackdropMargin;
 		constexpr u16 FrameRight = static_cast<u16>(NativeWideView::FrameWidth) - 1;
 		constexpr u16 FrameBottom = static_cast<u16>(NativeWideView::FrameHeight) - 1;
 

@@ -197,6 +197,7 @@ set(pcsx2Sources
 	AVPE/SvgArt.cpp
 	AVPE/GlyphTrace.cpp
 	AVPE/SharpText.cpp
+	AVPE/TextKeys.cpp
 	AVPE/PadButtons.cpp
 	AVPE/PadControlsPage.cpp
 	AVPE/PanelShape.cpp

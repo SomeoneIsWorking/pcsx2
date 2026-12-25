@@ -7,6 +7,7 @@
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativeKeyLabels.h"
 #include "AVPE/PadButtons.h"
+#include "AVPE/TextKeys.h"
 
 #include "vtlb.h"
 
@@ -232,7 +233,7 @@ namespace AVPE
 			{"Place your cursor over an Alien Drone and double-tap \xac",
 				"Double-click an Alien Drone to select every one.", true},
 			{"Hover over the Alien Warrior, hold down\n\n\xaf and press \xac to add it.",
-				"Hold Shift and click the Alien Warrior\n\nto add it.", true},
+				"Hold {Shift} and click the Alien Warrior\n\nto add it.", true},
 			{"Attack-move to the highlighted square by\n\nholding down \xaf and pressing \xaa",
 				"Press {A}, then click the highlighted square\n\nto attack on the way.", true},
 			{"Hold down \xae to access the commands menu.",
@@ -252,13 +253,13 @@ namespace AVPE
 			{"Use \xa9 to jump to your 'base' unit",
 				"Press {Backspace} to see your base.", true},
 			{"While \xb0 is pressed, press any directional button.",
-				"Press Ctrl and 1, 2, 3 or 4 to make a group.", true},
+				"Press {Ctrl} and {1}, {2}, {3} or {4} to make a group.", true},
 			{"Press \xac anywhere on the background\n\nto deselect, and then select your group\n\nwith the directional button.",
 				"Click the ground to deselect,\n\nthen press the number of your group\n\nto select it.", true},
 			{"Press \xad\n\nto activate the Dropship menu.",
 				"Press {R} to open the Dropship menu.", true},
 			{"Order some Infantry units and press \xa9 to confirm the order.",
-				"Click Infantry units, then press Enter to order them.", true},
+				"Click Infantry units, then press {Enter} to order them.", true},
 			{"Note the dropship timer in the lower center of the screen.",
 				"Note the dropship timer in the lower right corner.", true},
 			{"Upgrade the Infantry Marine",
@@ -266,7 +267,7 @@ namespace AVPE
 			{"Upgrade the Predator Brawler",
 				"Click the Brawler's arrow.", true},
 			{"Exit the Dropship menu by pressing \xad.",
-				"Press Esc to close the Dropship menu.", true},
+				"Press {Esc} to close the Dropship menu.", true},
 			{"Select your CommTech and press \xaa on this Atmo.",
 				"Select the CommTech and right-click this Atmo.", true},
 			{"Hover over the Sentry Gun and press \xaa to pick it up.",
@@ -288,7 +289,7 @@ namespace AVPE
 			{"Select the Queen and activate the\n\nupgrade menu by pressing \xad.",
 				"Select the Queen and press {R}\n\nto open the upgrade menu.", true},
 			{"Exit the upgrade menu by pressing \xad.",
-				"Press Esc to close the upgrade menu.", true},
+				"Press {Esc} to close the upgrade menu.", true},
 			{"Press \xad to create Hive Nodes.\n\nCreate three nodes to continue.",
 				"Press {Q} to create Hive Nodes.\n\nCreate three to continue.", true},
 			{"Press and hold \xae,\n\nthen Press \xab here and near the Queen\n\nto gather these corpses and move them there.",
@@ -296,9 +297,9 @@ namespace AVPE
 			{"Press \xad\n\nto activate the Shrine menu.",
 				"Press {R} to open the Shrine menu.", true},
 			{"Order some Predators and press \xa9 to confirm the order.",
-				"Click some Predators, then press Enter to order them.", true},
+				"Click some Predators, then press {Enter} to order them.", true},
 			{"Exit the Shrine menu by pressing \xad.",
-				"Press Esc to close the Shrine menu.", true},
+				"Press {Esc} to close the Shrine menu.", true},
 			{"Deploy the Predator Gun by pressing \xad.",
 				"Press {Q} to deploy the Gun.", true},
 			{"Place your cursor over the Marine\n\nand press \xaa to attack it.",
@@ -324,49 +325,69 @@ namespace AVPE
 			return wording.original.size() >= PrefixSize && wording.original.size() <= MaxLength && wording.replacement.size() - 2 * std::ranges::count(wording.replacement, '{') <= wording.original.size();
 		}));
 
-		void Put(std::string& text, const std::string_view token, const std::string& value)
+		// Nothing when a key is not known.
+		std::optional<NativeTbdText::Words> Compose(std::string_view wording, const NativeTbdText::Controls& controls, std::string (*label)(u32))
 		{
-			if (const size_t at = text.find(token); at != std::string::npos)
-				text.replace(at, token.size(), value);
-		}
-
-		std::string WithKeys(std::string text, const NativeTbdText::Controls& controls, std::string (*label)(u32))
-		{
-			constexpr std::array scroll{GameKey::ScrollUp, GameKey::ScrollLeft, GameKey::ScrollDown, GameKey::ScrollRight};
+			constexpr std::array Scroll{GameKey::ScrollUp, GameKey::ScrollLeft, GameKey::ScrollDown, GameKey::ScrollRight};
 			const auto key_of = [&controls](const GameKey key) { return controls.keys[static_cast<size_t>(key)]; };
-			const bool arrows = std::ranges::all_of(scroll, [&key_of](const GameKey key) { return key_of(key) == KeyBindings::Default(key); });
-			std::string scroll_keys = arrows ? "the arrow keys" : "";
-			for (size_t index = 0; !arrows && index < scroll.size(); index++)
-				scroll_keys += (index == 0 ? "" : " ") + label(key_of(scroll[index]));
-			// What follows a token is found as it was, whatever keys went in before it: a wording has one at most.
-			for (size_t action = 0; action < KeyBindings::Count; action++)
+			NativeTbdText::Words words;
+			const auto name = [&words](const std::string_view key) {
+				words.keys.push_back({words.text.size(), key.size()});
+				words.text += key;
+			};
+			while (!wording.empty())
 			{
-				const GameKey key = static_cast<GameKey>(action);
-				const std::string token = "{" + KeyBindings::Label(KeyBindings::Default(key)) + "}";
-				if (text.find(token) == std::string::npos)
-					continue;
-				Put(text, token, label(key_of(key)));
-				break;
+				const size_t open = wording.find('{');
+				words.text += wording.substr(0, open);
+				if (open == std::string_view::npos)
+					break;
+				const size_t close = wording.find('}', open);
+				const std::string_view token = wording.substr(open, close + 1 - open);
+				wording.remove_prefix(close + 1);
+				if (token == NativeTbdText::ConfirmToken)
+				{
+					if (controls.confirm.empty())
+						return std::nullopt;
+					name(controls.confirm);
+				}
+				else if (token == NativeTbdText::ScrollToken)
+				{
+					if (std::ranges::all_of(Scroll, [&key_of](const GameKey key) { return key_of(key) == KeyBindings::Default(key); }))
+					{
+						words.text += "the arrow keys";
+						continue;
+					}
+					for (const GameKey key : Scroll)
+					{
+						if (key != Scroll.front())
+							words.text += ' ';
+						name(label(key_of(key)));
+					}
+				}
+				else
+				{
+					const std::string_view key = token.substr(1, token.size() - 2);
+					size_t action = 0;
+					while (action < KeyBindings::Count && KeyBindings::Label(KeyBindings::Default(static_cast<GameKey>(action))) != key)
+						action++;
+					name(action < KeyBindings::Count ? label(controls.keys[action]) : std::string(key));
+				}
 			}
-			Put(text, NativeTbdText::ScrollToken, scroll_keys);
-			return text;
+			return words;
 		}
 
 		// Nothing when no key is known for it or it has no room.
-		std::optional<std::string> WordsFor(const NativeTbdText::Wording& wording, const NativeTbdText::Controls& controls)
+		std::optional<NativeTbdText::Words> WordsFor(const NativeTbdText::Wording& wording, const NativeTbdText::Controls& controls)
 		{
 			if (wording.keyboard_only && !controls.keyboard)
-				return std::string(wording.original);
-			std::string words(wording.replacement);
-			if (words.find(NativeTbdText::ConfirmToken) != std::string::npos)
+				return NativeTbdText::Words{std::string(wording.original), {}};
+			for (std::string (*const label)(u32) : {KeyBindings::Label, KeyBindings::ShortLabel})
 			{
-				if (controls.confirm.empty())
-					return std::nullopt;
-				Put(words, NativeTbdText::ConfirmToken, controls.confirm);
+				std::optional<NativeTbdText::Words> words = Compose(wording.replacement, controls, label);
+				if (!words.has_value() || words->text.size() <= wording.original.size())
+					return words;
 			}
-			const std::string named = WithKeys(words, controls, KeyBindings::Label);
-			words = named.size() <= wording.original.size() ? named : WithKeys(words, controls, KeyBindings::ShortLabel);
-			return words.size() <= wording.original.size() ? std::optional(words) : std::nullopt;
+			return std::nullopt;
 		}
 
 		bool Write(const u32 text, const NativeTbdText::Wording& wording, std::string words, const NativeTbdText::Access& access)
@@ -421,10 +442,10 @@ namespace AVPE
 		{
 			if (!wording.original.starts_with(std::string_view(prefix.data(), PrefixSize)) || !Holds(text, wording.original, access))
 				continue;
-			const std::string words = WordsFor(wording, controls).value_or(std::string(wording.original));
+			const Words words = WordsFor(wording, controls).value_or(Words{std::string(wording.original), {}});
 			if (wording.keyboard_only || wording.replacement.find(ConfirmToken) != std::string_view::npos)
 				m_told.insert_or_assign(text, Told{&wording, words, {}});
-			return words != wording.original && Write(text, wording, words, access);
+			return words.text != wording.original && Write(text, wording, words.text, access);
 		}
 		return false;
 	}
@@ -492,14 +513,14 @@ namespace AVPE
 			return false;
 		m_controls = controls;
 		// A file may have gone since, and something else be where its texts were.
-		std::erase_if(m_told, [&access](const auto& entry) { return !Holds(entry.first, entry.second.shown, access); });
+		std::erase_if(m_told, [&access](const auto& entry) { return !Holds(entry.first, entry.second.shown.text, access); });
 		for (auto& [text, told] : m_told)
 		{
-			std::optional<std::string> words = WordsFor(*told.wording, controls);
-			if (!words.has_value() || *words == told.shown || !Write(text, *told.wording, *words, access))
+			std::optional<Words> words = WordsFor(*told.wording, controls);
+			if (!words.has_value() || words->text == told.shown.text || !Write(text, *told.wording, words->text, access))
 				continue;
-			told.before.insert(std::exchange(told.shown, *std::move(words)));
-			told.before.erase(told.shown);
+			told.before.insert(std::exchange(told.shown, *std::move(words)).text);
+			told.before.erase(told.shown.text);
 		}
 		ListShown();
 		return true;
@@ -509,10 +530,13 @@ namespace AVPE
 	{
 		m_replaced.clear();
 		m_centred.clear();
+		m_keys.clear();
 		for (const auto& [text, told] : m_told)
 		{
 			if (told.wording->centred)
-				m_centred.insert_or_assign(told.shown, told.wording->original);
+				m_centred.insert_or_assign(told.shown.text, told.wording->original);
+			if (!told.shown.keys.empty())
+				m_keys.insert_or_assign(told.shown.text, told.shown.keys);
 			for (const std::string& words : told.before)
 				m_replaced.insert_or_assign(words, text);
 		}
@@ -523,7 +547,7 @@ namespace AVPE
 		if (m_replaced.empty())
 			return std::nullopt;
 		const auto found = m_replaced.find(ReadText(text, access));
-		if (found == m_replaced.end() || !Holds(found->second, m_told.at(found->second).shown, access))
+		if (found == m_replaced.end() || !Holds(found->second, m_told.at(found->second).shown.text, access))
 			return std::nullopt;
 		return found->second;
 	}
@@ -534,16 +558,32 @@ namespace AVPE
 			return 0.0f;
 		const std::string words = ReadText(text, access);
 		const auto found = m_centred.find(words);
-		return found == m_centred.end() ? 0.0f : (WidthOf(found->second, font, access) - WidthOf(words, font, access)) * 0.5f;
+		if (found == m_centred.end())
+			return 0.0f;
+		const auto keys = m_keys.find(words);
+		const float caps = keys == m_keys.end() ? 0.0f : static_cast<float>(keys->second.size()) * 2.0f * TextKeys::Padding;
+		return (WidthOf(found->second, font, access) - WidthOf(words, font, access) - caps) * 0.5f;
+	}
+
+	NativeTbdText::Words NativeTbdText::KeysIn(const u32 text, const Access& access) const
+	{
+		if (m_keys.empty())
+			return {};
+		const auto found = m_keys.find(ReadText(text, access));
+		return found == m_keys.end() ? Words{} : Words{found->first, found->second};
+	}
+
+	std::optional<u32> NativeTbdText::ObserveTexts(const Controls& controls, const Access& access)
+	{
+		Follow(controls, access);
+		const std::optional<u32> rewritten = Rewrite(controls, access);
+		ListShown();
+		return rewritten;
 	}
 
 	void NativeTbdText::ObserveSetupPublicsExit()
 	{
-		const Access guest = Access::Guest();
-		const Controls controls = Controls::Live();
-		Follow(controls, guest);
-		const std::optional<u32> rewritten = Rewrite(controls, guest);
-		ListShown();
+		const std::optional<u32> rewritten = ObserveTexts(Controls::Live(), Access::Guest());
 		if (!rewritten.has_value())
 			lucent::warn("avpe-text", "the game's symbol table is unreadable; its PS2 texts stay");
 		else if (*rewritten != 0)

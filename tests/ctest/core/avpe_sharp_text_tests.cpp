@@ -3,6 +3,7 @@
 #include "AVPE/MenuPanels.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/SharpText.h"
+#include "AVPE/TextKeys.h"
 
 #include <gtest/gtest.h>
 
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <map>
 #include <optional>
+#include <string_view>
 
 namespace
 {
@@ -164,6 +166,63 @@ namespace
 		ASSERT_EQ(frame->letters.size(), 3u);
 		// Only the first of the letter's 8 rows has ink.
 		EXPECT_FLOAT_EQ(frame->letters[1].top, frame->letters[0].top + 0.5f - 2.0f);
+	}
+
+	TEST(SharpTextTest, AKeysLettersMakeOneCap)
+	{
+		Memory memory;
+		PutWindow(memory);
+		std::optional<SharpText::Frame> frame;
+		SharpText text([&](SharpText::Frame made) { frame = std::move(made); });
+		PutLetter(memory);
+		text.BeginText(Element, Element + 3 * 0x18, Font, memory.Guest(), {{"Up", Element + 0x18, Element + 3 * 0x18}});
+		for (u32 index = 0; index < 3; index++)
+		{
+			PutLetter(memory);
+			// The last one is lower.
+			memory.Put(Packet + 0x3C, std::array<float, 2>{100.0f + 10.0f * static_cast<float>(index), index == 2 ? 53.0f : 50.0f});
+			text.TakeLetters(Packet, Packet + 0x70, Element + index * 0x18, Key, memory.Guest());
+		}
+		text.EndFrame(memory.Guest(), 1.0f);
+		ASSERT_EQ(frame->letters.size(), 1u);
+		ASSERT_EQ(frame->caps.size(), 1u);
+		const SharpText::KeyCap& cap = frame->caps.front();
+		EXPECT_EQ(cap.label, "Up");
+		EXPECT_FLOAT_EQ(cap.left, 111.0f);
+		EXPECT_FLOAT_EQ(cap.right, 129.0f);
+		EXPECT_FLOAT_EQ(cap.middle, 52.5f);
+		EXPECT_FLOAT_EQ(cap.alpha, 1.0f);
+	}
+
+	TEST(TextKeysTest, TheRestOfTheLineMakesRoom)
+	{
+		constexpr std::string_view Words = "a Up b\nc";
+		constexpr std::string_view Drawn = "aUpbc";
+		Memory memory;
+		for (u32 character = 0; character < 256; character++)
+			memory.Put<u8>(Font + 0x24 + character, static_cast<u8>(character));
+		const auto lay_out = [&] {
+			for (u32 index = 0; index < Drawn.size(); index++)
+			{
+				memory.Put<u16>(Element + index * 0x18, static_cast<u8>(Drawn[index]));
+				memory.Put(Element + index * 0x18 + 4, 10.0f);
+			}
+		};
+		const u32 end = Element + static_cast<u32>(Drawn.size()) * 0x18;
+		lay_out();
+		const auto keys = AVPE::TextKeys::Place(Words, {{2, 2}}, Element, end, Font, memory.Guest());
+		ASSERT_EQ(keys.size(), 1u);
+		EXPECT_EQ(keys[0].label, "Up");
+		EXPECT_EQ(keys[0].first, Element + 0x18);
+		EXPECT_EQ(keys[0].end, Element + 3 * 0x18);
+		constexpr float Padding = AVPE::TextKeys::Padding;
+		const std::array<float, 5> places{10.0f, 10.0f + Padding, 10.0f + Padding, 10.0f + 2.0f * Padding, 10.0f};
+		for (u32 index = 0; index < places.size(); index++)
+			EXPECT_FLOAT_EQ(memory.Get<float>(Element + index * 0x18 + 4), places[index]) << index;
+		// Letters of something else.
+		lay_out();
+		EXPECT_TRUE(AVPE::TextKeys::Place("x Up", {{2, 2}}, Element, end, Font, memory.Guest()).empty());
+		EXPECT_FLOAT_EQ(memory.Get<float>(Element + 0x18 + 4), 10.0f);
 	}
 
 	TEST(SharpTextTest, OtherSpritesStayTheGames)

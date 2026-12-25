@@ -10,7 +10,10 @@
 #include <atomic>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
+
+struct ImDrawList;
 
 namespace AVPE
 {
@@ -63,6 +66,9 @@ namespace AVPE
 		static DisplayRect MapToDisplay(const PromptRect& prompt, const PromptFrame& frame, const DisplayRect& display);
 		// How wide the confirm key's cap was last drawn, in guest framebuffer pixels; any thread.
 		float ConfirmCapWidth() const { return m_confirm_cap_width.load(std::memory_order_relaxed); }
+		// The label is made smaller when it is wider than the cap has room for.
+		static void DrawKeyCap(ImDrawList* draw, const DisplayRect& cap, std::string_view label, float text_size, float alpha = 1.0f);
+
 		static NativePromptOverlay& Process();
 
 	private:

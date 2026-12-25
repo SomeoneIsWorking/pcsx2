@@ -43,6 +43,7 @@
 #include "AVPE/SharpText.h"
 #include "AVPE/SaveSlots.h"
 #include "AVPE/SettingsPage.h"
+#include "AVPE/TextKeys.h"
 #include "AVPE/TextureGate.h"
 #include "AVPE/NativeCameraInput.h"
 #include "AVPE/WorldLight.h"
@@ -106,6 +107,8 @@ namespace AVPE::NativeEeExecutionHooks
 		bool s_rules_at_work = false;
 		// The game's clock went on, and no object had its turn since.
 		bool s_frame_begins = false;
+		// What the text being drawn says of keys.
+		NativeTbdText::Words s_keyed_text;
 
 		void KeepFramePace(const u32 pc)
 		{
@@ -417,6 +420,7 @@ namespace AVPE::NativeEeExecutionHooks
 			const float shift = NativeTbdText::Process().CentreShift(cpuRegs.GPR.n.t6.UL[0], cpuRegs.GPR.n.v1.UL[0], NativeTbdText::Access::Guest());
 			fpuRegs.fpr[2].f += shift;
 			fpuRegs.fpr[3].f += shift;
+			s_keyed_text = NativeTbdText::Process().KeysIn(cpuRegs.GPR.n.t6.UL[0], NativeTbdText::Access::Guest());
 		}
 		if (pc == NativeDrawnItems::TextLettersPc)
 		{
@@ -432,7 +436,9 @@ namespace AVPE::NativeEeExecutionHooks
 					NativePromptOverlay::Process().ConfirmCapWidth(), NativePromptGap::Access::Guest());
 			}
 			NativeDrawnItems::Process().ObserveLabel(cpuRegs.GPR.n.a1.UL[0], text, GuestObjects::ReadBytes);
-			SharpText::Process().BeginText(text.letters, text.letters_end, text.font, SharpText::Guest::Live());
+			const SharpText::Guest guest = SharpText::Guest::Live();
+			SharpText::Process().BeginText(text.letters, text.letters_end, text.font, guest,
+				TextKeys::Place(s_keyed_text.text, s_keyed_text.keys, text.letters, text.letters_end, text.font, guest));
 		}
 		if (pc == NativePromptPlacement::GetMatrixRectReturnPc)
 		{

@@ -6,6 +6,7 @@
 #include "AVPE/NativeWideView.h"
 #include "AVPE/PadButtons.h"
 #include "AVPE/PresentedDisplay.h"
+#include "AVPE/TextKeys.h"
 
 #include "common/Pcsx2Types.h"
 
@@ -64,9 +65,23 @@ namespace AVPE
 			std::optional<PadButton> button = {};
 		};
 
+		// The name of a key, or of the controller's button that starts, which a cap is drawn for.
+		struct KeyCap
+		{
+			std::string label;
+			float left = 0.0f;
+			float right = 0.0f;
+			float middle = 0.0f;
+			// Of the capitals beside it.
+			float ink = 0.0f;
+			float alpha = 0.0f;
+			DisplayRect clip{};
+		};
+
 		struct Frame
 		{
 			std::vector<Letter> letters;
+			std::vector<KeyCap> caps;
 			// How much narrower than the frame its flat pictures are.
 			float narrowing = 1.0f;
 		};
@@ -75,7 +90,7 @@ namespace AVPE
 		explicit SharpText(Publisher publisher);
 
 		// EE thread. The letters CzFont::Render laid out, as addresses, and their font.
-		void BeginText(u32 first, u32 end, u32 font, const Guest& guest);
+		void BeginText(u32 first, u32 end, u32 font, const Guest& guest, std::vector<TextKeys::Key> keys = {});
 		// A packet is complete: when it holds letters of that text they are taken and it draws nothing.
 		void TakeLetters(u32 packet, u32 end, u32 element, u32 key, const Guest& guest);
 		// After the wide view has placed the windows.
@@ -97,6 +112,15 @@ namespace AVPE
 		{
 			Letter letter;
 			u32 window;
+			// The cap it is a part of.
+			std::optional<size_t> cap = {};
+		};
+
+		// Rows of a letter's box that have ink.
+		struct Ink
+		{
+			int first;
+			int end;
 		};
 
 		struct Glyph
@@ -118,10 +142,12 @@ namespace AVPE
 			int row = 0;
 		};
 
-		// The original's button pictures hang below their line; ours stand in the middle of its letters.
+		// The original's button pictures hang below their line; ours and the keys' caps stand in the middle of its letters.
 		void CentreButtons();
-		// Below the letter's top: its box also has rows with nothing in them.
-		static float InkMiddle(const Letter& letter);
+		// The highest letter of the line, a capital or one as tall, which says where its middle is.
+		const Letter* HighestBeside(size_t index) const;
+		static Ink InkOf(const Letter& letter);
+		void RenderCaps(ImDrawList* draw, const DisplayRect& display, float across, float down) const;
 		// A texture of the game's renderer; null when it is no sheet of letters.
 		std::shared_ptr<const Sheet> ReadSheet(u32 texture, const Guest& guest);
 		const Glyph* Find(const Letter& letter, int phase);
@@ -136,6 +162,9 @@ namespace AVPE
 		// The glyphs of the buttons in the text's font, by PadButton; none in most fonts.
 		std::optional<std::array<u8, PadButtons::Count>> m_buttons;
 		std::vector<Taken> m_taken;
+		// Of this text, and the frame's caps, of which its are the last.
+		std::vector<TextKeys::Key> m_keys;
+		std::vector<KeyCap> m_caps;
 		// By the texture's address, for this frame, and by content.
 		std::map<u32, std::shared_ptr<const Sheet>> m_frame_sheets;
 		std::map<u64, std::shared_ptr<const Sheet>> m_sheets;

@@ -1,5 +1,6 @@
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeTbdText.h"
+#include "AVPE/TextKeys.h"
 
 #include <gtest/gtest.h>
 
@@ -176,6 +177,31 @@ namespace
 		EXPECT_EQ(Read(other, 21), std::string("Use I Left Down Right"));
 	}
 
+	TEST_F(NativeTbdTextTest, TheKeysInATextAreKnown)
+	{
+		constexpr u32 other = 0x009F1E4C;
+		AVPE::KeyBindings keys;
+		keys.Bind(AVPE::KeyBindings::For(AVPE::HudCommand::Special), 'T');
+		const Controls keyboard = Controls::Of("Enter", true, keys);
+		const auto named = [&](const std::string_view original, const Controls& controls) {
+			Publish(0x12345600, other, original);
+			memory[other + 255] = 0;
+			for (u32 index = 0; index < 256; index++)
+				memory.try_emplace(other + index, 0);
+			texts.ObserveTexts(controls, access);
+			const NativeTbdText::Words words = texts.KeysIn(other, access);
+			std::string found;
+			for (const NativeTbdText::KeyName& key : words.keys)
+				found += words.text.substr(key.first, key.size) + '|';
+			return found;
+		};
+		EXPECT_EQ(named("Press \xad to cloak this predator.", keyboard), "T|");
+		EXPECT_EQ(named("Press \xad to cloak this predator.", Controls::Of("Menu", false)), "");
+		EXPECT_EQ(named("While \xb0 is pressed, press any directional button.", keyboard), "Ctrl|1|2|3|4|");
+		EXPECT_EQ(named("Exit the Shrine menu by pressing \xad.", keyboard), "Esc|");
+		EXPECT_EQ(named("Another text.", keyboard), "");
+	}
+
 	TEST_F(NativeTbdTextTest, LeavesOtherTextAndABrokenTableAlone)
 	{
 		Text(text, std::string("Press START") + '\0');
@@ -276,8 +302,8 @@ namespace
 		texts.Follow(keyboard, access);
 		texts.Rewrite(keyboard, access);
 		texts.Follow(Controls::Of("START", false), access);
-		// Without " button": a space and six letters of ten.
-		EXPECT_FLOAT_EQ(texts.CentreShift(text, font, access), 32.5f);
+		// Without " button", a space and six letters of ten, but with room for the cap.
+		EXPECT_FLOAT_EQ(texts.CentreShift(text, font, access), 32.5f - AVPE::TextKeys::Padding);
 		EXPECT_FLOAT_EQ(texts.CentreShift(font, font, access), 0.0f);
 	}
 } // namespace

@@ -3,6 +3,8 @@
 #include "AVPE/SharpText.h"
 
 #include "AVPE/GlyphTrace.h"
+#include "AVPE/InputLayout.h"
+#include "AVPE/NativePromptOverlay.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "GS/Renderers/Common/GSDevice.h"
 #include "MTGS.h"
@@ -66,6 +68,10 @@ namespace AVPE
 		// Between letters the names of the shoulder buttons are hard to read at the original's size.
 		constexpr float ShoulderSize = 1.2f;
 
+		// Of the capitals beside it.
+		constexpr float CapHeight = 1.4f;
+		constexpr float CapLabelHeight = 0.78f;
+
 		constexpr int PageSize = 1024;
 		constexpr size_t MaxPages = 24;
 		constexpr int Phases = 4;
@@ -116,10 +122,13 @@ namespace AVPE
 		return known;
 	}
 
-	void SharpText::BeginText(const u32 first, const u32 end, const u32 font, const Guest& guest)
+	void SharpText::BeginText(const u32 first, const u32 end, const u32 font, const Guest& guest, std::vector<TextKeys::Key> keys)
 	{
 		m_first = first;
 		m_end = end;
+		m_keys = std::move(keys);
+		for (const TextKeys::Key& key : m_keys)
+			m_caps.push_back({.label = key.label});
 		std::array<u8, PadButtons::Count> buttons{};
 		m_buttons.reset();
 		if (Read(guest, font + FontGlyphOf + PadButtons::FirstLetter, &buttons) && std::ranges::find(buttons, NoGlyph) == buttons.end())
@@ -155,6 +164,9 @@ namespace AVPE
 			if (const auto found_button = std::ranges::find(*m_buttons, glyph); found_button != m_buttons->end())
 				button = static_cast<PadButton>(found_button - m_buttons->begin());
 		}
+		std::optional<size_t> cap;
+		if (const auto key = std::ranges::find_if(m_keys, [element](const TextKeys::Key& name) { return element >= name.first && element < name.end; }); key != m_keys.end())
+			cap = m_caps.size() - static_cast<size_t>(m_keys.end() - key);
 		for (float& part : colour)
 			part = std::clamp(part / FullColour, 0.0f, 1.0f);
 		for (u32 address = packet + PacketQuads; address < end; address += QuadSize)
@@ -167,52 +179,68 @@ namespace AVPE
 			const Box box{texel(quad[4]), texel(quad[5]), texel(quad[6]), texel(quad[7])};
 			if (box.left < 0 || box.top < 0 || box.right > sheet->size || box.bottom > sheet->size || box.right <= box.left || box.bottom <= box.top)
 				continue;
-			m_taken.push_back({{sheet, box, origin[0] + place[0] + quad[0] / QuadUnit, origin[1] + place[1] + quad[1] / QuadUnit, colour, {}, button}, window});
+			m_taken.push_back({{sheet, box, origin[0] + place[0] + quad[0] / QuadUnit, origin[1] + place[1] + quad[1] / QuadUnit, colour, {}, button}, window, cap});
 			constexpr std::array<s16, 4> Nothing{};
 			guest.write(address, Nothing.data(), sizeof(Nothing));
 		}
 	}
 
-	float SharpText::InkMiddle(const Letter& letter)
+	SharpText::Ink SharpText::InkOf(const Letter& letter)
 	{
-		int first = letter.box.bottom;
-		int last = letter.box.top;
+		Ink ink{letter.box.bottom, letter.box.top};
 		for (int y = letter.box.top; y < letter.box.bottom; y++)
 		{
 			const auto row = letter.sheet->texels.begin() + static_cast<ptrdiff_t>(y) * letter.sheet->size;
 			if (std::any_of(row + letter.box.left, row + letter.box.right, [](const u32 texel) { return (texel >> 24) >= InkAlpha; }))
-			{
-				first = std::min(first, y);
-				last = y + 1;
-			}
+				ink = {std::min(ink.first, y), y + 1};
 		}
 		// A blank has its box's middle.
-		return static_cast<float>((first < last ? first + last : letter.box.top + letter.box.bottom) - 2 * letter.box.top) * 0.5f;
+		if (ink.first >= ink.end)
+			ink = {letter.box.top, letter.box.bottom};
+		return {ink.first - letter.box.top, ink.end - letter.box.top};
+	}
+
+	const SharpText::Letter* SharpText::HighestBeside(const size_t index) const
+	{
+		const Taken& middle = m_taken[index];
+		const Letter* highest = middle.letter.button.has_value() ? nullptr : &middle.letter;
+		const auto look = [&](const Taken& other) {
+			if (other.window != middle.window || std::abs(other.letter.top - middle.letter.top) > SameLine)
+				return false;
+			if (!other.letter.button.has_value() && (highest == nullptr || other.letter.top < highest->top))
+				highest = &other.letter;
+			return true;
+		};
+		for (size_t before = index; before-- > 0 && look(m_taken[before]);)
+			;
+		for (size_t after = index + 1; after < m_taken.size() && look(m_taken[after]); after++)
+			;
+		return highest;
 	}
 
 	void SharpText::CentreButtons()
 	{
 		for (size_t index = 0; index < m_taken.size(); index++)
 		{
-			Letter& button = m_taken[index].letter;
-			if (!button.button.has_value())
+			Taken& taken = m_taken[index];
+			if (!taken.letter.button.has_value() && !taken.cap.has_value())
 				continue;
-			// The highest letter of the line, a capital or one as tall, says where its middle is.
-			const Letter* highest = nullptr;
-			const float line = button.top;
-			const auto look = [&](const Taken& other) {
-				if (other.window != m_taken[index].window || std::abs(other.letter.top - line) > SameLine)
-					return false;
-				if (!other.letter.button.has_value() && (highest == nullptr || other.letter.top < highest->top))
-					highest = &other.letter;
-				return true;
-			};
-			for (size_t before = index; before-- > 0 && look(m_taken[before]);)
-				;
-			for (size_t after = index + 1; after < m_taken.size() && look(m_taken[after]); after++)
-				;
-			if (highest != nullptr)
-				button.top = highest->top + InkMiddle(*highest) - static_cast<float>(button.box.bottom - button.box.top) * 0.5f;
+			const Letter* const highest = HighestBeside(index);
+			if (highest == nullptr)
+				continue;
+			const Ink ink = InkOf(*highest);
+			const float middle = highest->top + static_cast<float>(ink.first + ink.end) * 0.5f;
+			if (taken.letter.button.has_value())
+			{
+				taken.letter.top = middle - static_cast<float>(taken.letter.box.bottom - taken.letter.box.top) * 0.5f;
+				continue;
+			}
+			KeyCap& cap = m_caps[*taken.cap];
+			if (cap.ink > 0.0f)
+				continue;
+			// From its first letter, until its window's place is known.
+			cap.middle = middle - taken.letter.top;
+			cap.ink = static_cast<float>(ink.end - ink.first);
 		}
 	}
 
@@ -236,21 +264,39 @@ namespace AVPE
 			taken.letter.left += centre[0] - half[0] - (Placement::GsPrimitiveCentre - NativeWideView::FrameWidth * 0.5f);
 			taken.letter.top += centre[1] - half[1] - (Placement::GsPrimitiveCentre - NativeWideView::FrameHeight * 0.5f);
 			taken.letter.clip = {static_cast<float>(scissor[0]), static_cast<float>(scissor[2]), static_cast<float>(scissor[1]) + 1.0f, static_cast<float>(scissor[3]) + 1.0f};
-			frame.letters.push_back(std::move(taken.letter));
+			if (!taken.cap.has_value())
+			{
+				frame.letters.push_back(std::move(taken.letter));
+				continue;
+			}
+			KeyCap& cap = m_caps[*taken.cap];
+			const float right = taken.letter.left + static_cast<float>(taken.letter.box.right - taken.letter.box.left) * narrowing;
+			const bool begun = cap.right > cap.left;
+			cap.left = begun ? std::min(cap.left, taken.letter.left) : taken.letter.left;
+			cap.right = begun ? std::max(cap.right, right) : right;
+			if (!begun)
+				cap.middle += taken.letter.top;
+			cap.alpha = taken.letter.colour[3];
+			cap.clip = taken.letter.clip;
 		}
+		std::erase_if(m_caps, [](const KeyCap& cap) { return cap.right <= cap.left; });
+		frame.caps = std::exchange(m_caps, {});
+		m_keys.clear();
 		m_taken.clear();
 		m_frame_sheets.clear();
 		m_first = 0;
 		m_end = 0;
 		if (m_sheets.size() > MaxSheets)
 			m_sheets.clear();
-		m_blank = frame.letters.empty();
+		m_blank = frame.letters.empty() && frame.caps.empty();
 		m_publisher(std::move(frame));
 	}
 
 	void SharpText::Reset()
 	{
 		m_taken.clear();
+		m_keys.clear();
+		m_caps.clear();
 		m_frame_sheets.clear();
 		m_first = 0;
 		m_end = 0;
@@ -320,7 +366,7 @@ namespace AVPE
 
 	void SharpText::Render(const DisplayRect& display)
 	{
-		if (m_shown.letters.empty())
+		if (m_shown.letters.empty() && m_shown.caps.empty())
 			return;
 		const float across = (display.right - display.left) / NativeWideView::FrameWidth;
 		const float down = (display.bottom - display.top) / NativeWideView::FrameHeight;
@@ -366,6 +412,27 @@ namespace AVPE
 			const auto sheet_y = [&](const float y) { return (static_cast<float>(glyph->y) + y - whole.top) / PageSize; };
 			draw->AddImage(m_pages[glyph->page].id, {seen.left, seen.top}, {seen.right, seen.bottom}, {sheet_x(seen.left), sheet_y(seen.top)}, {sheet_x(seen.right), sheet_y(seen.bottom)},
 				ImGui::ColorConvertFloat4ToU32({letter.colour[0], letter.colour[1], letter.colour[2], letter.colour[3]}));
+		}
+		RenderCaps(draw, display, across, down);
+	}
+
+	void SharpText::RenderCaps(ImDrawList* const draw, const DisplayRect& display, const float across, const float down) const
+	{
+		const bool controller = InputLayout::Process().IsController();
+		for (const KeyCap& cap : m_shown.caps)
+		{
+			const float height = cap.ink * CapHeight * down;
+			const float centre = display.left + (cap.left + cap.right) * 0.5f * across;
+			const float half = std::max(height, (cap.right - cap.left) * across + 2.0f * TextKeys::Padding * m_scale_x) * 0.5f;
+			const float top = std::round(display.top + cap.middle * down - height * 0.5f);
+			const DisplayRect place{centre - half, top, centre + half, top + height};
+			draw->PushClipRect({display.left + cap.clip.left * across, display.top + cap.clip.top * down},
+				{display.left + cap.clip.right * across, display.top + cap.clip.bottom * down}, true);
+			if (controller)
+				PadButtons::DrawStart(draw, place, PadButtons::Family(), cap.alpha);
+			else
+				NativePromptOverlay::DrawKeyCap(draw, place, cap.label, height * CapLabelHeight, cap.alpha);
+			draw->PopClipRect();
 		}
 	}
 

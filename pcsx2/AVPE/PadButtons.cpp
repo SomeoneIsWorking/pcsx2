@@ -33,6 +33,12 @@ namespace AVPE
 		constexpr FaceColours PlayStationColours{{{0.93f, 0.60f, 0.82f, 1.0f}, {0.98f, 0.46f, 0.44f, 1.0f}, {0.36f, 0.85f, 0.70f, 1.0f}, {0.56f, 0.70f, 0.98f, 1.0f}}};
 		constexpr FaceColours NintendoColours{White, White, White, White};
 
+		ImU32 Faded(ImVec4 colour, const float alpha)
+		{
+			colour.w *= alpha;
+			return ImGui::ColorConvertFloat4ToU32(colour);
+		}
+
 		bool IsPlayStation(const PadFamily family) { return family == PadFamily::PlayStation3 || family == PadFamily::PlayStation; }
 
 		ImVec4 FaceColour(const PadButton button, const PadFamily family)
@@ -170,10 +176,7 @@ namespace AVPE
 
 	void PadButtons::Draw(ImDrawList* const draw, const DisplayRect& place, const PadButton button, const PadFamily family, const float alpha)
 	{
-		const auto colour = [alpha](ImVec4 value) {
-			value.w *= alpha;
-			return ImGui::ColorConvertFloat4ToU32(value);
-		};
+		const auto colour = [alpha](const ImVec4& value) { return Faded(value, alpha); };
 		const float width = place.right - place.left;
 		const float height = place.bottom - place.top;
 		const ImVec2 centre{(place.left + place.right) * 0.5f, (place.top + place.bottom) * 0.5f};
@@ -211,9 +214,9 @@ namespace AVPE
 		DrawLabel(draw, left ? "L" : "R", centre, radius * 1.1f, radius, ImGui::ColorConvertFloat4ToU32(pressed ? Ground : White));
 	}
 
-	void PadButtons::DrawStart(ImDrawList* const draw, const DisplayRect& place, const PadFamily family)
+	void PadButtons::DrawStart(ImDrawList* const draw, const DisplayRect& place, const PadFamily family, const float alpha)
 	{
-		DrawCap(draw, {place.left, place.top}, {place.right, place.bottom}, StartName(family), 1.2f, ImGui::ColorConvertFloat4ToU32(Ground),
-			ImGui::ColorConvertFloat4ToU32(Rim), ImGui::ColorConvertFloat4ToU32(White));
+		DrawCap(draw, {place.left, place.top}, {place.right, place.bottom}, StartName(family), 1.2f, Faded(Ground, alpha),
+			Faded(Rim, alpha), Faded(White, alpha));
 	}
 } // namespace AVPE
