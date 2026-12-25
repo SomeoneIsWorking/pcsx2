@@ -373,6 +373,7 @@ TEST_F(EeProgram, OneCycleABlockAtDeviceSpeed)
 			words.insert(words.end(), {Addiu(T0, 0, 10), Addiu(T0, T0, -1), Addu(V0, V0, T0), Bne(T0, 0, -3), Nop});
 			const State end = machine->RunRecompiler(machine->Place(words), start);
 			std::fprintf(stderr, "%u cycles", static_cast<u32>(Cycles(end)));
+			std::fflush(stderr); // for _Exit leaves it, on Windows
 			std::_Exit(machine->Finished() ? 0 : 1);
 		},
 		testing::ExitedWithCode(0), "^12 cycles");

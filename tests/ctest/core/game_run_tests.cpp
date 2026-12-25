@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: 2026 AVPE contributors
+// SPDX-License-Identifier: GPL-3.0+
+
+// The game itself, played by steps from a file, to hold one computer's run against another's. Never on a hosted
+// computer: it needs the player's disc.
+//
+// AVPE_TEST_DISC names the disc, AVPE_TEST_STEPS the steps, one a line, with the console's frame it is due at:
+//
+//     120 pad cross start    these buttons are down from now on; none for none of them
+//     300 picture title      title.png, of the next picture shown
+//     300 memory title       title.bin, the main processor's memory
+//     400 keep title         title.p2s, the console as it is; 'back title' goes on from there
+//     500 save / 900 load    the port's quick save and quick load
+//     1000 end
+//
+// AVPE_TEST_CLOCK=device runs the game as fast as the computer does, as the program; else by the PS2's clock.
+// What it makes goes to the working directory.
+
+#include "WholeConsole.h"
+
+#include "pcsx2/AVPE/GuestClock.h"
+#include "pcsx2/AVPE/LoadPace.h"
+#include "pcsx2/AVPE/NativeSaveCalls.h"
+#include "pcsx2/AVPE/QuickSave.h"
+#include "pcsx2/Memory.h"
+#include "pcsx2/R5900.h"
+#include "pcsx2/SIO/Pad/Pad.h"
+#include "pcsx2/SIO/Pad/PadDualshock2.h"
+#include "pcsx2/VMManager.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace
+{
+	struct Step
+	{
+		u32 frame;
+		std::string name;
+		std::vector<std::string> words;
+	};
+
+	std::vector<Step> ReadSteps(const char* const file)
+	{
+		std::vector<Step> steps;
+		std::ifstream lines(file);
+		for (std::string line; std::getline(lines, line);)
+		{
+			std::istringstream words(line);
+			Step step;
+			if (!(words >> step.frame >> step.name))
+				continue;
+			for (std::string word; words >> word;)
+				step.words.push_back(word);
+			steps.push_back(std::move(step));
+		}
+		return steps;
+	}
+
+	void HoldButtons(const std::vector<std::string>& names)
+	{
+		// In the order of PadDualshock2::Inputs.
+		constexpr std::array all = {"up", "right", "down", "left", "triangle", "circle", "cross", "square", "select", "start", "l1",
+			"l2", "r1", "r2", "l3", "r3", "analog", "pressure", "lup", "lright", "ldown", "lleft"};
+		for (u32 i = 0; i < all.size(); i++)
+			Pad::SetControllerState(0, i, std::ranges::find(names, all[i]) != names.end() ? 1.0f : 0.0f);
+	}
+
+	u64 Checksum(const u8* const bytes, const size_t size)
+	{
+		u64 sum = 14695981039346656037u;
+		for (size_t i = 0; i < size; i += 8)
+			sum = (sum ^ *reinterpret_cast<const u64*>(bytes + i)) * 1099511628211u;
+		return sum;
+	}
+
+	// False ends the run.
+	bool Take(const Step& step)
+	{
+		const std::string name = step.words.empty() ? std::string() : step.words[0];
+		if (step.name == "pad")
+			HoldButtons(step.words);
+		else if (step.name == "picture")
+			WholeConsole::TakePicture(std::filesystem::absolute(name + ".png"));
+		else if (step.name == "memory")
+			std::ofstream(name + ".bin", std::ios::binary).write(reinterpret_cast<const char*>(eeMem->Main), Ps2MemSize::MainRam);
+		else if (step.name == "keep")
+			VMManager::SaveState((name + ".p2s").c_str(), false, false, [](const std::string& error) { ADD_FAILURE() << error; });
+		else if (step.name == "back")
+			EXPECT_TRUE(VMManager::LoadState((name + ".p2s").c_str()));
+		else if (step.name == "save")
+			AVPE::QuickSave::Process().Save();
+		else if (step.name == "load")
+			AVPE::QuickSave::Process().Load();
+		else if (step.name == "end")
+			return false;
+		else
+			ADD_FAILURE() << "no such step: " << step.name;
+		return true;
+	}
+} // namespace
+
+TEST(GameRun, Steps)
+{
+	const char* const disc = std::getenv("AVPE_TEST_DISC");
+	const char* const file = std::getenv("AVPE_TEST_STEPS");
+	if (!WholeConsole::Resources() || !disc || !file)
+		GTEST_SKIP() << "AVPE_TEST_RESOURCES, AVPE_TEST_DISC and AVPE_TEST_STEPS name what to play";
+
+	const std::vector<Step> steps = ReadSteps(file);
+	ASSERT_FALSE(steps.empty());
+	size_t next = 0;
+	const auto start = std::chrono::steady_clock::now();
+	WholeConsole::Run run;
+	run.disc = disc;
+	run.folder = std::filesystem::absolute("console");
+	run.prepare = [&] {
+		std::filesystem::create_directories(run.folder / "saves");
+		AVPE::NativeSaveCalls::Process().Use((run.folder / "saves").string());
+		AVPE::QuickSave::Process().EnableAutosaves(false);
+		AVPE::LoadPace::Process().Enable();
+		if (const char* const clock = std::getenv("AVPE_TEST_CLOCK"); clock && std::string_view(clock) == "device")
+			AVPE::GuestClock::RunAtDeviceSpeed();
+	};
+	run.on_frame = [&](const u32 frame) {
+		AVPE::QuickSave::Process().Tick();
+		if (frame % 60 == 0)
+		{
+			std::printf("frame %u: %.1f s, cycle %llu, memory %016llx\n", frame,
+				std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
+				static_cast<unsigned long long>(cpuRegs.cycle), static_cast<unsigned long long>(Checksum(eeMem->Main, Ps2MemSize::MainRam)));
+			std::fflush(stdout);
+		}
+		for (; next < steps.size() && steps[next].frame <= frame; next++)
+		{
+			std::printf("frame %u: %s\n", frame, steps[next].name.c_str());
+			if (!Take(steps[next]))
+				return false;
+		}
+		return next < steps.size();
+	};
+	EXPECT_EQ(WholeConsole::Play(run), "");
+}

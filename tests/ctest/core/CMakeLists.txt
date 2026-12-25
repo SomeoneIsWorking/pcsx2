@@ -47,6 +47,9 @@ add_pcsx2_test(core_test
 	iop_program_tests.cpp
 	vu_program_tests.cpp
 	console_rom_tests.cpp
+	game_run_tests.cpp
+	WholeConsole.cpp
+	WholeConsole.h
 	EeMachine.cpp
 	EeMachine.h
 	patch_tests.cpp
