@@ -1119,6 +1119,10 @@ __ri static GSTextureCache::Source* FindSourceInMap(const GIFRegTEX0& TEX0, cons
 			// When mipmapping is off, this will be 0,0 vs 0,0.
 			if (s->m_lod != compare_lod)
 				continue;
+
+			// AVPE: a finer texture is made for one way of using it.
+			if (s->m_from_hash_cache && s->m_world_use != AVPE::WorldTextureCache::UseOf(TEX0, region, &compare_lod))
+				continue;
 		}
 
 		map.MoveFront(i.Index());
@@ -6630,6 +6634,7 @@ GSTextureCache::Source* GSTextureCache::CreateSource(const GIFRegTEX0& TEX0, con
 		// try the hash cache
 		if ((src->m_from_hash_cache = LookupHashCache(TEX0, TEXA, paltex, clut, lod, region)) != nullptr)
 		{
+			src->m_world_use = AVPE::WorldTextureCache::UseOf(TEX0, region, lod);
 			src->m_texture = src->m_from_hash_cache->texture;
 			src->m_alpha_minmax = src->m_from_hash_cache->alpha_minmax;
 			src->m_valid_alpha_minmax = src->m_from_hash_cache->valid_alpha_minmax;
@@ -7020,7 +7025,8 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
 	// if dumping/replacing is on, we compute the clut hash regardless, since replacements aren't indexed
 	HashCacheKey key{HashCacheKey::Create(TEX0, TEXA, (dump || replace || !paltex) ? clut : nullptr, lod, region)};
 
-	const std::optional<std::string> finer = AVPE::WorldTextureCache::NameOf(key, region, lod);
+	key.world_use = AVPE::WorldTextureCache::UseOf(TEX0, region, lod);
+	const std::optional<std::string> finer = AVPE::WorldTextureCache::NameOf(key);
 
 	// handle dumping first, this is mostly isolated.
 	if (dump)
@@ -9160,6 +9166,7 @@ GSTextureCache::HashCacheKey::HashCacheKey()
 	, CLUTHash(0)
 	, region_width(0)
 	, region_height(0)
+	, world_use(0)
 {
 	TEX0.U64 = 0;
 	TEXA.U64 = 0;
@@ -9215,6 +9222,6 @@ u64 GSTextureCache::HashCacheKeyHash::operator()(const HashCacheKey& key) const
 {
 	std::size_t h = 0;
 	HashCombine(h, key.TEX0Hash, key.CLUTHash, key.TEX0.U64, key.TEXA.U64,
-		static_cast<u64>(key.region_width) | (static_cast<u64>(key.region_height) << 16));
+		static_cast<u64>(key.region_width) | (static_cast<u64>(key.region_height) << 16), key.world_use);
 	return h;
 }

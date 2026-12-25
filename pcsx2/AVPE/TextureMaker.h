@@ -4,6 +4,7 @@
 
 #include "AVPE/BlockCompression.h"
 #include "AVPE/PictureNetwork.h"
+#include "AVPE/TextureUse.h"
 
 #include "common/Pcsx2Defs.h"
 
@@ -33,9 +34,7 @@ namespace AVPE
 			u32 width = 0;
 			u32 height = 0;
 			std::vector<Colour> pixels;
-			// Whether the right side goes on at the left, and the bottom at the top.
-			bool repeats_across = true;
-			bool repeats_down = true;
+			TextureUse use;
 		};
 
 		struct Made

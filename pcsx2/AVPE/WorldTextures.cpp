@@ -5,6 +5,7 @@
 #include "common/Error.h"
 #include "common/FileSystem.h"
 #include "common/Path.h"
+#include "common/StringUtil.h"
 #include "common/Threading.h"
 
 #include <lucent/log.h>
@@ -66,6 +67,14 @@ namespace AVPE
 		if (!can)
 			lucent::error("avpe-textures", "no folder for the finer textures: {}", error.GetDescription());
 		m_can.store(can, std::memory_order_relaxed);
+		FileSystem::FindResultsArray versions;
+		FileSystem::FindFiles(folder.c_str(), "*", FILESYSTEM_FIND_FOLDERS | FILESYSTEM_FIND_RELATIVE_PATHS, &versions);
+		for (const FILESYSTEM_FIND_DATA& version : versions)
+		{
+			const std::optional<u32> number = StringUtil::FromChars<u32>(version.FileName);
+			if (number && *number != Version && std::to_string(*number) == version.FileName)
+				FileSystem::RecursiveDeleteDirectory(Path::Combine(folder, version.FileName).c_str());
+		}
 	}
 
 	std::string WorldTextures::PathOf(const std::string& name) const

@@ -29,7 +29,7 @@ namespace AVPE
 
 	public:
 		// A change of what is made, or how it is kept, needs a new number.
-		static inline constexpr u32 Version = 3;
+		static inline constexpr u32 Version = 4;
 		static inline constexpr size_t MostGraphicsMemory = 512u * 1024 * 1024;
 
 		struct Finished
@@ -40,7 +40,7 @@ namespace AVPE
 
 		~WorldTextures();
 
-		// Any thread. The file is the network's.
+		// Any thread. The file is the network's. What another version kept in the folder goes.
 		void Use(const std::string& folder, std::string network_file);
 		void TurnOn(bool on) { m_on.store(on, std::memory_order_relaxed); }
 		bool IsOn() const { return m_on.load(std::memory_order_relaxed) && m_can.load(std::memory_order_relaxed); }
