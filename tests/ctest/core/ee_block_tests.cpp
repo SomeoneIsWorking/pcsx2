@@ -391,6 +391,13 @@ namespace
 		FloatModel(start).Run(word, result);
 		result.cpu.GPR.r[0] = {}; // its loads write to register zero
 		result.cpu.sa &= 15; // its MTSA keeps bits the register does not have; upstream 23d8b859c
+		if ((word & 0xFC00003F) == 0x70000009 && (((word >> 6) & 31) == 0x00 || ((word >> 6) & 31) == 0x04))
+		{
+			// Its PMADDW and PMSUBW add two 32-bit numbers without saying what an overflow gives: a compiler may keep the
+			// carry. The PS2 extends the sign of the 32 bits.
+			result.cpu.LO.SD[0] = result.cpu.LO.SL[0];
+			result.cpu.LO.SD[1] = result.cpu.LO.SL[2];
+		}
 		if ((word >> 26) == 0x11 && ((word >> 21) & 31) == 2 && ((word >> 16) & 31)) // CFC1 leaves the revision and fixed bits out
 			result.cpu.GPR.r[(word >> 16) & 31].SD[0] = static_cast<s32>(
 				((word >> 11) & 31) >= 16 ? (start.fpu.fprc[31] & 0x0083C078) | 0x01000001 : start.fpu.fprc[0]);

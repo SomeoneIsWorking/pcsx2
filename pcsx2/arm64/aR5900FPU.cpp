@@ -77,29 +77,20 @@ void armEmitMTC1(u32 fs, u32 rt)
 }
 
 // ------------------------------------------------------------------------
-// CFC1: move FPU control register -> GPR. `fs` is a compile-time constant, so the
-// interpreter's three-way select collapses to a single emitted path. fprc[31] is
-// sign-extended; the other defined values (0x2E00 for fs==0, else 0) are constants.
+// CFC1: the upper half of the control registers reads as FCR31 with its fixed bits, the lower half as FCR0.
 void armEmitCFC1(u32 rt, u32 fs)
 {
 	if (rt == 0)
 		return;
 
-	if (fs == 31)
+	armAsm->Ldr(a64::w9, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(fs >= 16 ? 31 : 0)));
+	if (fs >= 16)
 	{
-		armAsm->Ldr(RSCRATCHADDR.W(), a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
-		armAsm->Sxtw(RSCRATCHADDR, RSCRATCHADDR.W());
-		armAsm->Str(RSCRATCHADDR, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rt)));
+		armAsm->And(a64::w9, a64::w9, 0x0083C078);
+		armAsm->Orr(a64::w9, a64::w9, 0x01000001);
 	}
-	else if (fs == 0)
-	{
-		armAsm->Mov(RSCRATCHADDR, 0x2E00);
-		armAsm->Str(RSCRATCHADDR, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rt)));
-	}
-	else
-	{
-		armAsm->Str(a64::xzr, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rt)));
-	}
+	armAsm->Sxtw(a64::x9, a64::w9);
+	armAsm->Str(a64::x9, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rt)));
 }
 
 // ------------------------------------------------------------------------
@@ -142,16 +133,6 @@ void armEmitABS_S(u32 fd, u32 fs)
 		armAsm->Csel(a64::w9, wfmax, a64::w9, a64::eq); // +Inf/+NaN -> +fmax
 	}
 	armAsm->Str(a64::w9, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fd)));
-}
-
-// ------------------------------------------------------------------------
-// NEG_S: fpr[fd] = fpr[fs] with the sign bit flipped. x86 recNEG_S_xmm does not clear the
-// FCR31 O/U flags (commented out); match the recompiler.
-void armEmitNEG_S(u32 fd, u32 fs)
-{
-	armAsm->Ldr(RSCRATCHADDR.W(), a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fs)));
-	armAsm->Eor(RSCRATCHADDR.W(), RSCRATCHADDR.W(), 0x80000000);
-	armAsm->Str(RSCRATCHADDR.W(), a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fd)));
 }
 
 // ------------------------------------------------------------------------
@@ -472,6 +453,16 @@ static void emitClampOperandBits(const a64::Register& w)
 	armAsm->Csel(w, wcand, w, a64::eq);
 }
 
+// NEG_S: the sign bit flipped; what has no number becomes the greatest one of its sign.
+void armEmitNEG_S(u32 fd, u32 fs)
+{
+	armAsm->Ldr(a64::w9, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fs)));
+	armAsm->Eor(a64::w9, a64::w9, kSignBit);
+	if (EmuConfig.Cpu.Recompiler.fpuOverflow)
+		emitClampOperandBits(a64::w9);
+	armAsm->Str(a64::w9, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fd)));
+}
+
 // x86 fpuFloat / ClampValues result clamp, in place on the raw single `w` (w9/w10):
 // NaN -> +fmax (positive, MIN.SS drops the sign), +Inf -> +fmax, -Inf -> -fmax. A finite
 // single is within ±fmax and left untouched. Scratch: w11,w12,w13.
@@ -620,6 +611,21 @@ void armEmitADDA_S(u32 fs, u32 ft) { emitFpuBinary(FpuBinOp::Add, EE_ACC_OFFSET,
 void armEmitSUBA_S(u32 fs, u32 ft) { emitFpuBinary(FpuBinOp::Sub, EE_ACC_OFFSET, fs, ft); }
 void armEmitMULA_S(u32 fs, u32 ft) { emitFpuBinary(FpuBinOp::Mul, EE_ACC_OFFSET, fs, ft); }
 
+// The outcome of a division by zero: the greatest number with `sign`'s sign, and the flag for 0/0 or x/0 added to
+// `flags`, which already lack the old ones. Clobbers all three.
+static void emitDivideByZero(const a64::Register& dividend, const a64::Register& sign, const a64::Register& flags, u32 fd)
+{
+	const a64::Register none = a64::w11, some = a64::w12;
+	armAsm->Orr(none, flags, FPUflagI | FPUflagSI);
+	armAsm->Orr(some, flags, FPUflagD | FPUflagSD);
+	armAsm->Tst(dividend, kExpMask);
+	armAsm->Csel(flags, none, some, a64::eq);
+	armAsm->And(sign, sign, kSignBit);
+	armAsm->Orr(sign, sign, kPosFmax);
+	armAsm->Str(flags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
+	armAsm->Str(sign, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fd)));
+}
+
 void armEmitDIV_S(u32 fd, u32 fs, u32 ft)
 {
 	if (EmuConfig.Cpu.Recompiler.fpuFullMode)
@@ -676,46 +682,45 @@ void armEmitDIV_S(u32 fd, u32 fs, u32 ft)
 		return;
 	}
 
-	const a64::Register wdivisor = a64::w9;
-	const a64::Register wdividend = a64::w10;
-	const a64::Register wtmp = a64::w11;
-	const a64::Register wflags = a64::w13;
+	// x86 recDIVhelper1 (iFPU.cpp) under the division's own rounding.
+	const bool swapRound = EmuConfig.Cpu.FPUFPCR.bitmask != EmuConfig.Cpu.FPUDivFPCR.bitmask;
+	if (swapRound)
+		emitSetHostFPCR(EmuConfig.Cpu.FPUDivFPCR.bitmask);
 
-	a64::Label normal, done, dividendZero;
+	a64::Label normal, end;
+	armAsm->Ldr(a64::w9, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fs)));
+	armAsm->Ldr(a64::w10, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(ft)));
+	armAsm->Ldr(a64::w13, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
+	armAsm->And(a64::w13, a64::w13, ~(FPUflagI | FPUflagD));
+	armAsm->Tst(a64::w10, kExpMask);
+	armAsm->B(&normal, a64::ne);
 
-	armAsm->Ldr(wdivisor, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(ft)));
-	armAsm->Ldr(wdividend, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fs)));
-	armAsm->And(wtmp, wdivisor, kExpMask);
-	armAsm->Cbnz(wtmp, &normal);
-
-	// checkDivideByZero(): denormal divisors count as zero. z/0 sets D|SD,
-	// 0/0 sets I|SI, and the result is sign(divisor ^ dividend) | +fmax.
-	armAsm->Ldr(wflags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
-	armAsm->And(wtmp, wdividend, kExpMask);
-	armAsm->Cbz(wtmp, &dividendZero);
-	armAsm->Orr(wflags, wflags, FPUflagD | FPUflagSD);
-	armAsm->B(&done);
-	armAsm->Bind(&dividendZero);
-	armAsm->Orr(wflags, wflags, FPUflagI | FPUflagSI);
-
-	armAsm->Bind(&done);
-	armAsm->Eor(wtmp, wdivisor, wdividend);
-	armAsm->And(wtmp, wtmp, kSignBit);
-	armAsm->Orr(wtmp, wtmp, kPosFmax);
-	armAsm->Str(wflags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
-	armAsm->Str(wtmp, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fd)));
-	a64::Label end;
+	armAsm->Eor(a64::w10, a64::w9, a64::w10);
+	emitDivideByZero(a64::w9, a64::w10, a64::w13, fd);
 	armAsm->B(&end);
 
 	armAsm->Bind(&normal);
-	// x86 recDIVhelper1 (iFPU.cpp): operand clamp at eeClampMode>=2, ClampValues result
-	// clamp at eeClampMode>=1. (The I/D divide-by-zero flags are handled above.)
+	armAsm->Str(a64::w13, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
 	emitLoadOperandX86(RSSCRATCH, EE_FPR_OFFSET(fs), EmuConfig.Cpu.Recompiler.fpuExtraOverflow);
 	emitLoadOperandX86(RSSCRATCH2, EE_FPR_OFFSET(ft), EmuConfig.Cpu.Recompiler.fpuExtraOverflow);
 	armAsm->Fdiv(RSSCRATCH, RSSCRATCH, RSSCRATCH2);
 	emitStoreResultX86(RSSCRATCH, EE_FPR_OFFSET(fd));
 
 	armAsm->Bind(&end);
+	if (swapRound)
+		emitSetHostFPCR(EmuConfig.Cpu.FPUFPCR.bitmask);
+}
+
+// `flags` = FCR31 without the old I and D, with I if `value` is negative; `value` loses its sign.
+static void emitRootFlags(const a64::Register& value, const a64::Register& flags)
+{
+	a64::Label positive;
+	armAsm->Ldr(flags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
+	armAsm->And(flags, flags, ~(FPUflagI | FPUflagD));
+	armAsm->Tbz(value, 31, &positive);
+	armAsm->Orr(flags, flags, FPUflagI | FPUflagSI);
+	armAsm->And(value, value, ~kSignBit);
+	armAsm->Bind(&positive);
 }
 
 void armEmitSQRT_S(u32 fd, u32 ft)
@@ -757,38 +762,26 @@ void armEmitSQRT_S(u32 fd, u32 ft)
 		return;
 	}
 
-	const a64::Register wraw = a64::w9;
-	const a64::Register wtmp = a64::w10;
-	const a64::Register wflags = a64::w13;
+	// x86 recSQRT_S_xmm (iFPU.cpp): rounds to the nearest, a negative number counts as positive and sets the flag.
+	const bool swapRound = EmuConfig.Cpu.FPUFPCR.GetRoundMode() != FPRoundMode::Nearest;
+	if (swapRound)
+	{
+		FPControlRegister nearest = EmuConfig.Cpu.FPUFPCR;
+		nearest.SetRoundMode(FPRoundMode::Nearest);
+		emitSetHostFPCR(nearest.bitmask);
+	}
 
-	a64::Label nonzero, positive, done;
-
-	armAsm->Ldr(wraw, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(ft)));
-	armAsm->Ldr(wflags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
-	armAsm->And(wflags, wflags, ~(FPUflagI | FPUflagD));
-	armAsm->And(wtmp, wraw, kExpMask);
-	armAsm->Cbnz(wtmp, &nonzero);
-
-	// +/-0 and denormals produce signed zero with I/D cause flags cleared.
-	armAsm->And(wraw, wraw, kSignBit);
-	armAsm->Str(wflags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
-	armAsm->Str(wraw, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fd)));
-	armAsm->B(&done);
-
-	armAsm->Bind(&nonzero);
-	armAsm->Tbz(wraw, 31, &positive);
-	armAsm->Orr(wflags, wflags, FPUflagI | FPUflagSI);
-	armAsm->Bind(&positive);
-	// Commit the I flag before the result clamp (emitStoreResultX86 may use w13=wflags as
-	// scratch). sqrt of a positive finite never overflows, so the clamp is effectively a
-	// no-op, but keep the x86-faithful operand-clamp(>=2)/result-clamp(>=1) shape.
-	armAsm->Str(wflags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
-	emitLoadOperandX86(RSSCRATCH, EE_FPR_OFFSET(ft), EmuConfig.Cpu.Recompiler.fpuExtraOverflow);
-	armAsm->Fabs(RSSCRATCH, RSSCRATCH);
+	armAsm->Ldr(a64::w9, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(ft)));
+	emitRootFlags(a64::w9, a64::w13);
+	armAsm->Str(a64::w13, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
+	if (EmuConfig.Cpu.Recompiler.fpuOverflow)
+		emitClampOperandBits(a64::w9);
+	armAsm->Fmov(RSSCRATCH, a64::w9);
 	armAsm->Fsqrt(RSSCRATCH, RSSCRATCH);
 	emitStoreResultX86(RSSCRATCH, EE_FPR_OFFSET(fd));
 
-	armAsm->Bind(&done);
+	if (swapRound)
+		emitSetHostFPCR(EmuConfig.Cpu.FPUFPCR.bitmask);
 }
 
 void armEmitRSQRT_S(u32 fd, u32 fs, u32 ft)
@@ -855,40 +848,32 @@ void armEmitRSQRT_S(u32 fd, u32 fs, u32 ft)
 		return;
 	}
 
-	const a64::Register wraw = a64::w9;
-	const a64::Register wtmp = a64::w10;
-	const a64::Register wflags = a64::w13;
+	// x86 recRSQRThelper1 (iFPU.cpp), which leaves the rounding as it is.
+	a64::Label normal, end;
+	armAsm->Ldr(a64::w9, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fs)));
+	armAsm->Ldr(a64::w10, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(ft)));
+	emitRootFlags(a64::w10, a64::w13);
+	armAsm->Tst(a64::w10, kExpMask);
+	armAsm->B(&normal, a64::ne);
 
-	a64::Label nonzero, positive, done;
+	armAsm->Mov(a64::w10, a64::w9);
+	emitDivideByZero(a64::w9, a64::w10, a64::w13, fd);
+	armAsm->B(&end);
 
-	armAsm->Ldr(wraw, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(ft)));
-	armAsm->Ldr(wflags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
-	armAsm->And(wflags, wflags, ~(FPUflagI | FPUflagD));
-	armAsm->And(wtmp, wraw, kExpMask);
-	armAsm->Cbnz(wtmp, &nonzero);
-
-	// Interpreter RSQRT zero path: set D|SD and return sign(ft) | +fmax.
-	armAsm->Orr(wflags, wflags, FPUflagD | FPUflagSD);
-	armAsm->And(wtmp, wraw, kSignBit);
-	armAsm->Orr(wtmp, wtmp, kPosFmax);
-	armAsm->Str(wflags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
-	armAsm->Str(wtmp, a64::MemOperand(RESTATEPTR, EE_FPR_OFFSET(fd)));
-	armAsm->B(&done);
-
-	armAsm->Bind(&nonzero);
-	armAsm->Tbz(wraw, 31, &positive);
-	armAsm->Orr(wflags, wflags, FPUflagI | FPUflagSI);
-	armAsm->Bind(&positive);
-	// Commit flags before the result clamp (emitStoreResultX86 may use w13=wflags as scratch).
-	armAsm->Str(wflags, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
-	emitLoadOperandX86(RSSCRATCH, EE_FPR_OFFSET(fs), EmuConfig.Cpu.Recompiler.fpuExtraOverflow);
-	emitLoadOperandX86(RSSCRATCH2, EE_FPR_OFFSET(ft), EmuConfig.Cpu.Recompiler.fpuExtraOverflow);
-	armAsm->Fabs(RSSCRATCH2, RSSCRATCH2);
+	armAsm->Bind(&normal);
+	armAsm->Str(a64::w13, a64::MemOperand(RESTATEPTR, EE_FPRC_OFFSET(31)));
+	if (EmuConfig.Cpu.Recompiler.fpuExtraOverflow)
+	{
+		emitClampOperandBits(a64::w9);
+		emitClampOperandBits(a64::w10);
+	}
+	armAsm->Fmov(RSSCRATCH, a64::w9);
+	armAsm->Fmov(RSSCRATCH2, a64::w10);
 	armAsm->Fsqrt(RSSCRATCH2, RSSCRATCH2);
 	armAsm->Fdiv(RSSCRATCH, RSSCRATCH, RSSCRATCH2);
 	emitStoreResultX86(RSSCRATCH, EE_FPR_OFFSET(fd));
 
-	armAsm->Bind(&done);
+	armAsm->Bind(&end);
 }
 
 // ------------------------------------------------------------------------
