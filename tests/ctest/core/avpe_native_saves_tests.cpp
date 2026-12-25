@@ -14,8 +14,14 @@
 #include <array>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 namespace
 {
@@ -150,6 +156,63 @@ namespace
 		Text(Name, "/BASLUS-20147BBBB0002/0.SAV");
 		EXPECT_EQ(call(Symbol::sceMcGetDir, {0, 0, Name, 0, 1, Table}), 1);
 		EXPECT_EQ(Word(Table + 0x10), 5u);
+	}
+
+	TEST_F(NativeSavesTest, GameGoesOnWhileItsFilesAreWritten)
+	{
+		constexpr u32 Name = 0x100;
+		constexpr u32 Result = 0x200;
+		constexpr u32 Bytes = 0x300;
+		NativeSaveCalls calls;
+		calls.Use(m_root);
+		std::filesystem::create_directories(m_root / "GAME");
+		const auto call = [&](const u32 function, const NativeSaveCalls::Arguments& arguments) {
+			calls.Answer(function, arguments, Guest);
+			calls.Answer(Symbol::sceMcSync, {0, 0, Result}, Guest);
+			return static_cast<s32>(Word(Result));
+		};
+		const auto save = [&](const std::string& name, const std::string& text) {
+			Text(Name, name);
+			const s32 file = call(Symbol::sceMcOpen, {0, 0, Name, WriteAnew});
+			Text(Bytes, text);
+			EXPECT_EQ(call(Symbol::sceMcWrite, {static_cast<u32>(file), Bytes, static_cast<u32>(text.size())}), static_cast<s32>(text.size()));
+			return call(Symbol::sceMcClose, {static_cast<u32>(file)});
+		};
+		const auto held = [&](const char* const name) { return FileSystem::ReadFileToString((m_root / "GAME" / name).string().c_str()); };
+
+		calls.WriteBeside(true);
+#ifndef _WIN32
+		// A disk that takes its time: writing here waits until somebody reads.
+		const std::string slow = (m_root / "GAME" / "RECORD.new").string();
+		ASSERT_EQ(mkfifo(slow.c_str(), 0600), 0);
+#endif
+		EXPECT_EQ(save("/GAME/RECORD", "profile"), 0);
+		EXPECT_EQ(save("/GAME/0.SAV", "mission"), 0);
+#ifndef _WIN32
+		EXPECT_FALSE(calls.Written().has_value());
+		EXPECT_FALSE(held("0.SAV").has_value());
+		std::ifstream reader(slow, std::ios::binary);
+		EXPECT_EQ(std::string(std::istreambuf_iterator<char>(reader), {}), "profile");
+#endif
+		calls.Folder();
+		EXPECT_EQ(calls.Written(), true);
+		EXPECT_EQ(held("0.SAV"), "mission");
+
+		// One that cannot be written is told, whatever comes after it.
+		std::filesystem::create_directories(m_root / "GAME" / "1.SAV.new");
+		calls.WriteBeside(true);
+		EXPECT_EQ(save("/GAME/1.SAV", "lost"), 0);
+		EXPECT_EQ(save("/GAME/2.SAV", "kept"), 0);
+		calls.Folder();
+		EXPECT_EQ(calls.Written(), false);
+		EXPECT_EQ(held("2.SAV"), "kept");
+
+		// Where the game waits for its file, what was closed before is written first.
+		calls.WriteBeside(true);
+		EXPECT_EQ(save("/GAME/2.SAV", "older"), 0);
+		calls.WriteBeside(false);
+		EXPECT_EQ(save("/GAME/2.SAV", "newer"), 0);
+		EXPECT_EQ(held("2.SAV"), "newer");
 	}
 
 	// A card of 64 clusters: header, indirect table, allocation table, then data.
