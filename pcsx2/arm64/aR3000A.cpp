@@ -1232,7 +1232,8 @@ static void CompileInstruction(u32 pc, bool delay_slot)
 	}
 	else if (!recTranslateOp(op))
 	{
-		recEmitInterpInline(op);
+		// The processor has no such instruction. Compilers leave traps of later ones behind a division.
+		Console.WriteLn("psxUNK: %8.8x", op);
 	}
 }
 
