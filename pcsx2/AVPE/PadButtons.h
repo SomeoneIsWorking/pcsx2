@@ -58,5 +58,9 @@ namespace AVPE
 		// Empty for a button that shows a shape.
 		static std::string_view Label(PadButton button, PadFamily family);
 		static void Draw(ImDrawList* draw, const DisplayRect& place, PadButton button, PadFamily family, float alpha = 1.0f);
+		// Lit as a whole when it is pressed.
+		static void DrawStick(ImDrawList* draw, const DisplayRect& place, bool left, bool pressed);
+		// The button that starts and pauses, by its name.
+		static void DrawStart(ImDrawList* draw, const DisplayRect& place, PadFamily family);
 	};
 } // namespace AVPE

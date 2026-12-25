@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "AVPE/ControlsPage.h"
+#include "AVPE/PadControlsPage.h"
 #include "AVPE/SettingsPage.h"
 #include "AVPE/SvgArt.h"
 #include "AVPE/LoadPace.h"
@@ -596,6 +597,7 @@ void GSRenderer::EndPresentFrame()
 		AVPE::NativePromptOverlay::Process().Render(AVPE::PresentedDisplay::Flat(*display));
 		AVPE::MissionHud::Process().Render(*display);
 		AVPE::ControlsPage::Process().Render(*display);
+		AVPE::PadControlsPage::Process().Render(*display);
 		AVPE::SettingsPage::Process().Render(*display);
 		AVPE::QuickSave::Process().Render(*display);
 	}

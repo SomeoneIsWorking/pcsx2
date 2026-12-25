@@ -55,6 +55,15 @@ namespace AVPE
 			draw->AddText(font, size, {centre.x - extent.x * 0.5f, centre.y - extent.y * 0.5f}, colour, label.data(), end);
 		}
 
+		void DrawCap(ImDrawList* const draw, const ImVec2 corner, const ImVec2 opposite, const std::string_view label, const float size, const ImU32 ground, const ImU32 rim, const ImU32 colour)
+		{
+			const float half = (opposite.y - corner.y) * 0.5f;
+			const float line = std::max(1.0f, half * 0.14f);
+			draw->AddRectFilled(corner, opposite, ground, half * 0.5f);
+			draw->AddRect(corner, opposite, rim, half * 0.5f, line);
+			DrawLabel(draw, label, {(corner.x + opposite.x) * 0.5f, corner.y + half}, half * size, opposite.x - corner.x - line * 5.0f, colour);
+		}
+
 		void DrawShape(ImDrawList* const draw, const PadButton button, const ImVec2 centre, const float radius, const float line, const ImU32 colour)
 		{
 			switch (button)
@@ -172,12 +181,7 @@ namespace AVPE
 		if (button >= PadButton::R1 && button <= PadButton::L2)
 		{
 			const float half = std::min(height, width * 0.74f) * 0.5f;
-			const float line = std::max(1.0f, half * 0.14f);
-			const ImVec2 corner{place.left, centre.y - half};
-			const ImVec2 opposite{place.right, centre.y + half};
-			draw->AddRectFilled(corner, opposite, colour(Ground), half * 0.5f);
-			draw->AddRect(corner, opposite, colour(Rim), half * 0.5f, line);
-			DrawLabel(draw, label, centre, half * 1.5f, width - line * 5.0f, colour(White));
+			DrawCap(draw, {place.left, centre.y - half}, {place.right, centre.y + half}, label, 1.5f, colour(Ground), colour(Rim), colour(White));
 			return;
 		}
 		const float radius = std::min(width, height) * 0.5f;
@@ -190,5 +194,26 @@ namespace AVPE
 			DrawShape(draw, button, centre, radius * 0.56f, std::max(1.5f, radius * 0.15f), colour(FaceColour(button, family)));
 		else
 			DrawLabel(draw, label, centre, radius * 1.45f, radius * 1.6f, colour(FaceColour(button, family)));
+	}
+
+	void PadButtons::DrawStick(ImDrawList* const draw, const DisplayRect& place, const bool left, const bool pressed)
+	{
+		const float radius = std::min(place.right - place.left, place.bottom - place.top) * 0.5f;
+		const float line = std::max(1.0f, radius * 0.10f);
+		const ImVec2 centre{(place.left + place.right) * 0.5f, (place.top + place.bottom) * 0.5f};
+		draw->AddCircleFilled(centre, radius, ImGui::ColorConvertFloat4ToU32(Ground));
+		draw->AddCircle(centre, radius - line * 0.5f, ImGui::ColorConvertFloat4ToU32(Rim), 0, line);
+		const float top = radius * 0.72f;
+		if (pressed)
+			draw->AddCircleFilled(centre, top, ImGui::ColorConvertFloat4ToU32(White));
+		else
+			draw->AddCircle(centre, top, ImGui::ColorConvertFloat4ToU32(White), 0, line);
+		DrawLabel(draw, left ? "L" : "R", centre, radius * 1.1f, radius, ImGui::ColorConvertFloat4ToU32(pressed ? Ground : White));
+	}
+
+	void PadButtons::DrawStart(ImDrawList* const draw, const DisplayRect& place, const PadFamily family)
+	{
+		DrawCap(draw, {place.left, place.top}, {place.right, place.bottom}, StartName(family), 1.2f, ImGui::ColorConvertFloat4ToU32(Ground),
+			ImGui::ColorConvertFloat4ToU32(Rim), ImGui::ColorConvertFloat4ToU32(White));
 	}
 } // namespace AVPE

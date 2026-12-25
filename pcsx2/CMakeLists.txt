@@ -189,6 +189,7 @@ set(pcsx2Sources
 	AVPE/GlyphTrace.cpp
 	AVPE/SharpText.cpp
 	AVPE/PadButtons.cpp
+	AVPE/PadControlsPage.cpp
 	AVPE/PanelShape.cpp
 	AVPE/MenuPanels.cpp
 	AVPE/NativeUnitCommands.cpp

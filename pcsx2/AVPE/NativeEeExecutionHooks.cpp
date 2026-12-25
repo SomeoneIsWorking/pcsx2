@@ -6,6 +6,7 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/ControlsPage.h"
+#include "AVPE/PadControlsPage.h"
 #include "AVPE/DrawListWait.h"
 #include "AVPE/DrawnPlaces.h"
 #include "AVPE/FramePace.h"
@@ -302,6 +303,8 @@ namespace AVPE::NativeEeExecutionHooks
 		if (pc == MissionHud::FramePc)
 			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
 		if (pc == MissionHud::FramePc)
+			PadControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), InputLayout::Process().IsController());
+		if (pc == MissionHud::FramePc)
 			SettingsPage::Process().Step(NativeProfileName::Guest::Live(), NativeMenuInput::ActiveMenuObject());
 		if (pc == MissionHud::FramePc)
 			NativeTbdText::Process().ObserveFrame();
@@ -351,7 +354,7 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		if (pc == MissionHud::RenderNodePc)
 			NativeWideView::Process().BeginNode(cpuRegs.GPR.n.s0.UL[0], NativeWideView::Guest::Live());
-		if (pc == MissionHud::RenderNodePc && (MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()) || ControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0]) || SettingsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0])))
+		if (pc == MissionHud::RenderNodePc && (MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()) || ControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0]) || PadControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0]) || SettingsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0])))
 		{
 			cpuRegs.GPR.n.t9.UD[0] = MissionHud::RenderNothing;
 		}
