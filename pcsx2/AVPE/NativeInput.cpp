@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
+#include "AVPE/MissionHudModel.h"
 #include "AVPE/MissionIntro.h"
 #include "AVPE/MissionRecords.h"
 #include "AVPE/NativeMouseButtons.h"
@@ -33,6 +34,14 @@ namespace AVPE::NativeInput
 	static bool ReadLivePointer(u32* pointer)
 	{
 		return GuestObjects::ReadWord(POINTER_SINGLETON, pointer) && GuestObjects::IsPlausibleObject(*pointer);
+	}
+
+	// Moving the pointer shows it: in an intro with the original HUD, and in a pause it stays on the menus. Pause Time has no
+	// menu that would take the mouse instead.
+	static bool IsMissionHeld()
+	{
+		u32 paused = 0;
+		return MissionIntro::Runs() || (GuestObjects::ReadWord(MissionHudModel::PausedAddress, &paused) && (paused & 0xFF) != 0);
 	}
 
 	static bool ReadSelection(const u32 pointer, SelectionState* state)
@@ -90,9 +99,8 @@ namespace AVPE::NativeInput
 		{
 			return Fail(Status::PointerUnavailable, "live AVP:E pointer singleton is null or implausible");
 		}
-		// Moving the pointer would bring the original HUD up over it.
-		if (MissionIntro::Runs())
-			return Fail(Status::PointerUnavailable, "the mission's intro runs");
+		if (IsMissionHeld())
+			return Fail(Status::PointerUnavailable, "the mission is paused or its intro runs");
 
 		EECallShuttle::Request selector_request{.function = SET_INPUT_TYPE};
 		selector_request.arguments = {pointer, 1, 0, 0};
@@ -178,10 +186,10 @@ namespace AVPE::NativeInput
 				result.error = "live AVP:E pointer singleton is null or implausible";
 				return;
 			}
-			if (edge == ButtonEdge::Press && MissionIntro::Runs())
+			if (edge == ButtonEdge::Press && IsMissionHeld())
 			{
 				result.status = Status::PointerUnavailable;
-				result.error = "the mission's intro runs";
+				result.error = "the mission is paused or its intro runs";
 				return;
 			}
 			if (!ReadSelection(result.pointer, &result.before))
