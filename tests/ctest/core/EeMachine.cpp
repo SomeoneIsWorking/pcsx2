@@ -12,6 +12,12 @@
 
 #include "common/FPControl.h"
 
+#ifdef ARCH_X86
+#include "common/emitter/x86emitter.h"
+
+#include "cpuinfo.h"
+#endif
+
 #include <cstring>
 
 namespace
@@ -34,6 +40,9 @@ bool EeMachine::Open()
 	if (!SysMemory::Allocate())
 		return false;
 
+#ifdef ARCH_X86
+	x86Emitter::use_avx = cpuinfo_initialize() && cpuinfo_has_x86_avx(); // as VMManager does
+#endif
 	m_open = true;
 	recCpu.Reserve();
 	CpuMicroVU0.Reserve();

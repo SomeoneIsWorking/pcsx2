@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <ostream>
 #include <random>
 #include <string>
 #include <vector>
@@ -558,6 +559,8 @@ namespace
 		return all;
 	}
 
+	void PrintTo(const Case& one, std::ostream* const out) { *out << one.name; }
+
 	class VuProgram : public testing::TestWithParam<Case>
 	{
 	};
@@ -584,8 +587,10 @@ TEST(VuOutcomes, DISABLED_Write)
 	ASSERT_TRUE(outcomes && table);
 	for (const Case& one : Cases())
 	{
+		std::fprintf(outcomes, "== %s\n", one.name.c_str());
+		std::fflush(outcomes);
 		const std::string text = one.run(one);
-		std::fprintf(outcomes, "== %s\n%s", one.name.c_str(), text.c_str());
+		std::fputs(text.c_str(), outcomes);
 		std::fprintf(table, "{\"%s\", 0x%08X},\n", one.name.c_str(), Checksum(text));
 	}
 	std::fclose(outcomes);

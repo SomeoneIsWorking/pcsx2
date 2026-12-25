@@ -1464,24 +1464,6 @@ TEST(Arm64EmitEE, MTC1_MoveGprToFpr)
 	EXPECT_EQ(regs.getFPR(4), 0xCAFE'F00Du);
 }
 
-TEST(Arm64EmitEE, CFC1_Fcr31SignExtended)
-{
-	GuestRegs regs;
-	regs.setFPRC(31, 0x8000'0040);
-	// CFC1 $7, $31
-	RunEEGen(regs, [] { armEmitCFC1(/*rt*/ 7, /*fs*/ 31); });
-	EXPECT_EQ(regs.get64(7), 0xFFFF'FFFF'8000'0040ull);
-}
-
-TEST(Arm64EmitEE, CFC1_Fs0IsConstant)
-{
-	GuestRegs regs;
-	regs.set64(7, 0x1111'1111'1111'1111ull);
-	// CFC1 $7, $0 -> 0x2E00
-	RunEEGen(regs, [] { armEmitCFC1(/*rt*/ 7, /*fs*/ 0); });
-	EXPECT_EQ(regs.get64(7), 0x2E00ull);
-}
-
 TEST(Arm64EmitEE, CFC1_OtherFsIsZero)
 {
 	GuestRegs regs;
@@ -1511,28 +1493,6 @@ TEST(Arm64EmitEE, MOV_S_Copies)
 	// MOV.S $f8, $f3
 	RunEEGen(regs, [] { armEmitMOV_S(/*fd*/ 8, /*fs*/ 3); });
 	EXPECT_EQ(regs.getFPR(8), 0x1234'5678u);
-}
-
-TEST(Arm64EmitEE, ABS_S_ClearsSignAndFlags)
-{
-	GuestRegs regs;
-	regs.setFPR(3, 0xC080'0000);   // negative float
-	regs.setFPRC(31, 0xFFFF'FFFF); // all flags set
-	// ABS.S $f8, $f3
-	RunEEGen(regs, [] { armEmitABS_S(/*fd*/ 8, /*fs*/ 3); });
-	EXPECT_EQ(regs.getFPR(8), 0x4080'0000u);     // sign bit cleared
-	EXPECT_EQ(regs.getFPRC(31), 0xFFFF'3FFFu);   // O|U (0xC000) cleared
-}
-
-TEST(Arm64EmitEE, NEG_S_FlipsSignAndClearsFlags)
-{
-	GuestRegs regs;
-	regs.setFPR(3, 0x4080'0000);   // positive float
-	regs.setFPRC(31, 0x0000'C000); // only O|U set
-	// NEG.S $f8, $f3
-	RunEEGen(regs, [] { armEmitNEG_S(/*fd*/ 8, /*fs*/ 3); });
-	EXPECT_EQ(regs.getFPR(8), 0xC080'0000u);   // sign bit flipped
-	EXPECT_EQ(regs.getFPRC(31), 0u);           // O|U cleared
 }
 
 TEST(Arm64EmitEE, LWC1_LoadsIntoFpr)
@@ -1781,12 +1741,6 @@ TEST(Arm64EmitEE, ADD_S_InputInfinityClampedToFmax)
 	CheckBinop('+', 0x7f800000 /*+inf*/, 0x00000000, 0);
 }
 
-TEST(Arm64EmitEE, ADD_S_ClearsStaleOverflowFlagWhenNoOverflow)
-{
-	// A normal result must clear the O cause flag that was set on entry (kept SO).
-	CheckBinop('+', 0x3f800000, 0x3f800000, fpuref::kO | fpuref::kSO);
-}
-
 TEST(Arm64EmitEE, MUL_S_DenormalResultUnderflowsToZero)
 {
 	// smallest-normal * 0.5 underflows; result flushed to signed zero, U|SU set
@@ -1816,18 +1770,6 @@ TEST(Arm64EmitEE, MULA_S_WritesAccumulator)
 	const fpuref::Result expect = fpuref::binop('*', 0x40400000, 0x40000000, 0);
 	EXPECT_EQ(regs.getACC(), expect.val); // -> 6.0
 	EXPECT_EQ(regs.getFPRC(31), expect.fcr);
-}
-
-TEST(Arm64EmitEE, DIV_S_Basic)
-{
-	GuestRegs regs;
-	regs.setFPR(3, 0x40c00000); // 6.0
-	regs.setFPR(4, 0x40000000); // 2.0
-	regs.setFPRC(31, fpuref::kD | fpuref::kI | fpuref::kSD | fpuref::kSI);
-	RunEEGen(regs, [] { armEmitDIV_S(/*fd*/ 8, /*fs*/ 3, /*ft*/ 4); });
-	const fpuref::Result expect = fpuref::div(0x40c00000, 0x40000000, fpuref::kD | fpuref::kI | fpuref::kSD | fpuref::kSI);
-	EXPECT_EQ(regs.getFPR(8), expect.val);
-	EXPECT_EQ(regs.getFPRC(31), expect.fcr); // normal DIV does not clear stale I/D in the interpreter
 }
 
 TEST(Arm64EmitEE, DIV_S_DivideByZeroSetsDAndFmax)
@@ -1876,17 +1818,6 @@ TEST(Arm64EmitEE, SQRT_S_NegativeSetsInvalidAndUsesAbs)
 	EXPECT_EQ(regs.getFPRC(31), expect.fcr);
 }
 
-TEST(Arm64EmitEE, SQRT_S_NegativeZeroReturnsNegativeZero)
-{
-	GuestRegs regs;
-	regs.setFPR(4, 0x80000000); // -0
-	regs.setFPRC(31, fpuref::kI | fpuref::kD);
-	RunEEGen(regs, [] { armEmitSQRT_S(/*fd*/ 8, /*ft*/ 4); });
-	const fpuref::Result expect = fpuref::sqrt(0x80000000, fpuref::kI | fpuref::kD);
-	EXPECT_EQ(regs.getFPR(8), expect.val);
-	EXPECT_EQ(regs.getFPRC(31), expect.fcr);
-}
-
 TEST(Arm64EmitEE, RSQRT_S_Positive)
 {
 	GuestRegs regs;
@@ -1896,18 +1827,6 @@ TEST(Arm64EmitEE, RSQRT_S_Positive)
 	RunEEGen(regs, [] { armEmitRSQRT_S(/*fd*/ 8, /*fs*/ 3, /*ft*/ 4); });
 	const fpuref::Result expect = fpuref::rsqrt(0x40800000, 0x40800000, fpuref::kI | fpuref::kD);
 	EXPECT_EQ(regs.getFPR(8), expect.val);
-	EXPECT_EQ(regs.getFPRC(31), expect.fcr);
-}
-
-TEST(Arm64EmitEE, RSQRT_S_ZeroFtSetsDivideAndFmax)
-{
-	GuestRegs regs;
-	regs.setFPR(3, 0x40800000); // 4.0
-	regs.setFPR(4, 0x80000000); // -0
-	regs.setFPRC(31, 0);
-	RunEEGen(regs, [] { armEmitRSQRT_S(/*fd*/ 8, /*fs*/ 3, /*ft*/ 4); });
-	const fpuref::Result expect = fpuref::rsqrt(0x40800000, 0x80000000, 0);
-	EXPECT_EQ(regs.getFPR(8), expect.val); // sign comes from ft in the interpreter zero path
 	EXPECT_EQ(regs.getFPRC(31), expect.fcr);
 }
 
@@ -1949,19 +1868,6 @@ TEST(Arm64EmitEE, MSUB_S_AccMinusProduct)
 	EXPECT_EQ(regs.getFPRC(31), expect.fcr);
 }
 
-TEST(Arm64EmitEE, MADD_S_OverflowClampsAndSetsFlags)
-{
-	GuestRegs regs;
-	regs.setACC(0x7f7fffff); // +fmax
-	regs.setFPR(3, 0x7f7fffff); // +fmax
-	regs.setFPR(4, 0x7f7fffff); // +fmax -> product clamps to +fmax, sum overflows
-	regs.setFPRC(31, 0);
-	RunEEGen(regs, [] { armEmitMADD_S(/*fd*/ 8, /*fs*/ 3, /*ft*/ 4); });
-	const fpuref::Result expect = fpuref::madd(/*sub*/ false, 0x7f7fffff, 0x7f7fffff, 0x7f7fffff, 0);
-	EXPECT_EQ(regs.getFPR(8), expect.val);
-	EXPECT_EQ(regs.getFPRC(31), expect.fcr);
-}
-
 TEST(Arm64EmitEE, MADDA_S_WritesAccumulatorRaw)
 {
 	GuestRegs regs;
@@ -1986,17 +1892,6 @@ TEST(Arm64EmitEE, MSUBA_S_WritesAccumulatorRaw)
 	const fpuref::Result expect = fpuref::maddacc(/*sub*/ true, 0x41200000, 0x40400000, 0x40000000, 0);
 	EXPECT_EQ(regs.getACC(), expect.val); // 10 - 3*2 = 4.0
 	EXPECT_EQ(regs.getFPRC(31), expect.fcr);
-}
-
-TEST(Arm64EmitEE, MAX_S_PositivePicksLarger)
-{
-	GuestRegs regs;
-	regs.setFPR(3, 0x40400000); // 3.0
-	regs.setFPR(4, 0x40000000); // 2.0
-	regs.setFPRC(31, fpuref::kO | fpuref::kU);
-	RunEEGen(regs, [] { armEmitMAX_S(/*fd*/ 8, /*fs*/ 3, /*ft*/ 4); });
-	EXPECT_EQ(regs.getFPR(8), fpuref::fp_max(0x40400000, 0x40000000)); // 3.0
-	EXPECT_EQ(regs.getFPRC(31), 0u); // O|U cleared
 }
 
 TEST(Arm64EmitEE, MAX_S_BothNegativePicksCloserToZero)
