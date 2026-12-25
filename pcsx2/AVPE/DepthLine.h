@@ -9,7 +9,7 @@
 namespace AVPE
 {
 	// The game's depth grows evenly with one over the distance. Where the line lies changes with the camera, so it is laid through the
-	// corners of the ground, by the least squares: two corners alone would do if all were exact.
+	// corners of the ground, by the least squares: two corners alone would do if all were exact, but the game often gives a corner the Q of the one before.
 	class DepthLine
 	{
 	public:

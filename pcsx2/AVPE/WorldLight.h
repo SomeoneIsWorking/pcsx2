@@ -63,6 +63,8 @@ namespace AVPE
 			WorldCamera::Direction up{};
 			std::array<float, 2> centre{};
 			std::array<float, 2> focal{};
+			// By which the distances were taken.
+			DepthLine::Line line{};
 			// 0 for none.
 			float relief = 0.0f;
 			// How deep mist fades at what stands in it, in the world's units; 0 for as on the PS2.
@@ -124,5 +126,6 @@ namespace AVPE
 		GSTexture* m_before = nullptr;
 		u32 m_corner_draws = 0;
 		DepthLine m_depth_line;
+		DepthLine::Line m_distance_line;
 	};
 } // namespace AVPE

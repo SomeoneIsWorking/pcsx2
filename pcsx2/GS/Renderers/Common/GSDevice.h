@@ -1140,6 +1140,7 @@ struct alignas(16) GSHWDrawConfig
 		GSVector4 WorldLight; // the way to the light, and how strong the relief is
 		GSVector4 WorldMist; // how deep the mist fades
 		GSVector4 WorldFrame; // the middle in the picture's pixels, and one over its focal length
+		GSVector4 WorldLine; // the depth's offset and factor that make it one over the distance
 
 		__fi PSConstantBuffer()
 		{

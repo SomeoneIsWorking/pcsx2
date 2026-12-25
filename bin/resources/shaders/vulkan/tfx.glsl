@@ -626,6 +626,7 @@ layout(std140, set = 0, binding = 1) uniform cb1
 	vec4 WorldLight;
 	vec4 WorldMist;
 	vec4 WorldFrame;
+	vec4 WorldLine;
 };
 
 layout(location = 0) in VSOutput
@@ -1438,19 +1439,35 @@ vec3 world_relief(vec3 colour, vec2 st)
 #if PS_WORLD_MIST
 layout(set = 1, binding = 3) uniform texture2D WorldDistance;
 
+// In the world's units.
+const float WORLD_SPLASH = 1.5f;
+
 float world_mist(float alpha)
 {
-	vec3 place = world_place();
-	vec3 normal = normalize(cross(dFdy(place), dFdx(place)));
+	// By its depth, as what is behind it: the game often gives a corner the Q of the one before, and a sheet that is a little off
+	// would seem to dip into the ground along every line where the two meet.
+	vec3 ray = vec3((gl_FragCoord.xy - WorldFrame.xy) * WorldFrame.zw, 1.0f);
+	vec3 place = ray / ((gl_FragCoord.z - WorldLine.x) * WorldLine.y);
 	float far = texelFetch(WorldDistance, ivec2(gl_FragCoord.xy), 0).r;
+	vec3 there = ray * far;
+	vec3 across = dFdx(place);
+	vec3 down = dFdy(place);
+	vec3 there_across = dFdx(there);
+	vec3 there_down = dFdy(there);
+	vec2 picture = vsIn.t.xy / vsIn.t.w;
+	vec2 picture_across = dFdx(picture);
+	vec2 picture_down = dFdy(picture);
 	float behind = far - place.z;
-	// What was drawn after the distances were taken has none.
-	if (behind < -0.05f)
+	// Most of a sheet is far in front of all else.
+	if (behind >= WorldMist.x)
 		return 1.0f;
-	// A layer on the ground is part of it. Mist floats above it, and only fades towards what it cuts.
-	vec3 there = place / place.z * far;
-	vec3 ground = normalize(cross(dFdy(there), dFdx(there)));
-	float layer = smoothstep(0.95f, 0.99f, abs(dot(normal, ground))) * (1.0f - smoothstep(0.03f, 0.08f, behind));
+	vec3 facing = cross(down, across);
+	vec3 normal = normalize(facing);
+	// A splash that lies on the ground is part of it. Its whole picture is small; a sheet of mist is many times that, and fades
+	// however flat it meets the ground.
+	float picture_size = sqrt(length(facing) / max(abs(picture_across.x * picture_down.y - picture_across.y * picture_down.x), 1e-12f));
+	float layer = (1.0f - smoothstep(WORLD_SPLASH, WORLD_SPLASH * 1.5f, picture_size)) * (1.0f - smoothstep(0.03f, 0.08f, behind)) *
+		smoothstep(0.95f, 0.99f, abs(dot(normal, normalize(cross(there_down, there_across)))));
 	// Water ends where the game lets it: what lies is dark and flat, and its edge is the shore; what falls is white and thick.
 	float brightest = max(vsIn.c.r, max(vsIn.c.g, vsIn.c.b));
 	float dullest = min(vsIn.c.r, min(vsIn.c.g, vsIn.c.b));

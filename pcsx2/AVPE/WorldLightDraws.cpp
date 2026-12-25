@@ -73,8 +73,11 @@ namespace AVPE::WorldLightDraws
 		config->cb_ps.WorldLight = GSVector4(shading.light[0], shading.light[1], shading.light[2], shading.relief);
 		config->cb_ps.WorldMist = GSVector4(shading.mist, shading.up[0], shading.up[1], shading.up[2]);
 		config->cb_ps.WorldFrame = GSVector4(shading.centre[0], shading.centre[1], 1.0f / shading.focal[0], 1.0f / shading.focal[1]);
+		config->cb_ps.WorldLine = GSVector4(shading.line.offset, shading.line.factor, 0.0f, 0.0f);
 		config->ps.world_relief = shading.relief > 0.0f && draw.writes_depth && config->tex && !config->pal && !config->ps.tex_is_fb;
-		if (shading.mist > 0.0f && !draw.writes_depth && light.Distance())
+		// What lies on the ground is as whole as the ground, and what is drawn over all has nothing in front of it to fade at.
+		const bool behind_things = context.TEST.ZTE != 0 && (context.TEST.ZTST == ZTST_GEQUAL || context.TEST.ZTST == ZTST_GREATER);
+		if (shading.mist > 0.0f && !draw.writes_depth && !draw.ground_mark && behind_things && light.Distance())
 		{
 			config->ps.world_mist = 1;
 			config->world_distance = light.Distance();
