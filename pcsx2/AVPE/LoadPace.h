@@ -66,11 +66,14 @@ namespace AVPE
 		// From power-on to the first film or menu the game itself shows nothing.
 		bool IsStarting() const { return m_enabled.load(std::memory_order_relaxed) && !m_started.load(std::memory_order_relaxed); }
 		// GS thread, into the current ImGui frame.
-		void RenderSign(float width, float height) const;
+		void RenderSign(float width, float height);
+		// Any thread: the picture says so itself, or the game shows something.
+		bool HasPicture() const { return m_has_picture.load(std::memory_order_relaxed); }
 
 		static LoadPace& Process();
 
 	private:
+		std::atomic_bool m_has_picture{false};
 		void Rest(u32 patience);
 
 		std::atomic_bool m_enabled{false};

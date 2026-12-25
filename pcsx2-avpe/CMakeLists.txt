@@ -83,6 +83,9 @@ setup_main_executable(avpe STANDALONE NO_DEPLOY_CODESIGN
 	INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/mac/Info.plist.in")
 if(APPLE)
 	pcsx2_resource(avpe "${CMAKE_CURRENT_SOURCE_DIR}/mac/avpe.icns" "${CMAKE_CURRENT_SOURCE_DIR}/mac")
+	target_sources(avpe PRIVATE mac/StartingSign.h mac/StartingSign.mm)
+	set_source_files_properties(mac/StartingSign.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
+	target_link_libraries(avpe PRIVATE "-framework Cocoa" "-framework CoreText")
 endif()
 
 # The console ROM the game runs on, built from source for the console's own processors.

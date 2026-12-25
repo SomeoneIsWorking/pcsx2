@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "Achievements.h"
+#include "AVPE/BackgroundThread.h"
 #include "AVPE/NativeAssets.h"
 #include "AVPE/EECallShuttle.h"
 #include "AVPE/LoadPace.h"
@@ -385,6 +386,7 @@ const std::string& VMManager::GetCurrentELF()
 bool VMManager::Internal::CPUThreadInitialize()
 {
 	Threading::SetNameOfCurrentThread("CPU Thread");
+	AVPE::StepForward();
 	PerformanceMetrics::SetCPUThread(Threading::ThreadHandle::GetForCallingThread());
 
 	// On Win32, we have a bunch of things which use COM (e.g. SDL, XAudio2, etc).

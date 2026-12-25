@@ -1,4 +1,4 @@
-// Work that must never take time from the game. Fork-local.
+// Which threads go before which. Fork-local.
 
 #include "AVPE/BackgroundThread.h"
 
@@ -24,6 +24,14 @@ namespace AVPE
 #elif defined(__APPLE__)
 		// macOS keeps such a thread off the fast cores where it can.
 		pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+#endif
+	}
+
+	void StepForward()
+	{
+#if defined(__APPLE__)
+		// A thread that says nothing has the class of ordinary work.
+		pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
 #endif
 	}
 } // namespace AVPE
