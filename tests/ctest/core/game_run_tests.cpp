@@ -36,11 +36,16 @@
 #include "pcsx2/SIO/Pad/PadDualshock2.h"
 #include "pcsx2/VMManager.h"
 
+#include "common/HostSys.h"
+#include "common/Threading.h"
+
 #include <gtest/gtest.h>
 
 #ifdef __APPLE__
 #include <libproc.h>
+#include <mach/mach.h>
 #include <mach/mach_time.h>
+#include <mach/task_policy.h>
 #include <sys/resource.h>
 #include <unistd.h>
 #endif
@@ -230,6 +235,15 @@ TEST(GameRun, Steps)
 	}
 	if (Is("AVPE_TEST_SPEED", "1"))
 		run.speed = 1.0f;
+#ifdef __APPLE__
+	// A program that no window belongs to is woken up to 75 ms late there, which no player's is.
+	task_qos_policy on_time{.task_latency_qos_tier = LATENCY_QOS_TIER_0, .task_throughput_qos_tier = THROUGHPUT_QOS_TIER_UNSPECIFIED};
+	if (task_policy_set(mach_task_self(), TASK_BASE_QOS_POLICY, reinterpret_cast<task_policy_t>(&on_time), TASK_QOS_POLICY_COUNT) != KERN_SUCCESS)
+		std::puts("this Mac wakes the program late");
+	const u64 before_sleep = GetCPUTicks();
+	Threading::Sleep(12);
+	std::printf("a sleep of 12 ms took %.1f\n", static_cast<double>(GetCPUTicks() - before_sleep) * 1000.0 / static_cast<double>(GetTickFrequency()));
+#endif
 	run.prepare = [&] {
 		std::filesystem::create_directories(run.folder / "saves");
 		AVPE::NativeSaveCalls::Process().Use((run.folder / "saves").string());
