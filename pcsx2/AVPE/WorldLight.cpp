@@ -84,7 +84,7 @@ namespace AVPE
 
 	WorldLight::Shading WorldLight::For(const Draw& draw) const
 	{
-		return {.light = m_camera.Seen(Light), .up = m_camera.Seen(Up), .centre = {MiddleAcross * draw.scale, MiddleDown * draw.scale}, .focal = {MiddleAcross * draw.scale * m_camera.across, HalfHeight * draw.scale * m_camera.down}, .relief = ReliefStrength * m_light_now, .mist = MistDepth * m_mist_now};
+		return {.light = m_camera.Seen(Light), .up = m_camera.Seen(Up), .centre = {MiddleAcross * draw.scale, MiddleDown * draw.scale}, .focal = {MiddleAcross * draw.scale * m_camera.across, HalfHeight * draw.scale * m_camera.down}, .line = m_distance_line, .relief = ReliefStrength * m_light_now, .mist = MistDepth * m_mist_now};
 	}
 
 	void WorldLight::EndFrame()
@@ -133,6 +133,7 @@ namespace AVPE
 			return;
 		WorldConstants constants = Constants();
 		constants.depth_to_nearness = {line->offset, line->factor};
+		m_distance_line = *line;
 
 		const GSVector2i size = m_world.colour->GetSize();
 		const int smaller = static_cast<int>(constants.smaller);
