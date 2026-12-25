@@ -7,6 +7,7 @@
 #include "AVPE/EECallShuttle.h"
 #include "AVPE/LoadPace.h"
 #include "AVPE/NativeMovieInput.h"
+#include "AVPE/RomCover.h"
 #include "AVPE/WorldTextures.h"
 #include "BuildVersion.h"
 #include "CDVD/CDVD.h"
@@ -2894,6 +2895,7 @@ void VMManager::Internal::EntryPointCompilingOnCPUThread()
 
 void VMManager::Internal::VSyncOnCPUThread()
 {
+	AVPE::RomCover::Process().Frame(HasBootedELF());
 	Pad::UpdateMacroButtons();
 
 	Patch::ApplyVsyncPatches();

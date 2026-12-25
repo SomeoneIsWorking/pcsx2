@@ -1,5 +1,6 @@
 #include "AVPE/GameIdentity.h"
 #include "AVPE/PlayerDataFolder.h"
+#include "AVPE/DiscToStart.h"
 #include "AVPE/GameDisc.h"
 
 #include <gtest/gtest.h>
@@ -66,6 +67,26 @@ namespace
 		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "game.CUE", "FILE")).find(".bin"), std::string::npos);
 		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "game.zip", "PK")).find("Unpack"), std::string::npos);
 		EXPECT_NE(GameDisc::WhyNotTheDisc((folder / "gone.chd").string()), "");
+	}
+
+	TEST(DiscToStart, EveryDiscIsJudgedAndARefusalSaysWhy)
+	{
+		using AVPE::DiscToStart;
+		const auto exists = [](const std::string& disc) { return disc != "gone.chd"; };
+		const auto why_not = [](const std::string& disc) { return disc == "good.chd" ? std::string() : disc + " is no disc image."; };
+		const auto find = [&](const std::string& named, const std::string& kept) { return DiscToStart::Find(named, kept, exists, why_not); };
+
+		EXPECT_EQ(find("good.chd", "bad.chd").disc, "good.chd");
+		EXPECT_EQ(find("", "good.chd").disc, "good.chd");
+		// A bad file on the program's icon is not passed over in silence for the one of the last time.
+		EXPECT_EQ(find("bad.iso", "good.chd").disc, "");
+		EXPECT_EQ(find("bad.iso", "good.chd").refusal, "bad.iso is no disc image.");
+		// One that was replaced since.
+		EXPECT_EQ(find("", "bad.chd").disc, "");
+		EXPECT_EQ(find("", "bad.chd").refusal, "bad.chd is no disc image.");
+		EXPECT_EQ(find("", "gone.chd").refusal, "The game disc is no longer at gone.chd.");
+		EXPECT_EQ(find("", "").disc, "");
+		EXPECT_EQ(find("", "").refusal, "");
 	}
 
 	TEST(PlayerDataFolder, IsTheSystemsOwnUnlessALauncherNamesOne)

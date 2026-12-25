@@ -8,6 +8,7 @@
 #include "AVPE/OverPicture.h"
 #include "AVPE/PresentedDisplay.h"
 #include "AVPE/QuickSave.h"
+#include "AVPE/RomCover.h"
 #include "AVPE/SharpText.h"
 #include "ImGui/FullscreenUI.h"
 #include "ImGui/ImGuiManager.h"
@@ -650,6 +651,8 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
 	}
 
 	const bool blank_frame = !Merge(field);
+	if (AVPE::RomCover::Process().IsDark())
+		g_gs_device->ClearCurrent();
 
 	m_last_draw_n = s_n;
 	m_last_transfer_n = s_transfer_n;

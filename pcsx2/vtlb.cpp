@@ -1344,12 +1344,15 @@ bool vtlb_Core_Alloc()
 	DevCon.WriteLn(Color_StrongGreen, "Fastmem area: %p - %p",
 		vtlbdata.fastmem_base, vtlbdata.fastmem_base + (FASTMEM_AREA_SIZE - 1));
 
+	// The handler stays with the process, and a second start in it only brings another thread.
+	static bool s_handler_installed = false;
 	Error error;
-	if (!PageFaultHandler::Install(&error))
+	if (!(s_handler_installed ? PageFaultHandler::InstallSecondaryThread() : PageFaultHandler::Install(&error)))
 	{
 		Host::ReportErrorAsync("Failed to install page fault handler.", error.GetDescription());
 		return false;
 	}
+	s_handler_installed = true;
 
 	return true;
 }

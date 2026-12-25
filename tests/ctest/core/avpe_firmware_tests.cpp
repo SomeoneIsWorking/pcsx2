@@ -1,4 +1,5 @@
 #include "AVPE/Firmware.h"
+#include "AVPE/RomCover.h"
 
 #include <gtest/gtest.h>
 
@@ -17,4 +18,12 @@ TEST(Firmware, WhatTheGamePrintsIsNoComplaint)
 {
 	EXPECT_FALSE(AVPE::Firmware::ComplaintIn("[openbios:ee] OpenPS2BIOS 0.8 ready\n").has_value());
 	EXPECT_FALSE(AVPE::Firmware::ComplaintIn("unsupported texture\n").has_value());
+}
+
+TEST(RomCover, TheRomsOwnScreenIsKnownByItsFirstLookAtTheDrive)
+{
+	using AVPE::RomCover;
+	EXPECT_TRUE(RomCover::IsItsOwnScreen("[openbios:osd] drive 000000ff\n"));
+	EXPECT_FALSE(RomCover::IsItsOwnScreen("[openbios:ee] starting EELOAD\n"));
+	EXPECT_FALSE(RomCover::IsItsOwnScreen("a game that prints drive 0\n"));
 }

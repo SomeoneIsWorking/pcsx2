@@ -5,6 +5,7 @@
 #include "AVPE/GameIdentity.h"
 #include "CDVD/CDVD.h"
 #include "CDVD/CDVDcommon.h"
+#include "CDVD/IsoReader.h"
 #include "ps2/BiosTools.h"
 
 #include "common/Error.h"
@@ -19,6 +20,9 @@ namespace AVPE::GameDisc
 	// The largest console's own is 4 MB; a disc is never this small.
 	static constexpr s64 LargestBios = 16 * 1024 * 1024;
 
+	// Copies of a CD may lack the empty sectors behind the last track, 150 of them; a copy that broke off lacks far more.
+	static constexpr u32 SectorsToSpare = 300;
+
 	static bool IsConsoleBios(const std::string& path)
 	{
 		u32 version = 0;
@@ -26,6 +30,14 @@ namespace AVPE::GameDisc
 		std::string description;
 		std::string zone;
 		return IsBIOS(path.c_str(), version, description, region, zone);
+	}
+
+	// The disc says how long it is. Its program can be whole in a copy that broke off later.
+	static bool IsCutShort()
+	{
+		IsoReader reader;
+		cdvdTD track{};
+		return reader.Open() && CDVD->getTD(0, &track) == 0 && static_cast<u64>(track.lsn) + SectorsToSpare < reader.GetPVD().total_sectors_le;
 	}
 
 	static std::string JudgeDisc(const std::string& path, const std::string& name)
@@ -38,9 +50,8 @@ namespace AVPE::GameDisc
 		u32 program_sum = 0;
 		DoCDVDdetectDiskType();
 		cdvdGetDiscInfo(&serial, nullptr, nullptr, &program_sum, nullptr);
+		const std::string refusal = IsCutShort() ? "this copy of the disc is not whole. Copy it again." : WhyNotTheDisc(serial, program_sum);
 		DoCDVDclose();
-
-		const std::string refusal = WhyNotTheDisc(serial, program_sum);
 		return refusal.empty() ? refusal : fmt::format("{}: {}", name, refusal);
 	}
 

@@ -6,6 +6,7 @@
 
 #include <QtCore/QObject>
 
+#include <atomic>
 #include <memory>
 #include <optional>
 
@@ -33,6 +34,8 @@ namespace AVPE
 
 		void Start(VMBootParameters boot_parameters);
 		void Stop();
+		// After it stopped: the console started, but not the game.
+		bool FoundNoGame() const { return m_found_no_game.load(std::memory_order_relaxed); }
 		EmulationThread& GetEmulationThread();
 
 		std::optional<WindowInfo> AcquireRenderWindow(bool recreate_window);
@@ -55,5 +58,6 @@ namespace AVPE
 		std::unique_ptr<EmulationThread> m_emulation_thread;
 		std::unique_ptr<HostWindow> m_window;
 		std::unique_ptr<HostTermination> m_termination;
+		std::atomic_bool m_found_no_game{false};
 	};
 } // namespace AVPE

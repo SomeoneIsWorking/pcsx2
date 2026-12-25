@@ -8,20 +8,15 @@ class QApplication;
 
 namespace AVPE::FirstRun
 {
-	struct Named
-	{
-		// Judged and kept, as if chosen on the setup screen.
-		std::string disc;
-		// For tests: run as it is, and nothing is asked.
-		std::string unjudged_disc;
-	};
-
 	struct Ready
 	{
 		// Empty when the player closed the window.
 		std::string disc;
 	};
 
-	// Asks in a window for whatever is missing. Nothing when that fails.
-	std::optional<Ready> Prepare(QApplication& application, const Named& named);
+	// The disc named, or else the one of the last time, where it is still the game's; else the one the player chooses in a window,
+	// which also says what was wrong. Nothing when that window fails.
+	std::optional<Ready> Prepare(QApplication& application, const std::string& named);
+	// Asks in that window, which says why the last one was refused, if it was.
+	std::optional<Ready> Ask(QApplication& application, const std::string& refusal);
 } // namespace AVPE::FirstRun

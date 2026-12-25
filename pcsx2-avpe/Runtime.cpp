@@ -10,6 +10,7 @@
 #include "pcsx2-avpe/Settings.h"
 
 #include "pcsx2/AVPE/PlayerSettings.h"
+#include "pcsx2/AVPE/RomCover.h"
 #include "pcsx2/MTGS.h"
 #include "pcsx2/VMManager.h"
 
@@ -56,6 +57,10 @@ namespace AVPE
 		boot_parameters.fullscreen.value_or(PlayerSettings::Process().IsOn(PlayerSetting::FullScreen)) ? m_window->showFullScreen() : m_window->show();
 		m_window->raise();
 		m_window->activateWindow();
+		RomCover::Process().Use([this]() {
+			m_found_no_game.store(true, std::memory_order_relaxed);
+			m_emulation_thread->Post([this]() { m_emulation_thread->RequestShutdown(); });
+		});
 		m_emulation_thread->Start(std::move(boot_parameters));
 	}
 
