@@ -153,6 +153,7 @@ namespace AVPE
 
 		void Forget();
 		void Rest(const Guest& guest);
+		void PutOut(const Guest& guest) const;
 		void Pose(const Guest& guest, u32 display, bool filmed, const Colour& background);
 		GSTexture* Copy(GSTexture& frame, const DisplayRect& source, GSTexture* target);
 
@@ -169,9 +170,8 @@ namespace AVPE
 		u32 m_display = 0;
 		Subject m_subject;
 		u32 m_frames = 0;
-		// The display holds the model, and its layer is on.
+		// The display holds the model.
 		bool m_posed = false;
-		bool m_lit = false;
 		// Relative to the display's place.
 		std::optional<Reach> m_reach;
 		// The unit's node as it was, while it is drawn for the display.

@@ -239,11 +239,17 @@ namespace AVPE
 		m_asked.reset();
 		m_filmed_unit = 0;
 		m_posed = false;
-		if (!std::exchange(m_lit, false))
+		PutOut(guest);
+	}
+
+	void MissionPortraits::PutOut(const Guest& guest) const
+	{
+		// The game's own ordering menu keeps its layer.
+		if (m_display == 0)
 			return;
 		const u32 layer = LayerAddress(guest);
 		u32 flags = 0;
-		if (layer != 0 && Read(guest, layer + LayerFlagsOffset, &flags))
+		if (layer != 0 && Read(guest, layer + LayerFlagsOffset, &flags) && (flags & LayerEnabled) != 0)
 			Write(guest, layer + LayerFlagsOffset, flags & ~LayerEnabled);
 	}
 
@@ -265,7 +271,6 @@ namespace AVPE
 			Forget();
 			m_display = ours ? display : 0;
 			m_subject = {};
-			m_lit = m_lit && ours;
 		}
 		const auto is_drawable = [&guest](const Subject& subject) {
 			u32 vtable = 0;
@@ -296,11 +301,12 @@ namespace AVPE
 		                   Read(guest, display + ItemFlagsOffset, &flags) && (flags & ItemShown) != 0;
 		if (!posed)
 		{
+			// The game makes the display with its layer on, a dark square over the world.
+			PutOut(guest);
 			if (m_frames++ % FramesToAnswer == 0)
 				m_asked = Asked{.create = !ours, .display = display, .model = subject.model};
 			return;
 		}
-		m_lit = true;
 		if (!std::exchange(m_posed, true))
 			m_frames = 0;
 		m_frames++;
@@ -539,7 +545,6 @@ namespace AVPE
 		m_display = 0;
 		m_subject = {};
 		m_posed = false;
-		m_lit = false;
 		m_drawn.reset();
 		m_drawing = false;
 		m_glowing.clear();

@@ -102,4 +102,29 @@ namespace
 			EXPECT_FALSE(AVPE::EECallShuttle::CanInstallDeferredContext(Symbol::Process__9CRendererFv, 0x01FFFFF0, false, call));
 		}
 	}
+
+	TEST(MissionPortraitsTest, ADisplayMadeAfterTheSelectionIsGoneLeavesNoSquareBehind)
+	{
+		const MissionPortraits::Guest guest = FakeGuest();
+		constexpr u32 Display = 0x10000;
+		constexpr u32 Api = 0x20000;
+		constexpr u32 Layers = 0x30000;
+		constexpr u32 Flags = Layers + MissionPortraits::Layer * MissionPortraits::LayerStride + MissionPortraits::LayerFlagsOffset;
+		s_memory[Symbol::pRendAPI] = Api;
+		s_memory[Api + MissionPortraits::LayersOffset] = Layers;
+		s_memory[MissionPortraits::DisplayInstance] = Display;
+		s_memory[Display] = Symbol::__vt__18GOrdering3dDisplay;
+		s_memory[Flags] = MissionPortraits::LayerEnabled | MissionPortraits::LayerClearsDepth;
+		// The ordering menu's own display, then ours.
+		Put(Display + MissionPortraits::ViewBoxLeftOffset, 0.0f);
+		MissionPortraits portraits;
+		portraits.Step(guest, true, {}, {}, {});
+		EXPECT_NE(s_memory[Flags] & MissionPortraits::LayerEnabled, 0u);
+		s_memory[MissionPortraits::DisplayInstance] = 0;
+		portraits.Step(guest, true, {}, {}, {});
+		s_memory[MissionPortraits::DisplayInstance] = Display;
+		Put(Display + MissionPortraits::ViewBoxLeftOffset, 101.0f);
+		portraits.Step(guest, true, {}, {}, {});
+		EXPECT_EQ(s_memory[Flags], MissionPortraits::LayerClearsDepth);
+	}
 } // namespace
