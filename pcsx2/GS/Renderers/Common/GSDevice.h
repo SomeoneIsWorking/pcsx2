@@ -1506,6 +1506,8 @@ protected:
 	// AVP:E's passes over the 3D world; false on a device without them.
 public:
 	virtual bool PrepareWorldPasses() { return false; }
+	// Whether it has them, without preparing them.
+	virtual bool HasWorldPasses() const { return false; }
 	virtual void RunWorldPass(AVPE::WorldPass pass, std::span<GSTexture* const> pictures, GSTexture* target, const AVPE::WorldConstants& constants) {}
 
 protected:

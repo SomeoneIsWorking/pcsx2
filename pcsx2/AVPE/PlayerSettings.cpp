@@ -50,9 +50,19 @@ namespace AVPE
 		return InfoOf(setting).title;
 	}
 
-	std::string_view PlayerSettings::Advice(const PlayerSetting setting)
+	std::string_view PlayerSettings::Advice(const PlayerSetting setting) const
 	{
-		return InfoOf(setting).advice;
+		return IsPossible(setting) ? InfoOf(setting).advice : "Needs Vulkan, which the graphics card's driver has to offer.";
+	}
+
+	bool PlayerSettings::IsPossible(const PlayerSetting setting) const
+	{
+		return (setting != PlayerSetting::Light && setting != PlayerSetting::SoftMist) || m_can_light.load(std::memory_order_relaxed);
+	}
+
+	std::string PlayerSettings::Shown(const PlayerSetting setting) const
+	{
+		return IsPossible(setting) ? Label(setting, ValueOf(setting)) : "Needs Vulkan";
 	}
 
 	u32 PlayerSettings::Default(const PlayerSetting setting)
@@ -100,6 +110,8 @@ namespace AVPE
 
 	void PlayerSettings::Turn(const PlayerSetting setting, const bool forward)
 	{
+		if (!IsPossible(setting))
+			return;
 		const u32 choices = Choices(setting);
 		Choose(setting, (ValueOf(setting) + (forward ? 1 : choices - 1)) % choices);
 	}

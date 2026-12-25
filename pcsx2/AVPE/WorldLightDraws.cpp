@@ -2,6 +2,7 @@
 
 #include "AVPE/WorldLightDraws.h"
 
+#include "AVPE/PlayerSettings.h"
 #include "AVPE/WorldLight.h"
 #include "AVPE/WorldTextureCache.h"
 #include "GS/Renderers/Common/GSRenderer.h"
@@ -76,6 +77,9 @@ namespace AVPE::WorldLightDraws
 
 	void EndFrame()
 	{
+		const bool possible = g_gs_device->HasWorldPasses();
+		WorldLight::Process().SetPossible(possible);
+		PlayerSettings::Process().CanLight(possible);
 		WorldLight::Process().EndFrame();
 	}
 } // namespace AVPE::WorldLightDraws
