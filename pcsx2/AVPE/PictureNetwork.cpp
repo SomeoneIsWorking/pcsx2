@@ -212,6 +212,7 @@ namespace AVPE
 		// Of each layer's input the last three rows. All layers go down the picture together, each a row behind the one before,
 		// so that little memory is in use at a time: the game and the graphics card need the way to it.
 		std::vector<std::vector<float>> kept;
+		kept.reserve(m_layers.size());
 		for (const Layer& layer : m_layers)
 			kept.emplace_back(RowSize(width, layer.inputs) * RowsKept);
 		const u32 outputs = m_layers.back().outputs;
