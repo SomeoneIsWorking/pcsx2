@@ -4677,7 +4677,13 @@ void GSDeviceVK::RenderImGui()
 
 		u32 vertex_offset;
 		{
+#ifdef __APPLE__
+			// The card of a virtual Mac loses the corners of an indexed draw that start at 65536 or later, by Metal alone too, and on
+			// macOS 26 those of the first frames: so each corner is put where it is drawn, and no index is needed.
+			const u32 size = sizeof(ImDrawVert) * static_cast<u32>(cmd_list->IdxBuffer.Size);
+#else
 			const u32 size = sizeof(ImDrawVert) * static_cast<u32>(cmd_list->VtxBuffer.Size);
+#endif
 			if (!m_vertex_stream_buffer.ReserveMemory(size, sizeof(ImDrawVert)))
 			{
 				Console.Warning("VK: Skipping ImGui draw because of no vertex buffer space");
@@ -4685,12 +4691,23 @@ void GSDeviceVK::RenderImGui()
 			}
 
 			vertex_offset = m_vertex_stream_buffer.GetCurrentOffset() / sizeof(ImDrawVert);
+#ifdef __APPLE__
+			ImDrawVert* const corners = reinterpret_cast<ImDrawVert*>(m_vertex_stream_buffer.GetCurrentHostPointer());
+			for (const ImDrawCmd& cmd : cmd_list->CmdBuffer)
+			{
+				for (u32 i = cmd.IdxOffset; i < cmd.IdxOffset + cmd.ElemCount; i++)
+					corners[i] = cmd_list->VtxBuffer[cmd.VtxOffset + cmd_list->IdxBuffer[i]];
+			}
+#else
 			std::memcpy(m_vertex_stream_buffer.GetCurrentHostPointer(), cmd_list->VtxBuffer.Data, size);
+#endif
 			m_vertex_stream_buffer.CommitMemory(size);
 		}
 
+#ifndef __APPLE__
 		static_assert(sizeof(ImDrawIdx) == sizeof(u16));
 		IASetIndexBuffer(cmd_list->IdxBuffer.Data, cmd_list->IdxBuffer.Size);
+#endif
 
 		for (int cmd_i = 0; cmd_i < cmd_list->CmdBuffer.Size; cmd_i++)
 		{
@@ -4710,8 +4727,12 @@ void GSDeviceVK::RenderImGui()
 
 			if (ApplyUtilityState())
 			{
+#ifdef __APPLE__
+				vkCmdDraw(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, vertex_offset + pcmd->IdxOffset, 0);
+#else
 				vkCmdDrawIndexed(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, m_index.start + pcmd->IdxOffset,
 					vertex_offset + pcmd->VtxOffset, 0);
+#endif
 			}
 		}
 

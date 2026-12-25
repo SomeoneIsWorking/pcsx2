@@ -6,10 +6,12 @@
 #include <Cocoa/Cocoa.h>
 
 #include <atomic>
+#include <dlfcn.h>
 
 static NSWindow* s_window;
 static WindowInfo s_info;
 static std::atomic_bool s_seen;
+static CGWindowID s_number;
 
 bool TestWindow::Open()
 {
@@ -29,6 +31,7 @@ bool TestWindow::Open()
 	[s_window orderFrontRegardless];
 
 	NSView* const view = [s_window contentView];
+	s_number = static_cast<CGWindowID>([s_window windowNumber]);
 	const NSSize size = [view convertSizeToBacking:[view bounds].size];
 	s_info.type = WindowInfo::Type::MacOS;
 	s_info.window_handle = (__bridge void*)view;
@@ -57,6 +60,32 @@ void TestWindow::Pump(const double seconds)
 bool TestWindow::IsSeen()
 {
 	return s_seen;
+}
+
+std::optional<TestWindow::Picture> TestWindow::Look()
+{
+	// Newer SDKs leave it out in favour of one that asks for a permission, which a program's own window does not need.
+	using Take = CGImageRef (*)(CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption);
+	static const Take take = reinterpret_cast<Take>(dlsym(RTLD_DEFAULT, "CGWindowListCreateImage"));
+	const CGImageRef image = take ? take(CGRectNull, kCGWindowListOptionIncludingWindow, s_number,
+	                                    kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution) :
+	                                nullptr;
+	if (!image)
+		return std::nullopt;
+	std::optional<Picture> picture;
+	const size_t height = CGImageGetHeight(image);
+	if (CGImageGetWidth(image) == s_info.surface_width && height >= s_info.surface_height)
+	{
+		picture = Picture{s_info.surface_width, s_info.surface_height, std::vector<u32>(size_t{s_info.surface_width} * s_info.surface_height)};
+		const CGColorSpaceRef colours = CGImageGetColorSpace(image);
+		const CGContextRef context = CGBitmapContextCreate(picture->pixels.data(), picture->width, picture->height, 8, size_t{picture->width} * 4,
+			colours, static_cast<uint32_t>(kCGImageAlphaPremultipliedFirst) | static_cast<uint32_t>(kCGBitmapByteOrder32Little));
+		// Its origin is at the bottom, so what is too high is the title.
+		CGContextDrawImage(context, CGRectMake(0, 0, picture->width, height), image);
+		CGContextRelease(context);
+	}
+	CGImageRelease(image);
+	return picture;
 }
 
 void TestWindow::Close()

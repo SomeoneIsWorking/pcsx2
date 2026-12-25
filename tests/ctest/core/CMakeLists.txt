@@ -82,7 +82,7 @@ target_compile_definitions(core_test PRIVATE
 	AVPE_TEST_RESOURCES="${avpe_test_resources}")
 
 if(APPLE)
-	target_sources(core_test PRIVATE TestWindow.h TestWindow.mm)
+	target_sources(core_test PRIVATE TestWindow.h TestWindow.mm loading_sign_tests.cpp)
 	set_source_files_properties(TestWindow.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 

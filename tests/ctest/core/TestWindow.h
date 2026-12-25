@@ -6,6 +6,7 @@
 #include "common/WindowInfo.h"
 
 #include <optional>
+#include <vector>
 
 // A window for the whole console, on a Mac only: elsewhere there is none.
 namespace TestWindow
@@ -18,5 +19,12 @@ namespace TestWindow
 	void Pump(double seconds);
 	// Whether the system shows any of it: what is covered is not drawn at full speed.
 	bool IsSeen();
+	struct Picture
+	{
+		u32 width, height;
+		std::vector<u32> pixels; // blue lowest
+	};
+	// What the system shows in it, without the title; any thread.
+	std::optional<Picture> Look();
 	void Close();
 } // namespace TestWindow
