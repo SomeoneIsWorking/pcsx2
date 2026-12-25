@@ -281,6 +281,12 @@ void EeBlock::EmitCTC2()
 				return;
 			}
 
+			armAsm->Ldr(RWARG1, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rt)));
+			armAsm->And(RWARG1, RWARG1, 0x0C0C);
+			armMoveAddressToReg(RSCRATCHADDR, &VU0.VI[REG_FBRST].UL);
+			armAsm->Str(RWARG1, a64::MemOperand(RSCRATCHADDR));
+
+			// The resets come after, for they clear the register's bits of their unit.
 			// TEST_FBRST_RESET: GPR[rt] is stable in memory across the reset calls, so reload it
 			// each time instead of pinning a callee-saved reg (x86 allocs MODE_CALLEESAVED).
 			a64::Label skip0;
@@ -297,10 +303,6 @@ void EeBlock::EmitCTC2()
 			armEmitCall(reinterpret_cast<const void*>(vu1ResetRegs));
 			armAsm->Bind(&skip1);
 
-			armAsm->Ldr(RWARG1, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rt)));
-			armAsm->And(RWARG1, RWARG1, 0x0C0C);
-			armMoveAddressToReg(RSCRATCHADDR, &VU0.VI[REG_FBRST].UL);
-			armAsm->Str(RWARG1, a64::MemOperand(RSCRATCHADDR));
 			break;
 		}
 
