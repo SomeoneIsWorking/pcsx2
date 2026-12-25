@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 AVPE contributors
 // SPDX-License-Identifier: GPL-3.0+
 
-// The game draws its ground in layers, one sheet of triangles on another, and the upper ones only test the depth that the lowest wrote.
-// The lowest layer's depth is rounded down by the shader, as the GS has whole numbers. Apple's chips give the shader a depth that can be
-// a rounding step off the one they test, so there the upper layers round theirs too (GSDevice's shader_depth_apart), or pixels of them
-// are missing wherever the depth passes a whole number. Two sheets on a graphics card, as the core has them drawn.
+// The game draws its ground in layers, one sheet of triangles on another, all with the same depth, which the shader rounds down to the
+// GS's whole numbers. An upper layer is mixed with the one below it and must cover each pixel of it. Apple's chips give the shader a
+// depth that can be a rounding step above the one they test. Where a shader promises to only lower the depth, they reject a mixed
+// pixel by their own depth before it runs, and that lies below what the lowest layer wrote: there the shader promises nothing
+// (GSDevice's rounded_depth_above). Two sheets on a graphics card, as the core has them drawn.
 //
 // AVPE_TEST_RENDERER=vulkan or metal. Writes ground-layers.png.
 
@@ -27,7 +28,7 @@ namespace
 	constexpr int Width = 1920, Height = 1344;
 	constexpr u32 Below = 0x80000040, Above = 0x80004000; // red, green
 
-	void DrawSheet(GSTexture* const colour, GSTexture* const depth, const u32 far, const u32 near, const bool lowest, const bool rounded, const bool writes = false, const bool mixed = false)
+	void DrawSheet(GSTexture* const colour, GSTexture* const depth, const u32 far, const u32 near, const bool lowest)
 	{
 		alignas(32) std::array<GSVertex, 4> corners{};
 		static constexpr std::array<u16, 6> order{0, 1, 2, 1, 2, 3};
@@ -52,12 +53,16 @@ namespace
 		config.topology = GSHWDrawConfig::Topology::Triangle;
 		config.vs.iip = config.ps.iip = config.ps.no_color1 = 1;
 		config.ps.tfx = 4;
-		config.ps.zfloor = rounded;
+		config.ps.zfloor = 1;
 		config.colormask.wrgba = 0xF;
 		config.depth.ztst = ZTST_GEQUAL;
-		config.depth.zwe = lowest || writes;
-		if (mixed)
-			config.blend = GSHWDrawConfig::BlendState(true, GSDevice::SRC1_ALPHA, GSDevice::INV_SRC1_ALPHA, GSDevice::OP_ADD, GSDevice::CONST_ONE, GSDevice::CONST_ZERO, false, 0), config.ps.no_color1 = 0;
+		config.depth.zwe = 1;
+		if (!lowest)
+		{
+			config.blend = GSHWDrawConfig::BlendState(true, GSDevice::SRC1_ALPHA, GSDevice::INV_SRC1_ALPHA, GSDevice::OP_ADD, GSDevice::CONST_ONE,
+				GSDevice::CONST_ZERO, false, 0);
+			config.ps.no_color1 = 0;
+		}
 		config.cb_vs.vertex_scale = {2.0f / (640 * 16), 2.0f / (448 * 16)};
 		config.cb_vs.vertex_offset = {1.0f, 1.0f};
 		config.cb_vs.max_depth = 0xFFFFFFFF;
@@ -65,14 +70,14 @@ namespace
 		g_gs_device->RenderHW(config);
 	}
 
-	int Missing(const u32 far, const u32 near, const bool rounded, const char* const picture, const bool writes = false, const bool mixed = false)
+	int Missing(const u32 far, const u32 near, const char* const picture)
 	{
 		GSTexture* const colour = g_gs_device->CreateRenderTarget(Width, Height, GSTexture::Format::Color);
 		GSTexture* const depth = g_gs_device->CreateDepthStencil(Width, Height);
 		g_gs_device->ClearRenderTarget(colour, 0xFF000000);
 		g_gs_device->ClearDepth(depth, 0.0f);
-		DrawSheet(colour, depth, far, near, true, true);
-		DrawSheet(colour, depth, far, near, false, rounded, writes, mixed);
+		DrawSheet(colour, depth, far, near, true);
+		DrawSheet(colour, depth, far, near, false);
 
 		int missing = 0;
 		const GSVector4i all(0, 0, Width, Height);
@@ -101,13 +106,9 @@ namespace
 		for (const u32 far : {20'000u, 300'000u, 3'000'000u, 8'500'000u, 12'000'000u, 1'000'000'000u})
 		{
 			const u32 near = far + far / 4;
-			const bool apart = g_gs_device->Features().shader_depth_apart;
-			const int plain = Missing(far, near, false, far == 300'000u ? picture.c_str() : nullptr), rounded = Missing(far, near, true, nullptr);
-			std::printf("ground layers, depth %u to %u: %d pixels of the upper one missing, %d with its depth rounded too; the core %s it\n", far, near, plain, rounded,
-				apart ? "rounds" : "does not round");
-			EXPECT_EQ(apart ? rounded : plain, 0);
-			std::printf("ground layers, the upper one rounded: writes %d, mixed %d, both %d missing; depth any %d\n", Missing(far, near, true, nullptr, true, false),
-				Missing(far, near, true, nullptr, false, true), Missing(far, near, true, nullptr, true, true), static_cast<int>(g_gs_device->Features().shader_depth_any));
+			const int missing = Missing(far, near, far == 300'000u ? picture.c_str() : nullptr);
+			std::printf("ground layers, depth %u to %u: %d pixels of the upper one missing\n", far, near, missing);
+			EXPECT_EQ(missing, 0);
 		}
 	}
 } // namespace

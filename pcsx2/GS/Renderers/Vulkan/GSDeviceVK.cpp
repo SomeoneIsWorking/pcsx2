@@ -2790,12 +2790,7 @@ bool GSDeviceVK::CheckFeatures()
 	m_features.texture_barrier = GSConfig.OverrideTextureBarriers != 0;
 	m_features.multidraw_fb_copy = false;
 	m_features.broken_point_sampler = false;
-	m_features.shader_depth_apart = m_device_properties.vendorID == 0x106B; // Apple
-	m_features.shader_depth_any = false;
-	if (const char* const any = std::getenv("AVPE_PROBE_ANY"))
-		m_features.shader_depth_any = *any == '1';
-	if (const char* const round = std::getenv("AVPE_PROBE_ROUND"))
-		m_features.shader_depth_apart = *round == '1';
+	m_features.rounded_depth_above = m_device_properties.vendorID == 0x106B; // Apple
 
 	// geometryShader is needed because gl_PrimitiveID is part of the Geometry SPIR-V Execution Model.
 	m_features.primitive_id = m_device_features.geometryShader;
@@ -3883,8 +3878,8 @@ static void AddShaderHeader(std::stringstream& ss)
 
 	if (!features.texture_barrier)
 		ss << "#define DISABLE_TEXTURE_BARRIER 1\n";
-	if (features.shader_depth_any)
-		ss << "#define DEPTH_ANY 1\n";
+	if (features.rounded_depth_above)
+		ss << "#define ROUNDED_DEPTH_ABOVE 1\n";
 	if (features.texture_barrier && dev->UseFeedbackLoopLayout())
 		ss << "#define HAS_FEEDBACK_LOOP_LAYOUT 1\n";
 	if (features.rov)

@@ -702,7 +702,7 @@ layout(set = 1, binding = 3) uniform texture2D PrimMinTexture;
 #endif
 
 #if ZWRITE && !PS_FEEDBACK_LOOP_IS_NEEDED_DEPTH
-#ifndef DEPTH_ANY
+#ifndef ROUNDED_DEPTH_ABOVE
 layout(depth_less)
 #endif
 out float gl_FragDepth;

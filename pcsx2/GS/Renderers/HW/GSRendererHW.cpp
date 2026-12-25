@@ -8,7 +8,6 @@
 #include "GS/Renderers/HW/GSRendererHW.h"
 #include "GS/Renderers/HW/GSTextureReplacements.h"
 #include "GS/GSGL.h"
-#include "GS/Renderers/HW/DrawProbe.h"
 #include "GS/GSPerfMon.h"
 #include "GS/GSUtil.h"
 #include "Host.h"
@@ -5640,10 +5639,8 @@ void GSRendererHW::EmulateZbuffer(const GSTextureCache::Target* ds)
 
 	// Even when Z is read-only, Z floor must be enabled with ZTST_GREATER since otherwise there
 	// can be false passing if the incoming Z is not floored when the buffer value is floored.
-	// Where the shader's Z is a rounding step off the tested one, a GEQUAL draw on the same triangles would miss pixels too.
 	m_conf.ps.zfloor = !flat_z &&
-		(m_cached_ctx.DepthWrite() || (m_cached_ctx.DepthRead() &&
-			(m_cached_ctx.TEST.ZTST == ZTST_GREATER || g_gs_device->Features().shader_depth_apart)));
+		(m_cached_ctx.DepthWrite() || (m_cached_ctx.DepthRead() && m_cached_ctx.TEST.ZTST == ZTST_GREATER));
 
 	if (m_cached_ctx.DepthWrite() && large_z)
 	{
@@ -9550,13 +9547,8 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	}
 
 	AVPE::WorldLightDraws::Before(rt, ds, m_vt, {m_vertex->buff, m_vertex->tail}, &m_conf);
-	const bool probed = DrawProbe::Active(m_conf);
 	if (!m_channel_shuffle_width)
-	{
 		g_gs_device->RenderHW(m_conf);
-		if (probed)
-			DrawProbe::After(m_conf, m_vt, *m_context, m_vertex->buff, m_index->buff, m_index->tail, static_cast<int>(s_n));
-	}
 	else
 		m_last_rt = rt;
 

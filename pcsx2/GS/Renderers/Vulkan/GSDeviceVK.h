@@ -377,7 +377,7 @@ public:
 	static u64 PreparedLayout();
 	// What to build for the combinations of the list: with the player's texture filter, which the key holds, whatever the list was
 	// recorded with, and in both scales of the picture's opacity.
-	static std::vector<AVPE::PreparedPipelines::Key> KeysToPrepare(const std::vector<AVPE::PreparedPipelines::Key>& seen, u32 anisotropy, bool shader_depth_apart);
+	static std::vector<AVPE::PreparedPipelines::Key> KeysToPrepare(const std::vector<AVPE::PreparedPipelines::Key>& seen, u32 anisotropy);
 
 	struct PipelineSelectorHash
 	{

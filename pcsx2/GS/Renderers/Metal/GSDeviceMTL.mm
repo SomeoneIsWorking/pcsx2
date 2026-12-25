@@ -1073,19 +1073,14 @@ bool GSDeviceMTL::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
 	m_features.depth_feedback = getDepthFeedback(m_dev, m_features.framebuffer_fetch);
 	m_features.aa1 = GSConfig.HWAA1 && m_features.vs_expand;
 	m_features.rov = m_dev.features.rov && !m_features.framebuffer_fetch;
-	m_features.shader_depth_apart = [m_dev.dev supportsFamily:MTLGPUFamilyApple1];
-	m_features.shader_depth_any = false;
-	if (const char* const any = std::getenv("AVPE_PROBE_ANY"))
-		m_features.shader_depth_any = *any == '1';
-	if (const char* const round = std::getenv("AVPE_PROBE_ROUND"))
-		m_features.shader_depth_apart = *round == '1';
+	m_features.rounded_depth_above = [m_dev.dev supportsFamily:MTLGPUFamilyApple1];
 	m_max_texture_size = m_dev.features.max_texsize;
 
 	// Init metal stuff
 	m_fn_constants = MRCTransfer([MTLFunctionConstantValues new]);
 	setFnConstantB(m_fn_constants, m_features.framebuffer_fetch,    GSMTLConstantIndex_FRAMEBUFFER_FETCH);
 	setFnConstantB(m_fn_constants, m_features.depth_feedback,       GSMTLConstantIndex_DEPTH_FEEDBACK);
-	setFnConstantB(m_fn_constants, m_features.shader_depth_any,     GSMTLConstantIndex_DEPTH_ANY);
+	setFnConstantB(m_fn_constants, m_features.rounded_depth_above,  GSMTLConstantIndex_ROUNDED_DEPTH_ABOVE);
 	setFnConstantB(m_fn_constants, m_dev.features.rov_requires_r32, GSMTLConstantIndex_ROV_NEEDS_R32);
 
 	m_draw_sync_fence = MRCTransfer([m_dev.dev newFence]);

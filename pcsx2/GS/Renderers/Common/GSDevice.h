@@ -1416,8 +1416,7 @@ public:
 		bool depth_feedback       : 1; ///< Depth feedback loops can be done with DS directly (otherwise need to copy to separate RT).  Implies `feedback_loops`.
 		bool aa1                  : 1; ///< Supports the GS AA1 feature.
 		bool rov                  : 1; ///< Supports rasterizer ordered views for both depth and color.
-		bool shader_depth_any     : 1; ///< A depth rounded down by the shader is not said to be at most the tested one: there it can be above.
-		bool shader_depth_apart   : 1; ///< The depth a pixel shader is given can be a rounding step off the one that is tested (Apple).
+		bool rounded_depth_above  : 1; ///< A depth that a shader rounded down can still be a step above the one the card tests (Apple).
 		FeatureSupport()
 		{
 			memset(this, 0, sizeof(*this));
