@@ -191,6 +191,7 @@ set(pcsx2Sources
 	AVPE/BackgroundThread.cpp
 	AVPE/PreparedPipelines.cpp
 	AVPE/WorldCamera.cpp
+	AVPE/DecorFog.cpp
 	AVPE/WorldLight.cpp
 	AVPE/WorldLightDraws.cpp
 	AVPE/WorldTextures.cpp
