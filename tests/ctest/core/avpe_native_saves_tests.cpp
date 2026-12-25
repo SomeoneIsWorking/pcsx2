@@ -1,15 +1,17 @@
 #include "pcsx2/AVPE/GuestSymbols.h"
+#include "pcsx2/AVPE/MissionSave.h"
 #include "pcsx2/AVPE/NativeClock.h"
 #include "pcsx2/AVPE/NativeSaveCalls.h"
 #include "pcsx2/AVPE/NativeSaveFolder.h"
 #include "pcsx2/AVPE/NativeSaveImport.h"
-#include "pcsx2/AVPE/NativeSaveSearch.h"
+#include "pcsx2/AVPE/SavePacking.h"
 
 #include "common/FileSystem.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <filesystem>
 #include <string>
@@ -252,69 +254,173 @@ namespace
 		EXPECT_FALSE(AVPE::NativeSaveImport::ReadCard(std::vector<u8>(100, 0xFF)).has_value());
 	}
 
-	TEST(NativeSaveSearchTest, FindsTheFirstOfTheLongestRuns)
+	// As CBWJCompressor::DecompressCore does.
+	std::vector<u16> Unpack(const std::vector<u16>& stream)
 	{
-		using AVPE::NativeSaveSearch::FindRun;
-		using AVPE::NativeSaveSearch::Run;
-		const std::vector<u16> words{1, 2, 9, 1, 2, 3, 9, 1, 2, 3, 8, /* next */ 1, 2, 3, 4, 5};
-		EXPECT_EQ(FindRun(words, 11, 15, 0), (Run{.start = 3, .length = 3}));
-		EXPECT_EQ(FindRun(words, 11, 2, 0), (Run{.start = 0, .length = 2}));
-		EXPECT_EQ(FindRun(words, 11, 15, 3).length, 0);
-
-		// A run ends where the next words begin.
-		const std::vector<u16> same(12, 7);
-		EXPECT_EQ(FindRun(same, 4, 8, 0), (Run{.start = 0, .length = 4}));
-		EXPECT_EQ(FindRun(same, 0, 8, 0).length, 0);
-	}
-
-	TEST(NativeSaveSearchTest, FindsWhatLookingAtEachPlaceInTurnFinds)
-	{
-		using AVPE::NativeSaveSearch::Run;
-		std::vector<u16> words(700);
-		u32 random = 1;
-		for (u16& word : words)
+		std::vector<u16> words;
+		for (size_t at = 1; at < stream.size();)
 		{
-			random = random * 1103515245 + 12345;
-			word = static_cast<u16>((random >> 16) % 3);
-		}
-		for (u32 next = 0; next < 640; next += 7)
-		{
-			for (const s32 at_least_over : {0, 1, 5})
+			const u16 control = stream[at++];
+			for (u32 bit = 0x8000; bit != 0 && at < stream.size(); bit >>= 1)
 			{
-				Run expected{.length = 0};
-				for (u32 start = 0; start < next; start++)
+				const u16 token = stream[at++];
+				if ((control & bit) == 0)
 				{
-					s32 length = 0;
-					while (length < 31 && start + length < next && words[start + length] == words[next + length])
-						length++;
-					if (length > std::max(expected.length, at_least_over))
-						expected = {.start = start, .length = length};
+					words.push_back(token);
+					continue;
 				}
-				EXPECT_EQ(AVPE::NativeSaveSearch::FindRun(words, next, 31, at_least_over), expected) << next;
+				if (token == 0)
+				{
+					EXPECT_EQ(at, stream.size());
+					return words;
+				}
+				const size_t from = words.size() - (token >> 5);
+				EXPECT_LE(token & 31u, token >> 5);
+				for (u32 index = 0; index < (token & 31u); index++)
+					words.push_back(words[from + index]);
 			}
 		}
+		ADD_FAILURE() << "no end";
+		return words;
 	}
 
-	TEST(NativeSaveSearchTest, KnowsAnObjectOfTheTreeFromOneThatIsGone)
+	TEST(SavePackingTest, WhatIsPackedUnpacksToTheSame)
 	{
-		std::vector<u32> words(0x400 / 4);
-		const auto object = [&words](const u32 address, const u32 child, const u32 parent, const u32 next) {
-			words[(address + 0x08) / 4] = child;
-			words[(address + 0x0C) / 4] = parent;
-			words[(address + 0x10) / 4] = next;
+		u32 random = 1;
+		const auto next_random = [&random](const u32 below) {
+			random = random * 1103515245 + 12345;
+			return (random >> 16) % below;
 		};
-		constexpr u32 Root = 0x40;
-		object(Root, 0x80, 0, 0);
-		object(0x80, 0, Root, 0xC0);
-		object(0xC0, 0x100, Root, 0);
-		object(0x100, 0, 0xC0, 0);
-		// It left its parent's children and still names the parent.
-		object(0x140, 0, 0xC0, 0);
-		const std::span<const u8> memory(reinterpret_cast<const u8*>(words.data()), words.size() * 4);
-		for (const u32 there : {0x80u, 0xC0u, 0x100u})
-			EXPECT_TRUE(AVPE::NativeSaveSearch::IsInTree(memory, there, Root)) << there;
-		for (const u32 gone : {0x140u, 0x180u, 0x7FFFFFF0u, Root})
-			EXPECT_FALSE(AVPE::NativeSaveSearch::IsInTree(memory, gone, Root)) << gone;
+		for (u32 round = 0; round < 60; round++)
+		{
+			// Few different words, or long runs of one, or mostly new ones; and every rest of sixteen tokens.
+			const u32 kinds = std::array{2u, 5u, 300u, 30000u}[round % 4];
+			std::vector<u16> words(round < 20 ? round : 5000 + round);
+			for (size_t at = 0; at < words.size(); at++)
+				words[at] = round % 3 == 0 && at > 0 && next_random(20) != 0 ? words[at - 1] : static_cast<u16>(next_random(kinds));
+			const std::vector<u16> stream = AVPE::SavePacking::Pack(words);
+			EXPECT_EQ(stream.front(), 0x07FF);
+			EXPECT_EQ(Unpack(stream), words) << round;
+			if (kinds < 300)
+				EXPECT_LT(stream.size(), words.size() + 20);
+		}
+	}
+
+	class MissionSaveTest : public testing::Test
+	{
+	protected:
+		static constexpr u32 Top = 0x10000;
+		static constexpr u32 Inner = 0x11000;
+		static constexpr u32 Unsaved = 0x12000;
+		static constexpr u32 SavedClass = 0x13000;
+		static constexpr u32 UnsavedClass = 0x13100;
+		static constexpr u32 Fields = 0x13200;
+		static constexpr u32 Vtable = 0x13300;
+		static constexpr u32 Table = 0x13400;
+		static constexpr u32 Row = 0x13500;
+		static constexpr u32 Entry = 0x13600;
+		static constexpr u32 Known = 0x14000;
+
+		MissionSaveTest()
+			: memory(0x400000)
+		{
+			Put(Symbol::TheFirstObject + 0x08, Top);
+			Object(Top, Inner, Symbol::TheFirstObject, 0, 0x00010003, SavedClass, 0);
+			Object(Inner, 0, Top, Unsaved, 0x00010004, SavedClass, 0x55);
+			Object(Unsaved, 0, Top, 0, 0x00010005, UnsavedClass, 0);
+			Put(SavedClass, 0xC1A55);
+			Put(SavedClass + 0x14, 0x08000000);
+			Put(SavedClass + 0x1C, Fields);
+			Put(UnsavedClass + 0x14, 0x04000000);
+			// A number, a pointer, two pointers and what has a description.
+			Field(0, 0xF1, 2, 1, 0x40);
+			Field(1, 0xF2, 4, 7, 0x44);
+			Field(2, 0xF3, 8, 9, 0x48);
+			Field(3, 0xF4, 4, 6, 0x50);
+			Put(Symbol::pSymbolTable__16CTbdFixupManager, Table);
+			Put(Table + 4, Row);
+			Put(Row, Entry);
+			Put(Entry, Known);
+			Put(Entry + 4, 0xCE);
+			Put(Known + 4, 0xDE);
+			Put(Symbol::tGameTime__10CGameTimer, 0x42);
+		}
+
+		void Put(const u32 address, const u32 value) { std::memcpy(memory.data() + address, &value, sizeof(value)); }
+		void Object(const u32 object, const u32 child, const u32 parent, const u32 next, const u32 handle, const u32 of_class, const u32 identity)
+		{
+			Put(object, Vtable);
+			Put(object + 0x08, child);
+			Put(object + 0x0C, parent);
+			Put(object + 0x10, next);
+			Put(object + 0x18, handle);
+			Put(object + 0x1C, identity);
+			Put(object + 0x24, of_class);
+			Put(Symbol::TheHandleArray__7GObject + (handle & 0xFFFF) * 4, object);
+		}
+		void Field(const u32 index, const u32 name, const u32 size, const u32 kind, const u32 offset)
+		{
+			Put(Fields + index * 12, name);
+			Put(Fields + index * 12 + 4, size | (kind << 16));
+			Put(Fields + index * 12 + 8, offset);
+		}
+		std::vector<u32> Written()
+		{
+			const std::vector<u8> bytes = AVPE::MissionSave::Write(memory);
+			std::vector<u32> words(bytes.size() / 4);
+			std::memcpy(words.data(), bytes.data(), bytes.size());
+			return words;
+		}
+
+		std::vector<u8> memory;
+	};
+
+	TEST_F(MissionSaveTest, HoldsTheObjectsWithWhatIsInThemAndTheirFields)
+	{
+		Put(Top + 0x1C, 0x77);
+		Put(Top + 0x40, 0x12345678);
+		Put(Top + 0x44, Inner);
+		Put(Top + 0x48, Known);
+		Put(Top + 0x4C, 0x15000);
+		Put(Top + 0x50, Known);
+		const std::vector<u32> words = Written();
+		ASSERT_GT(words.size(), 0x802u);
+		EXPECT_EQ(words[0], 0x42u);
+		// The handles 3 and 4 are of objects that are saved, 5 is not.
+		EXPECT_EQ(words[1], 0x18u);
+		EXPECT_EQ(words[0x801], 0x42u);
+		const std::vector<u32> objects(words.begin() + 0x802, words.end());
+		const std::vector<u32> expected{
+			0x7FEA419D, 0xC1A55, 0x77, 0x00010003,
+			/**/ 0xBADF00DE, 0xC1A55, 0x55, 0x00010004, 0xBADF00DE, 0, 0, 0,
+			/**/ 0, 0xF2, 0x08000004, 0, 0xF3, 0x08000008, 0, 0, 0xF4, 0x10000004, 0,
+			0xBADF00DE, 0, 0, 0,
+			// An object by its identity, one of the level's by its key, and one that is gone.
+			0x12345678, 0xF2, 0x04000004, 0x55, 0xF3, 0x08000008, 0xCE, 0, 0xF4, 0x10000004, 0xDE,
+			0x7FEA419D, 0, 0, 0, 0, 0};
+		EXPECT_EQ(objects, expected);
+	}
+
+	TEST_F(MissionSaveTest, GivesAnIdentityToEachSavedObjectWithoutOne)
+	{
+		using AVPE::MissionSave::Word;
+		Put(Inner + 0x1C, 0);
+		const std::vector<Word> given{{Top + 0x1C, 0x11111111}, {Inner + 0x1C, 0x11111112}, {Symbol::newlabel_999, 0x11111113}, {Symbol::init_1000, 1}};
+		EXPECT_EQ(AVPE::MissionSave::MissingIdentities(memory), given);
+		for (const Word& word : given)
+			Put(word.address, word.value);
+		EXPECT_TRUE(AVPE::MissionSave::MissingIdentities(memory).empty());
+		Put(Inner + 0x1C, 0);
+		EXPECT_EQ(AVPE::MissionSave::MissingIdentities(memory).front(), (Word{Inner + 0x1C, 0x11111113}));
+	}
+
+	TEST_F(MissionSaveTest, EveryAlarmButTheFirstRefersToIt)
+	{
+		Put(Vtable + 0x3C, Symbol::SaveEx__6GAlarmFR15CLoadSaveBuffer);
+		Put(Symbol::ActivateAlarmCount__6GAlarm, 3);
+		std::vector<u32> words = Written();
+		words.resize(words.size() - 6);
+		EXPECT_EQ(std::vector<u32>(words.end() - 7, words.end()), (std::vector<u32>{0, 0, 3, 0, 0, 0, 1}));
 	}
 
 	TEST(NativeClockTest, WritesTwoDecimalDigitsInEachByte)

@@ -148,13 +148,16 @@ namespace AVPE
 		// Its first argument, the mission's name, is never read.
 		EECallShuttle::Request save{.function = Symbol::SaveGame__8CProfileFPCcPCcii, .arguments = {profile, 0, 0, slot}};
 		save.can_execute = [read] {
-			return CanSave(read);
+			const bool can = CanSave(read);
+			NativeSaveCalls::Process().WriteBeside(can);
+			return can;
 		};
 		save.buffer.assign(title.begin(), title.end());
 		save.buffer.push_back(0);
 		save.buffer_argument = 2;
 		calls.push_back(std::move(save));
 		calls.push_back({.function = Symbol::GameName__8CProfileFi, .arguments = {profile, ~u64{0}, 0, 0}, .can_execute = [read, slot, outcome] {
+							 NativeSaveCalls::Process().WriteBeside(false);
 							 outcome->store(IsListed(read, slot) ? Outcome::Done : Outcome::Failed);
 							 return true;
 						 }});
@@ -273,6 +276,14 @@ namespace AVPE
 			return;
 		const bool automatic = m_work == Work::Autosaving;
 		const bool saving = m_work == Work::Saving || automatic;
+		if (saving && outcome == Outcome::Done)
+		{
+			const std::optional<bool> written = NativeSaveCalls::Process().Written();
+			if (!written.has_value())
+				return;
+			if (!*written)
+				outcome = Outcome::Failed;
+		}
 		m_work = Work::None;
 		if (outcome == Outcome::Done && !saving)
 		{

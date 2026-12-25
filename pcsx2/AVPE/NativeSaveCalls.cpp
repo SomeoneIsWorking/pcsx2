@@ -3,6 +3,7 @@
 #include "AVPE/NativeSaveCalls.h"
 
 #include "AVPE/GuestObjects.h"
+#include "AVPE/MissionSave.h"
 #include "vtlb.h"
 
 #include <algorithm>
@@ -85,6 +86,7 @@ namespace AVPE
 
 	void NativeSaveCalls::Use(std::filesystem::path root)
 	{
+		Finish();
 		m_folder.emplace(std::move(root));
 		m_result.reset();
 		m_listed.clear();
@@ -121,14 +123,17 @@ namespace AVPE
 		switch (pc)
 		{
 			case Symbol::sceMcOpen:
+				Finish();
 				return m_folder->Open(ReadName(guest, arguments[2]), arguments[3]);
 			case Symbol::sceMcClose:
-				return m_folder->Close(static_cast<s32>(arguments[0]));
+				return Close(static_cast<s32>(arguments[0]));
 			case Symbol::sceMcSeek:
 				return m_folder->Seek(static_cast<s32>(arguments[0]), static_cast<s32>(arguments[1]), arguments[2]);
 			case Symbol::sceMcMkdir:
+				Finish();
 				return m_folder->MakeFolder(ReadName(guest, arguments[2]));
 			case Symbol::sceMcDelete:
+				Finish();
 				return m_folder->Delete(ReadName(guest, arguments[2]));
 			case Symbol::sceMcGetDir:
 				return List(arguments, guest);
@@ -161,11 +166,53 @@ namespace AVPE
 		}
 	}
 
+	const NativeSaveFolder* NativeSaveCalls::Folder()
+	{
+		Finish();
+		return m_folder.has_value() ? &*m_folder : nullptr;
+	}
+
+	void NativeSaveCalls::KeepMission(const std::span<const u8> begun, const std::span<const u8> memory)
+	{
+		Finish();
+		m_begun.emplace(begun.begin(), begun.end());
+		m_copy.assign(memory.begin(), memory.end());
+	}
+
+	std::optional<bool> NativeSaveCalls::Written() const
+	{
+		const Beside written = m_written.load();
+		return written == Beside::Writing ? std::nullopt : std::optional(written == Beside::Written);
+	}
+
+	void NativeSaveCalls::Finish()
+	{
+		if (m_writing.valid())
+			m_writing.get();
+	}
+
+	s32 NativeSaveCalls::Close(const s32 file)
+	{
+		if (!m_begun.has_value())
+			return m_folder->Close(file);
+		std::function<s32()> write = m_folder->Release(file, [this, begun = *std::exchange(m_begun, std::nullopt)](std::vector<u8>& bytes) {
+			bytes = MissionSave::SlotOf(std::span(bytes).first(std::min(bytes.size(), MissionSave::RecordSize)), begun, m_copy);
+		});
+		if (!m_beside)
+			return write();
+		m_written.store(Beside::Writing);
+		m_writing = std::async(std::launch::async, [this, write = std::move(write)] {
+			m_written.store(write() == 0 ? Beside::Written : Beside::Failed);
+		});
+		return 0;
+	}
+
 	s32 NativeSaveCalls::List(const Arguments& arguments, const Guest& guest)
 	{
 		const bool continues = arguments[3] != 0;
 		if (!continues)
 		{
+			Finish();
 			m_listed = m_folder->List(ReadName(guest, arguments[2]));
 			m_next_listed = 0;
 		}

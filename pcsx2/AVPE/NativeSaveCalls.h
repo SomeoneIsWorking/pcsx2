@@ -8,8 +8,11 @@
 #include "common/Pcsx2Defs.h"
 
 #include <array>
+#include <atomic>
 #include <filesystem>
+#include <future>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -37,8 +40,17 @@ namespace AVPE
 		// Host thread, before the game runs; without it the library is left alone.
 		void Use(std::filesystem::path root);
 		bool ShouldInstrumentEePc(u32 pc) const;
-		// CPU thread; null without one.
-		const NativeSaveFolder* Folder() const { return m_folder.has_value() ? &*m_folder : nullptr; }
+		// CPU thread; null without one. Waits for a save that is still being written.
+		const NativeSaveFolder* Folder();
+		// Before the first mission is kept: taking this much from the system then would hold a frame up.
+		void MakeRoom(size_t memory) { m_copy.resize(memory); }
+		// EE thread, where the game would write its mission after what it has `begun` with: takes a copy of the mission, which
+		// goes into the file the game closes next.
+		void KeepMission(std::span<const u8> begun, std::span<const u8> memory);
+		// CPU thread: whether the game goes on while a mission is written. Else its Close waits and tells how it went.
+		void WriteBeside(bool beside) { m_beside = beside; }
+		// How the last mission written beside the game went; nothing while it is being written.
+		std::optional<bool> Written() const;
 		// EE thread: makes the calls return at once; what they return is Answer's. Messages about them no longer wait.
 		static void Install(const Guest& guest);
 		// EE thread, at a call's first instruction.
@@ -47,6 +59,16 @@ namespace AVPE
 		static NativeSaveCalls& Process();
 
 	private:
+		// A save the game does not wait for.
+		enum class Beside : u8
+		{
+			Writing,
+			Written,
+			Failed,
+		};
+
+		void Finish();
+		s32 Close(s32 file);
 		s32 Start(u32 pc, const Arguments& arguments, const Guest& guest);
 		s32 List(const Arguments& arguments, const Guest& guest);
 
@@ -55,5 +77,13 @@ namespace AVPE
 		std::optional<s32> m_result;
 		std::vector<NativeSaveFolder::Entry> m_listed;
 		size_t m_next_listed = 0;
+
+		// The game's memory as it was, kept for the next save too.
+		std::vector<u8> m_copy;
+		std::optional<std::vector<u8>> m_begun;
+		bool m_beside = false;
+		std::atomic<Beside> m_written{Beside::Written};
+		// Uses the copy, so it is the first to go.
+		std::future<void> m_writing;
 	};
 } // namespace AVPE

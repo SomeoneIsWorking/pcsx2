@@ -34,8 +34,8 @@
 #include "AVPE/NativeDragSelect.h"
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativePromptTrace.h"
+#include "AVPE/MissionSave.h"
 #include "AVPE/NativeSaveCalls.h"
-#include "AVPE/NativeSaveSearch.h"
 #include "AVPE/NativeTbdText.h"
 #include "AVPE/NativeTitleTransition.h"
 #include "AVPE/NativeWideView.h"
@@ -174,14 +174,30 @@ namespace AVPE::NativeEeExecutionHooks
 			}
 		}
 
+		void KeepMission()
+		{
+			const std::span<const u8> memory(eeMem->Main, Ps2MemSize::MainRam);
+			for (const MissionSave::Word& given : MissionSave::MissingIdentities(memory))
+				vtlb_memSafeWriteBytes(given.address, &given.value, sizeof(given.value));
+			// CLoadSaveBuffer: its bytes, and the end of what it holds.
+			std::array<u32, 2> buffer{};
+			vtlb_memSafeReadBytes(cpuRegs.GPR.n.a0.UL[0], buffer.data(), sizeof(buffer));
+			std::vector<u8> begun(std::min(buffer[1] - buffer[0], 0x10000u));
+			vtlb_memSafeReadBytes(buffer[0], begun.data(), static_cast<u32>(begun.size()));
+			NativeSaveCalls::Process().KeepMission(begun, memory);
+		}
+
 		void AnswerSaveCall(const u32 pc)
 		{
 			if (pc == NativeSaveCalls::StartPc)
 			{
 				NativeSaveCalls::Install(NativeSaveCalls::Guest::Live());
-				NativeSaveSearch::Install();
 				NativeClock::Install();
 				const auto write_word = [](const u32 address, const u32 word) { vtlb_memSafeWriteBytes(address, &word, sizeof(word)); };
+				// jr $ra; daddu $v0, $zero, $zero: the PC writes the mission.
+				write_word(MissionSave::SavePc, 0x03E00008);
+				write_word(MissionSave::SavePc + 4, 0x0000102D);
+				NativeSaveCalls::Process().MakeRoom(Ps2MemSize::MainRam);
 				TextureGate::Install(write_word);
 				if (GuestClock::IsDeviceSpeed())
 					DrawListWait::Install(write_word);
@@ -224,7 +240,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
 		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
-		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
+		       pc == MissionSave::SavePc || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
@@ -247,7 +263,9 @@ namespace AVPE::NativeEeExecutionHooks
 		if (DrawnPlaces::ShouldInstrumentEePc(pc))
 		{
 			PlaceObjects(pc);
-			return;
+			// A save holds the objects where they are, not where they are drawn, so it is made after this.
+			if (pc != MissionSave::SavePc)
+				return;
 		}
 		if (LoadPace::ShouldInstrumentEePc(pc))
 			LoadPace::Process().ObserveEeExecution(pc);
@@ -260,9 +278,9 @@ namespace AVPE::NativeEeExecutionHooks
 			AnswerSaveCall(pc);
 			return;
 		}
-		if (NativeSaveSearch::ShouldInstrumentEePc(pc))
+		if (pc == MissionSave::SavePc)
 		{
-			NativeSaveSearch::Answer(pc);
+			KeepMission();
 			return;
 		}
 		if (pc == NativeClock::LocalTimePc)

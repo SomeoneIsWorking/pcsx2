@@ -97,9 +97,10 @@ set(pcsx2Sources
 	AVPE/NativeProfileName.cpp
 	AVPE/NativeCameraOrbit.cpp
 	AVPE/NativeSaveCalls.cpp
+	AVPE/MissionSave.cpp
+	AVPE/SavePacking.cpp
 	AVPE/NativeSaveFolder.cpp
 	AVPE/NativeSaveImport.cpp
-	AVPE/NativeSaveSearch.cpp
 	AVPE/NativeClock.cpp
 	AVPE/KeyBindings.cpp
 	AVPE/DrawnPlaces.cpp
