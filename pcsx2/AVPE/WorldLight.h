@@ -22,6 +22,10 @@ namespace AVPE
 	class WorldLight final
 	{
 	public:
+		static inline constexpr WorldCamera::Direction Up{0.0f, 0.0f, 1.0f};
+		// The way to the light, the same all over a mission: up, and to the left and behind as it begins, so that shadows fall to the front.
+		static inline constexpr WorldCamera::Direction Light{-0.451f, -0.634f, 0.628f};
+
 		struct Draw
 		{
 			// In perspective and tested against the depth.

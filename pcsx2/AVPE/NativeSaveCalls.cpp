@@ -123,7 +123,9 @@ namespace AVPE
 		switch (pc)
 		{
 			case Symbol::sceMcOpen:
-				Finish();
+				// A new file takes nothing from the disk, so the game need not wait for the one it closed before.
+				if ((arguments[3] & NativeSaveFolder::OpenAnew) == 0)
+					Finish();
 				return m_folder->Open(ReadName(guest, arguments[2]), arguments[3]);
 			case Symbol::sceMcClose:
 				return Close(static_cast<s32>(arguments[0]));
@@ -174,15 +176,22 @@ namespace AVPE
 
 	void NativeSaveCalls::KeepMission(const std::span<const u8> begun, const std::span<const u8> memory)
 	{
-		Finish();
+		if (m_copy_unwritten)
+			Finish();
 		m_begun.emplace(begun.begin(), begun.end());
 		m_copy.assign(memory.begin(), memory.end());
 	}
 
+	void NativeSaveCalls::WriteBeside(const bool beside)
+	{
+		m_beside = beside;
+		if (beside)
+			m_failed = false;
+	}
+
 	std::optional<bool> NativeSaveCalls::Written() const
 	{
-		const Beside written = m_written.load();
-		return written == Beside::Writing ? std::nullopt : std::optional(written == Beside::Written);
+		return m_unwritten != 0 ? std::nullopt : std::optional(!m_failed);
 	}
 
 	void NativeSaveCalls::Finish()
@@ -193,16 +202,32 @@ namespace AVPE
 
 	s32 NativeSaveCalls::Close(const s32 file)
 	{
-		if (!m_begun.has_value())
-			return m_folder->Close(file);
-		std::function<s32()> write = m_folder->Release(file, [this, begun = *std::exchange(m_begun, std::nullopt)](std::vector<u8>& bytes) {
-			bytes = MissionSave::SlotOf(std::span(bytes).first(std::min(bytes.size(), MissionSave::RecordSize)), begun, m_copy);
-		});
+		const bool mission = m_begun.has_value();
+		NativeSaveFolder::Change change;
+		if (mission)
+		{
+			change = [this, begun = *std::exchange(m_begun, std::nullopt)](std::vector<u8>& bytes) {
+				bytes = MissionSave::SlotOf(std::span(bytes).first(std::min(bytes.size(), MissionSave::RecordSize)), begun, m_copy);
+			};
+		}
+		std::function<s32()> write = m_folder->Release(file, std::move(change));
 		if (!m_beside)
+		{
+			Finish();
 			return write();
-		m_written.store(Beside::Writing);
-		m_writing = std::async(std::launch::async, [this, write = std::move(write)] {
-			m_written.store(write() == 0 ? Beside::Written : Beside::Failed);
+		}
+		// The profile's record too: the disk can be busy for a tenth of a second and more.
+		m_unwritten++;
+		if (mission)
+			m_copy_unwritten = true;
+		m_writing = std::async(std::launch::async, [this, mission, before = std::move(m_writing), write = std::move(write)] {
+			if (before.valid())
+				before.wait();
+			if (write() != 0)
+				m_failed = true;
+			if (mission)
+				m_copy_unwritten = false;
+			m_unwritten--;
 		});
 		return 0;
 	}

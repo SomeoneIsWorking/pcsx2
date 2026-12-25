@@ -47,9 +47,9 @@ namespace AVPE
 		// EE thread, where the game would write its mission after what it has `begun` with: takes a copy of the mission, which
 		// goes into the file the game closes next.
 		void KeepMission(std::span<const u8> begun, std::span<const u8> memory);
-		// CPU thread: whether the game goes on while a mission is written. Else its Close waits and tells how it went.
-		void WriteBeside(bool beside) { m_beside = beside; }
-		// How the last mission written beside the game went; nothing while it is being written.
+		// CPU thread: whether the game goes on while the files it closes are written. Else its Close waits and tells how it went.
+		void WriteBeside(bool beside);
+		// How the files written beside the game went since then; nothing while one is being written.
 		std::optional<bool> Written() const;
 		// EE thread: makes the calls return at once; what they return is Answer's. Messages about them no longer wait.
 		static void Install(const Guest& guest);
@@ -59,14 +59,6 @@ namespace AVPE
 		static NativeSaveCalls& Process();
 
 	private:
-		// A save the game does not wait for.
-		enum class Beside : u8
-		{
-			Writing,
-			Written,
-			Failed,
-		};
-
 		void Finish();
 		s32 Close(s32 file);
 		s32 Start(u32 pc, const Arguments& arguments, const Guest& guest);
@@ -82,8 +74,11 @@ namespace AVPE
 		std::vector<u8> m_copy;
 		std::optional<std::vector<u8>> m_begun;
 		bool m_beside = false;
-		std::atomic<Beside> m_written{Beside::Written};
-		// Uses the copy, so it is the first to go.
+		// Files closed and not written yet, whether one of them is the mission in the copy, and whether one went wrong.
+		std::atomic<u32> m_unwritten{0};
+		std::atomic<bool> m_copy_unwritten{false};
+		std::atomic<bool> m_failed{false};
+		// The last of them, which waits for those before it. Uses the copy, so it is the first to go.
 		std::future<void> m_writing;
 	};
 } // namespace AVPE

@@ -9,7 +9,7 @@
 
 namespace AVPE
 {
-	// The camera of a mission, in the units and directions of the world.
+	// The camera of a mission, in the units and directions of the world, whose third axis is up: turning goes around it.
 	struct WorldCamera
 	{
 		using Direction = std::array<float, 3>;
@@ -17,11 +17,12 @@ namespace AVPE
 		static inline constexpr u32 WorldToClip = 0x003C66A0 + 0xC0;
 
 		Direction right{};
-		Direction up{};
+		// Down the picture.
+		Direction down{};
 		Direction forward{};
 		// How many half pictures a thing as wide as it is far away covers.
-		float across = 0.0f;
-		float down = 0.0f;
+		float zoom_across = 0.0f;
+		float zoom_down = 0.0f;
 
 		// From the guest's row-vector matrix; nothing for one that is not a camera's.
 		static std::optional<WorldCamera> FromMatrix(const std::array<float, 16>& matrix);
