@@ -2053,6 +2053,7 @@ mVUop(mVU_XGKICK)
 
 void condEvilBranch(mV, a64::Condition JMPcc)
 {
+	armAsm->Sxth(gprT1.W(), gprT1.W()); // the registers have 16 bits
 	if (mVUlow.badBranch)
 	{
 		mvuStr32(&mVU.branch, gprT1);
