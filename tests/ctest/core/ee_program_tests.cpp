@@ -352,6 +352,21 @@ TEST_F(EeProgram, Cycles)
 	EXPECT_EQ(Cycles(loop), 96u);
 }
 
+#ifdef ARCH_ARM64
+// On x86 a block ends where one begins that exists, and the clock depends on what was thrown away before.
+TEST_F(EeProgram, OtherBlocksDoNotMoveTheClock)
+{
+	const Words words(16, Addu(V0, V0, V1));
+	for (const u32 within : {3u, 7u, 12u})
+	{
+		SCOPED_TRACE(within);
+		const u32 pc = machine->Place(words);
+		machine->RunRecompiler(pc + within * 4, start);
+		EXPECT_EQ(Cycles(machine->RunRecompiler(pc, start)), 40u);
+	}
+}
+#endif
+
 TEST_F(EeProgram, TheCounterGoesOnWithinABlock)
 {
 	Words words{Mfc0(V0, 9)};

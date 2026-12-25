@@ -1038,10 +1038,10 @@ static void FindEnd(const u32 startpc)
 		s_end = pc;
 		if (isBreakpointNeeded(pc) != 0)
 			return;
-		// An observed address starts a block, for the cycle count to be right there. A page's end ends it, and so does a
-		// block that exists.
-		if (pc != startpc && (AVPE::NativeEeExecutionHooks::ShouldInstrumentEePc(pc) || (pc & 0xffc) == 0 ||
-								 *recPtrToBlock(pc) != reinterpret_cast<uptr>(JITCompile)))
+		// An observed address starts a block, for the cycle count to be right there. A page's end ends it. A block that
+		// exists does not, as it does on x86: each block rounds its cycles, so the PS2's clock would depend on which blocks
+		// were thrown away before, and that on the size of this computer's pages.
+		if (pc != startpc && (AVPE::NativeEeExecutionHooks::ShouldInstrumentEePc(pc) || (pc & 0xffc) == 0))
 		{
 			return;
 		}
@@ -1295,7 +1295,7 @@ static void recRecompile(const u32 startpc)
 
 	if (!s_over)
 	{
-		// Split by its size, a page's end or the next block. A short one leaves the event test to that.
+		// Split by a page's end, an observed address or a loop. A short one leaves the event test to that.
 		if ((s_pc - startpc) / 4 > 6)
 		{
 			EmitExit(s_pc);
