@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/FinishedPicture.h"
 #include "GS/GS.h"
 #include "GS/GSGL.h"
 #include "GS/GSPerfMon.h"
@@ -198,6 +199,8 @@ bool GSDeviceVK::SelectInstanceExtensions(ExtensionList* extension_list, const W
 	if (wi.type == WindowInfo::Type::MacOS && !SupportsExtension(VK_EXT_METAL_SURFACE_EXTENSION_NAME, true))
 		return false;
 #endif
+	if (wi.type == WindowInfo::Type::Headless && !SupportsExtension(VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME, true))
+		return false;
 
 	// VK_EXT_debug_utils
 	if (enable_debug_utils && !SupportsExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME, false))
@@ -2525,11 +2528,28 @@ void GSDeviceVK::EndPresent()
 	VkCommandBuffer cmdbuffer = GetCurrentCommandBuffer();
 	vkCmdEndRenderPass(cmdbuffer);
 	m_is_presenting = false;
-	m_swap_chain->GetCurrentTexture()->TransitionToLayout(cmdbuffer, GSTextureVK::Layout::PresentSrc);
+	GSTextureVK* const shown = m_swap_chain->GetCurrentTexture();
+	const GSVector4i whole(0, 0, shown->GetWidth(), shown->GetHeight());
+	std::unique_ptr<GSDownloadTextureVK> copy;
+	if (AVPE::FinishedPicture::Process().IsAsked())
+		copy = GSDownloadTextureVK::Create(whole.z, whole.w, shown->GetFormat());
+	if (copy)
+		copy->CopyFromTexture(whole, shown, whole, 0, true);
+	shown->TransitionToLayout(cmdbuffer, GSTextureVK::Layout::PresentSrc);
 	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
 
 	SubmitCommandBuffer(m_swap_chain.get());
 	MoveToNextCommandBuffer();
+
+	if (copy)
+	{
+		copy->Flush();
+		if (copy->Map(whole))
+		{
+			AVPE::FinishedPicture::Process().Give(copy->GetMapPointer(), copy->GetMapPitch(), whole.z, whole.w,
+				shown->GetVkFormat() == VK_FORMAT_B8G8R8A8_UNORM);
+		}
+	}
 
 	InvalidateCachedState();
 }
@@ -4680,7 +4700,13 @@ void GSDeviceVK::RenderImGui()
 
 		u32 vertex_offset;
 		{
+#ifdef __APPLE__
+			// The card of a virtual Mac loses the corners of an indexed draw that start at 65536 or later, by Metal alone too, and on
+			// macOS 26 those of the first frames: so each corner is put where it is drawn, and no index is needed.
+			const u32 size = sizeof(ImDrawVert) * static_cast<u32>(cmd_list->IdxBuffer.Size);
+#else
 			const u32 size = sizeof(ImDrawVert) * static_cast<u32>(cmd_list->VtxBuffer.Size);
+#endif
 			if (!m_vertex_stream_buffer.ReserveMemory(size, sizeof(ImDrawVert)))
 			{
 				Console.Warning("VK: Skipping ImGui draw because of no vertex buffer space");
@@ -4688,12 +4714,23 @@ void GSDeviceVK::RenderImGui()
 			}
 
 			vertex_offset = m_vertex_stream_buffer.GetCurrentOffset() / sizeof(ImDrawVert);
+#ifdef __APPLE__
+			ImDrawVert* const corners = reinterpret_cast<ImDrawVert*>(m_vertex_stream_buffer.GetCurrentHostPointer());
+			for (const ImDrawCmd& cmd : cmd_list->CmdBuffer)
+			{
+				for (u32 i = cmd.IdxOffset; i < cmd.IdxOffset + cmd.ElemCount; i++)
+					corners[i] = cmd_list->VtxBuffer[cmd.VtxOffset + cmd_list->IdxBuffer[i]];
+			}
+#else
 			std::memcpy(m_vertex_stream_buffer.GetCurrentHostPointer(), cmd_list->VtxBuffer.Data, size);
+#endif
 			m_vertex_stream_buffer.CommitMemory(size);
 		}
 
+#ifndef __APPLE__
 		static_assert(sizeof(ImDrawIdx) == sizeof(u16));
 		IASetIndexBuffer(cmd_list->IdxBuffer.Data, cmd_list->IdxBuffer.Size);
+#endif
 
 		for (int cmd_i = 0; cmd_i < cmd_list->CmdBuffer.Size; cmd_i++)
 		{
@@ -4713,8 +4750,12 @@ void GSDeviceVK::RenderImGui()
 
 			if (ApplyUtilityState())
 			{
+#ifdef __APPLE__
+				vkCmdDraw(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, vertex_offset + pcmd->IdxOffset, 0);
+#else
 				vkCmdDrawIndexed(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, m_index.start + pcmd->IdxOffset,
 					vertex_offset + pcmd->VtxOffset, 0);
+#endif
 			}
 		}
 

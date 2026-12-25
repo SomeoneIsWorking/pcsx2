@@ -59,8 +59,9 @@ namespace AVPE
 		return fast;
 	}
 
-	void LoadPace::RenderSign(const float width, const float height) const
+	void LoadPace::RenderSign(const float width, const float height)
 	{
+		m_has_picture.store(true, std::memory_order_relaxed);
 		if (!IsStarting())
 			return;
 		constexpr const char* Sign = "Loading";

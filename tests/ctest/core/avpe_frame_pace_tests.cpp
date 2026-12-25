@@ -107,6 +107,14 @@ namespace
 		EXPECT_EQ(pace.TimeToReach(0.032f), 0.032f);
 	}
 
+	TEST(FramePace, ARunThatRepeatsItselfIgnoresASlowPc)
+	{
+		FramePace pace;
+		pace.IgnoreHost();
+		PlaySeconds(pace, 5, 1.0 / 5.0, 30);
+		EXPECT_EQ(pace.TimeToReach(0.032f), 0.032f);
+	}
+
 	TEST(FramePace, LooksGoBeforeFramesWhereTheGraphicsCardIsSlow)
 	{
 		FramePace pace;

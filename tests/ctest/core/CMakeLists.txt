@@ -53,12 +53,23 @@ add_pcsx2_test(core_test
 	avpe_runtime_config_tests.cpp
 	avpe_game_disc_files_tests.cpp
 	avpe_native_asset_store_tests.cpp
+	ee_block_tests.cpp
+	ee_program_tests.cpp
+	iop_program_tests.cpp
+	vu_program_tests.cpp
+	console_rom_tests.cpp
+	loading_sign_tests.cpp
+	game_run_tests.cpp
+	world_look_tests.cpp
+	WholeConsole.cpp
+	WholeConsole.h
 	upstream_fix_tests.cpp
 	EeMachine.cpp
 	EeMachine.h
 	patch_tests.cpp
 	MockMemoryInterface.h
 	StubHost.cpp
+	StubHost.h
 )
 set_target_properties(core_test PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -72,6 +83,15 @@ endif()
 target_compile_definitions(core_test PRIVATE
 	AVPE_TEST_SCRATCH_ROOT="${avpe_test_data}"
 	AVPE_TEST_RESOURCES="${avpe_test_resources}")
+
+if(APPLE)
+	target_sources(core_test PRIVATE TestWindow.h TestWindow.mm)
+	set_source_files_properties(TestWindow.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
+
+if(ARCH_ARM64)
+	target_sources(core_test PRIVATE arm64_emit_test.cpp)
+endif()
 
 set(multi_isa_sources
 	GS/swizzle_test_main.cpp

@@ -125,7 +125,6 @@ public:
 	void EmitLoadLiteral(const vixl::aarch64::CPURegister& reg, const u8* literal) const;
 
 private:
-	__fi u32 GetRemainingCapacity() const { return m_capacity - m_used; }
 
 	struct u128_hash
 	{

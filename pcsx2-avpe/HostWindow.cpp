@@ -12,6 +12,10 @@
 
 #include "pcsx2-avpe/HostBackend.h"
 #include "pcsx2-avpe/RenderSurface.h"
+#ifdef __APPLE__
+#include "AVPE/LoadPace.h"
+#include "pcsx2-avpe/mac/StartingSign.h"
+#endif
 
 #include "common/Assertions.h"
 
@@ -59,6 +63,10 @@ namespace AVPE
 			NativeProfileName::Process().Tick();
 			QuickSave::Process().Tick();
 			SettingsPage::Process().Tick();
+#ifdef __APPLE__
+			if (LoadPace::Process().HasPicture())
+				StartingSign::Hide();
+#endif
 		});
 		m_input_timer.start();
 		m_backend.ConnectWindow(*this);
@@ -109,6 +117,10 @@ namespace AVPE
 		m_backend.ConnectRenderSurface(*m_surface);
 		fullscreen ? showFullScreen() : showNormal();
 		QGuiApplication::sync();
+#ifdef __APPLE__
+		if (!LoadPace::Process().HasPicture())
+			StartingSign::Show(m_surface->winId());
+#endif
 	}
 
 	void HostWindow::ReleaseRenderWindow()
@@ -121,6 +133,9 @@ namespace AVPE
 		if (!m_surface_container)
 			return;
 
+#ifdef __APPLE__
+		StartingSign::Hide();
+#endif
 		takeCentralWidget();
 		m_surface_container->deleteLater();
 		m_surface_container = nullptr;

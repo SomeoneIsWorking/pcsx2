@@ -147,8 +147,15 @@ void armDisassembleAndDumpCode(const void* ptr, size_t size)
 #endif
 }
 
+// VIXL may put its literal pool before the next instruction. Whoever computes a distance from here lets it do so first.
+static void armSettlePosition()
+{
+	armAsm->EnsureEmitPoolsFor(8 * a64::kInstructionSize);
+}
+
 void armEmitJmp(const void* ptr, bool force_inline)
 {
+	armSettlePosition();
 	s64 displacement = GetPCDisplacement(armGetCurrentCodePointer(), ptr);
 	bool use_blr = !vixl::IsInt26(displacement);
 	if (use_blr && armConstantPool && !force_inline)
@@ -174,6 +181,7 @@ void armEmitJmp(const void* ptr, bool force_inline)
 
 void armEmitCall(const void* ptr, bool force_inline)
 {
+	armSettlePosition();
 	s64 displacement = GetPCDisplacement(armGetCurrentCodePointer(), ptr);
 	bool use_blr = !vixl::IsInt26(displacement);
 	if (use_blr && armConstantPool && !force_inline)
@@ -199,6 +207,7 @@ void armEmitCall(const void* ptr, bool force_inline)
 
 void armEmitCbnz(const vixl::aarch64::Register& reg, const void* ptr)
 {
+	armSettlePosition();
 	const s64 jump_distance =
 		static_cast<s64>(reinterpret_cast<intptr_t>(ptr) - reinterpret_cast<intptr_t>(armGetCurrentCodePointer()));
 	//pxAssert(Common::IsAligned(jump_distance, 4));
@@ -222,6 +231,7 @@ void armEmitCbnz(const vixl::aarch64::Register& reg, const void* ptr)
 
 void armEmitCondBranch(a64::Condition cond, const void* ptr)
 {
+	armSettlePosition();
 	const s64 jump_distance =
 		static_cast<s64>(reinterpret_cast<intptr_t>(ptr) - reinterpret_cast<intptr_t>(armGetCurrentCodePointer()));
 	//pxAssert(Common::IsAligned(jump_distance, 4));
@@ -248,6 +258,7 @@ void armMoveAddressToReg(const vixl::aarch64::Register& reg, const void* addr)
 {
 	// psxAsm->Mov(reg, static_cast<u64>(reinterpret_cast<uintptr_t>(addr)));
 	pxAssert(reg.IsX());
+	armSettlePosition();
 
 	const void* current_code_ptr_page = reinterpret_cast<const void*>(
 		reinterpret_cast<uintptr_t>(armGetCurrentCodePointer()) & ~static_cast<uintptr_t>(0xFFF));
@@ -437,10 +448,10 @@ u8* ArmConstantPool::GetLiteral(const u128& value)
 	if (it != m_literals.end())
 		return m_base_ptr + it->second;
 
-	if (GetRemainingCapacity() < 8)
+	const u32 offset = Common::AlignUpPow2(m_used, 16);
+	if (offset + sizeof(value) > m_capacity)
 		return nullptr;
 
-	const u32 offset = Common::AlignUpPow2(m_used, 16);
 	std::memcpy(&m_base_ptr[offset], &value, sizeof(value));
 	m_used = offset + sizeof(value);
 	return m_base_ptr + offset;
