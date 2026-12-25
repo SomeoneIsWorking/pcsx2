@@ -7,6 +7,8 @@
 #include "pcsx2/Memory.h"
 #include "pcsx2/VUmicro.h"
 
+#include "common/FPControl.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -617,6 +619,7 @@ namespace
 	// A case knows nothing of those before it: what is on its way in the units, and their memory, counts too.
 	std::string RunAlone(const Case& one)
 	{
+		FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR); // the units change it only where theirs differs
 		CpuMicroVU0.Reset();
 		CpuMicroVU1.Reset();
 		Random random(0);

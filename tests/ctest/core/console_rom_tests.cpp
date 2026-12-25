@@ -99,6 +99,7 @@ namespace
 		settings.ClearSection("Hotkeys");
 		settings.SetBoolValue("MemoryCards", "Slot1_Enable", false);
 		settings.SetBoolValue("MemoryCards", "Slot2_Enable", false);
+		settings.SetBoolValue("Logging", "EnableSystemConsole", true);
 		settings.SetBoolValue("Logging", "EnableEEConsole", true);
 		settings.SetBoolValue("Logging", "EnableIOPConsole", true);
 		VMManager::Internal::LoadStartupSettings();
@@ -149,12 +150,12 @@ TEST(ConsoleRom, StartsUpToItsPicture)
 	VMManager::Internal::CPUThreadShutdown();
 	Log::SetHostOutputLevel(LOGLEVEL_NONE, nullptr);
 
-	ASSERT_EQ(started, VMBootResult::StartupSuccess) << error.GetDescription() << "\n" << s_said;
-	EXPECT_TRUE(Said("[openbios:ee] OpenPS2BIOS")) << s_said;
-	EXPECT_TRUE(Said("[openbios:iop] ready")) << s_said;
-	EXPECT_FALSE(Said("fatal")) << s_said;
-	EXPECT_FALSE(Said("unsupported")) << s_said;
+	ASSERT_EQ(started, VMBootResult::StartupSuccess) << error.GetDescription();
+	EXPECT_TRUE(Said("[openbios:ee] OpenPS2BIOS"));
+	EXPECT_TRUE(Said("[openbios:osd] drive")); // which the second processor tells it
+	EXPECT_FALSE(Said("fatal"));
+	EXPECT_FALSE(Said("unsupported"));
 	EXPECT_GT(colours, 2u) << "nothing was drawn";
 	EXPECT_TRUE(std::filesystem::exists(s_picture));
-	std::printf("%zu colours\n%s", colours, s_said.c_str());
+	std::printf("%zu colours\n", colours);
 }
