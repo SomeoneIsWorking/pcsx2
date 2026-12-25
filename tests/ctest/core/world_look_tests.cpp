@@ -172,33 +172,42 @@ namespace
 		AVPE::WorldLight& light = AVPE::WorldLight::Process();
 		light.TurnOn(look, look);
 		light.EndFrame();
+		const auto begin = std::chrono::steady_clock::now();
 		if (look)
 			ASSERT_TRUE(g_gs_device->PrepareWorldPasses());
 		GSTexture* const colour = g_gs_device->CreateRenderTarget(Width, Height, GSTexture::Format::Color);
 		GSTexture* const depth = g_gs_device->CreateDepthStencil(Width, Height);
 		GSTexture* const texture = Pattern();
 		const std::vector<Sheet> world = World();
-		g_gs_device->SetGPUTimingEnabled(true);
+		const bool timed = g_gs_device->SetGPUTimingEnabled(true);
 		const std::unique_ptr<GSDownloadTexture> finished = g_gs_device->CreateDownloadTexture(1, 1, GSTexture::Format::Color);
-		constexpr int Frames = 300;
-		const auto start = std::chrono::steady_clock::now();
+		// The first have the shaders compiled.
+		constexpr int Early = 60, Frames = 300;
+		auto start = begin;
 		float busy = 0.0f;
-		for (int frame = 0; frame < Frames; frame++)
+		for (int frame = -Early; frame < Frames; frame++)
 		{
+			if (frame == 0)
+			{
+				start = std::chrono::steady_clock::now();
+				busy = 0.0f;
+			}
 			g_gs_device->ClearRenderTarget(colour, 0xFF201810);
 			g_gs_device->ClearDepth(depth, 0.0f);
 			for (const Sheet& sheet : world)
 				DrawSheet(sheet, colour, depth, texture, look);
 			light.EndFrame();
-			if (frame % 10 == 9)
+			if ((frame + Early) % 10 == 9)
 			{
 				finished->CopyFromTexture(GSVector4i(0, 0, 1, 1), colour, GSVector4i(0, 0, 1, 1), 0);
 				finished->Flush();
 				busy += g_gs_device->GetAndResetAccumulatedGPUTime();
 			}
 		}
-		const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-		std::printf("world look %d: %.3f ms a frame, the graphics card %.3f\n", look, took / Frames, busy / Frames);
+		using Milliseconds = std::chrono::duration<double, std::milli>;
+		const double took = Milliseconds(std::chrono::steady_clock::now() - start).count();
+		std::printf("world look %d: %.3f ms a frame, the graphics card %.3f%s; the first %d took %.0f ms\n", look, took / Frames, busy / Frames,
+			timed ? "" : " (it has no clock)", Early, Milliseconds(start - begin).count());
 		EXPECT_TRUE(colour->Save(picture.string()));
 		for (GSTexture* const one : {colour, depth, texture})
 			g_gs_device->Recycle(one);
