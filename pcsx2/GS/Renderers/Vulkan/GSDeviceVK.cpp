@@ -3837,6 +3837,9 @@ void GSDeviceVK::ClearSamplerCache()
 	m_linear_sampler = GetSampler(GSHWDrawConfig::SamplerSelector::Linear());
 	m_utility_sampler = m_point_sampler;
 	m_tfx_sampler = m_point_sampler;
+
+	// AVP:E: the texture filter changed, and the pipelines' keys hold it.
+	StartPreparedPipelines();
 }
 
 static void AddMacro(std::stringstream& ss, const char* name, int value)

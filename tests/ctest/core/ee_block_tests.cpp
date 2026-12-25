@@ -413,8 +413,6 @@ namespace
 			const u32 value = start.fpu.fpr[fpr].UL;
 			return (value & 0x7F800000) == 0;
 		};
-		if (opcode == 0x26) // LWR clears the upper word; upstream 29ea20f06
-			return true;
 		if ((opcode == 0 || opcode == 0x1C) && function == 0x1A && ((word >> 16) & 0x3FF) == 0) // DIV of register zero by itself
 			return true;
 		if (opcode == 0x1C && ((function == 0x09 && (sa == 0x00 || sa == 0x04)) || (function == 0x29 && sa == 0x00)))

@@ -4,7 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
+#include <bit>
 #include <future>
 
 namespace
@@ -111,6 +113,31 @@ namespace
 		pipelines.Stop();
 		EXPECT_EQ(order.size(), 4u);
 		EXPECT_EQ(order.back(), 2);
+	}
+
+	// The key holds the texture filter, and the list was recorded with one of them.
+	TEST(PreparedPipelines, ThePlayersTextureFilterIsBuiltNotTheLists)
+	{
+		using Selector = GSDeviceVK::PipelineSelector;
+		const auto selector = [](const Key& key) { return std::bit_cast<Selector>(key); };
+		Selector ground;
+		ground.ps.sw_aniso = 16;
+		ground.ps.automatic_lod = 1;
+		Selector picture; // drawn without the filter
+		const std::vector<Key> seen = {std::bit_cast<Key>(ground), std::bit_cast<Key>(picture)};
+
+		const std::vector<Key> at_eight = GSDeviceVK::KeysToPrepare(seen, 8);
+		ASSERT_EQ(at_eight.size(), 4u); // each in both scales of opacity
+		EXPECT_EQ(selector(at_eight[0]).ps.sw_aniso, 8u);
+		EXPECT_EQ(selector(at_eight[1]).ps.sw_aniso, 0u);
+		EXPECT_NE(selector(at_eight[2]).ps.rta_correction, selector(at_eight[0]).ps.rta_correction);
+
+		// Without the filter the ground is drawn with smaller sizes of its texture, where it has them, and without.
+		const std::vector<Key> off = GSDeviceVK::KeysToPrepare(seen, 0);
+		ASSERT_EQ(off.size(), 4u);
+		for (const Key& key : off)
+			EXPECT_EQ(selector(key).ps.sw_aniso, 0u);
+		EXPECT_EQ(std::ranges::count_if(off, [&](const Key& key) { return selector(key).ps.automatic_lod == 1; }), 2);
 	}
 
 	// A change to the core's selectors makes the list worthless: record it anew with tools/known_pipelines.py.

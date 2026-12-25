@@ -61,6 +61,7 @@ add_pcsx2_test(core_test
 	world_look_tests.cpp
 	WholeConsole.cpp
 	WholeConsole.h
+	upstream_fix_tests.cpp
 	EeMachine.cpp
 	EeMachine.h
 	patch_tests.cpp
