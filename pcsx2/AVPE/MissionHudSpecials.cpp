@@ -115,6 +115,15 @@ namespace AVPE::MissionHudSpecials
 		return info.title == nullptr ? nullptr : &info;
 	}
 
+	bool CanPay(const MissionHudModel& model, const bool shifted)
+	{
+		if (!shifted)
+			return static_cast<float>(model.special_cost) <= model.credits;
+		// The price of the eggs is that of all together.
+		const size_t payers = model.special_name == Egg ? std::max<size_t>(model.units.size(), 1) : 1;
+		return static_cast<float>(model.shifted_special_cost) <= model.credits * static_cast<float>(payers);
+	}
+
 	void ReadPrices(const Access& read, MissionHudModel* const model)
 	{
 		const HudSpecialInfo* const plain = Find(*model, false);

@@ -3,6 +3,7 @@
 #include "AVPE/MissionHudView.h"
 
 #include "AVPE/KeyBindings.h"
+#include "AVPE/MissionHudSpecials.h"
 #include "AVPE/MissionHudTheme.h"
 #include "AVPE/SvgArt.h"
 #include "ImGui/ImGuiManager.h"
@@ -417,6 +418,12 @@ namespace AVPE::MissionHudView
 			}
 		}
 
+		bool CanPay(const MissionHudModel& model, const HudCommand command)
+		{
+			const bool shifted = command == HudCommand::ShiftedSpecial;
+			return (!shifted && command != HudCommand::Special) || MissionHudSpecials::CanPay(model, shifted);
+		}
+
 		void DrawOrders(const Painter& p, const MissionHudLayout& layout, const MissionHudModel& model, const State& state)
 		{
 			for (const DisplayRect& cell : layout.cells)
@@ -428,10 +435,13 @@ namespace AVPE::MissionHudView
 				if (!MissionHudLayout::Offers(model, info.command))
 					continue;
 				const DisplayRect& cell = layout.Cell(info);
-				p.Order(cell, HudTarget{HudTarget::Kind::Order, index}, true, state.armed == info.command || IsStanceInForce(model, info.command));
+				const bool can_pay = CanPay(model, info.command);
+				p.Order(cell, HudTarget{HudTarget::Kind::Order, index}, can_pay, state.armed == info.command || IsStanceInForce(model, info.command));
 				Icon{p, {(cell.left + cell.right) * 0.5f + 2.0f * p.s, (cell.top + cell.bottom) * 0.5f + 3.0f * p.s}}.Draw(
 					info.command);
 				p.Text(cell.left + 6.0f * p.s, cell.top + 1.0f * p.s, KeyBindings::ShortLabel(KeyBindings::Process().KeyOf(KeyBindings::For(info.command))), 13.0f, p.t.text);
+				if (!can_pay)
+					p.draw->AddRectFilled({cell.left, cell.top}, {cell.right, cell.bottom}, StripBack);
 			}
 		}
 
@@ -642,7 +652,8 @@ namespace AVPE::MissionHudView
 					return Hint{info.title, key, info.hint};
 				const HudSpecialInfo& own = *MissionHudSpecials::Find(model, shifted);
 				const u32 cost = shifted ? model.shifted_special_cost : model.special_cost;
-				return Hint{own.title, key + (cost == 0 ? "" : "   " + Counted(cost, "credit")), own.hint};
+				return Hint{own.title, key + (cost == 0 ? "" : "   " + Counted(cost, "credit")), own.hint,
+					MissionHudShop::Explain(CanPay(model, info.command) ? MissionHudShop::Refusal::None : MissionHudShop::Refusal::Credits)};
 			}
 			if (hot.kind != HudTarget::Kind::Offer && hot.kind != HudTarget::Kind::Upgrade)
 				return std::nullopt;

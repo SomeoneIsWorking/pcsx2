@@ -1,4 +1,5 @@
 #include "AVPE/MissionHud.h"
+#include "AVPE/MissionHudSpecials.h"
 #include "AVPE/MissionSelection.h"
 
 #include <gtest/gtest.h>
@@ -304,6 +305,29 @@ namespace
 		model.base = 0;
 		EXPECT_EQ(offers("AlienPraetorian_SpecialButton"), (std::pair{true, false}));
 		EXPECT_EQ(offers("Unknown"), (std::pair{true, false}));
+	}
+
+	TEST(MissionHudTest, ASpecialNeedsTheMoneyForOneUnit)
+	{
+		MissionHudModel model = WithBase();
+		model.units.assign(2, {.object = 0x01310000});
+		model.special_item = 0x01200000;
+		model.special_name = MissionHudModel::NameCrc("AlienPraetorian_SpecialButton");
+		model.special_cost = 700;
+		model.shifted_special_cost = 1200;
+		const auto can_pay = [&](const float credits) {
+			model.credits = credits;
+			return std::pair{AVPE::MissionHudSpecials::CanPay(model, false), AVPE::MissionHudSpecials::CanPay(model, true)};
+		};
+		EXPECT_EQ(can_pay(699.0f), (std::pair{false, false}));
+		EXPECT_EQ(can_pay(700.0f), (std::pair{true, false}));
+		EXPECT_EQ(can_pay(1200.0f), (std::pair{true, true}));
+		// Two eggs at 300 each.
+		model.special_name = MissionHudModel::NameCrc("AlienEgg_SpecialButton");
+		model.special_cost = 0;
+		model.shifted_special_cost = 600;
+		EXPECT_EQ(can_pay(299.0f), (std::pair{true, false}));
+		EXPECT_EQ(can_pay(300.0f), (std::pair{true, true}));
 	}
 
 	TEST(MissionHudTest, AliensOnlyBuyUpgrades)
