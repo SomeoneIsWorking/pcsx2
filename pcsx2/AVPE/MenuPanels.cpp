@@ -316,6 +316,7 @@ namespace AVPE
 			place.y = (place.y - viewport[2]) * down + centre[1] - (Placement::GsPrimitiveCentre - NativeWideView::FrameHeight * 0.5f);
 			taken.panel.scale.x *= across;
 			taken.panel.scale.y *= down;
+			taken.panel.layer = taken.window;
 			frame.push_back(std::move(taken.panel));
 		}
 		for (Panel& ground : frame)
@@ -348,6 +349,7 @@ namespace AVPE
 		ImDrawList* const draw = ImGui::GetBackgroundDrawList();
 		for (const Panel& panel : m_shown)
 		{
+			const int first = draw->VtxBuffer.Size;
 			const PanelShape::Scale scale{panel.scale.x * across, panel.scale.y * down};
 			const float x = std::round(display.left + panel.place.x * across);
 			const float y = std::round(display.top + panel.place.y * down);
@@ -355,6 +357,7 @@ namespace AVPE
 				DrawGround(draw, panel.outline->id, panel.outline->shape, scale, x, y, panel.colour, panel.chosen, false);
 			else
 				DrawRim(draw, panel.outline->id, panel.outline->shape, scale, x, y, panel.colour, panel.chosen || panel.kind == Kind::Focus);
+			panel.veil.Lay(draw, first);
 		}
 	}
 

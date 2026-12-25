@@ -174,6 +174,7 @@ namespace AVPE
 					static_cast<float>(pending.ymin) + offset->y, static_cast<float>(pending.xmax) + across,
 					static_cast<float>(pending.ymax) + offset->y});
 				frame.prompts.back().button = pending.button;
+				frame.prompts.back().layer = pending.window;
 				const auto label = std::ranges::find(
 					drawn, pending.item + NativeDrawnItems::LabelNodeOffset, &NativeDrawnItems::Part::node);
 				if (label != drawn.end())

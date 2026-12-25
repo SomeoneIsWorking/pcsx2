@@ -263,6 +263,7 @@ namespace AVPE
 			// VU1 places a sprite from its window's corner.
 			taken.letter.left += centre[0] - half[0] - (Placement::GsPrimitiveCentre - NativeWideView::FrameWidth * 0.5f);
 			taken.letter.top += centre[1] - half[1] - (Placement::GsPrimitiveCentre - NativeWideView::FrameHeight * 0.5f);
+			taken.letter.layer = taken.window;
 			taken.letter.clip = {static_cast<float>(scissor[0]), static_cast<float>(scissor[2]), static_cast<float>(scissor[1]) + 1.0f, static_cast<float>(scissor[3]) + 1.0f};
 			if (!taken.cap.has_value())
 			{
@@ -278,6 +279,7 @@ namespace AVPE
 				cap.middle += taken.letter.top;
 			cap.alpha = taken.letter.colour[3];
 			cap.clip = taken.letter.clip;
+			cap.layer = taken.window;
 		}
 		std::erase_if(m_caps, [](const KeyCap& cap) { return cap.right <= cap.left; });
 		frame.caps = std::exchange(m_caps, {});
@@ -372,6 +374,7 @@ namespace AVPE
 		const PadFamily family = PadButtons::Family();
 		for (const Letter& letter : m_shown.letters)
 		{
+			const int first = draw->VtxBuffer.Size;
 			if (letter.button.has_value())
 			{
 				const bool shoulder = *letter.button >= PadButton::R1 && *letter.button <= PadButton::L2;
@@ -385,6 +388,7 @@ namespace AVPE
 				PadButtons::Draw(draw, {left, top, left + width * (1.0f + 2.0f * more), top + height * (1.0f + 2.0f * more)},
 					*letter.button, family, letter.colour[3]);
 				draw->PopClipRect();
+				letter.veil.Lay(draw, first);
 				continue;
 			}
 			const float place = std::round((display.left + letter.left * across) * Phases);
@@ -404,6 +408,7 @@ namespace AVPE
 			const auto sheet_y = [&](const float y) { return (static_cast<float>(glyph->y) + y - whole.top) / PageSize; };
 			draw->AddImage(m_pages[glyph->page].id, {seen.left, seen.top}, {seen.right, seen.bottom}, {sheet_x(seen.left), sheet_y(seen.top)}, {sheet_x(seen.right), sheet_y(seen.bottom)},
 				ImGui::ColorConvertFloat4ToU32({letter.colour[0], letter.colour[1], letter.colour[2], letter.colour[3]}));
+			letter.veil.Lay(draw, first);
 		}
 		RenderCaps(draw, display, across, down);
 	}
@@ -413,6 +418,7 @@ namespace AVPE
 		const bool controller = InputLayout::Process().IsController();
 		for (const KeyCap& cap : m_shown.caps)
 		{
+			const int first = draw->VtxBuffer.Size;
 			const float height = cap.ink * CapHeight * down;
 			const float centre = display.left + (cap.left + cap.right) * 0.5f * across;
 			const float half = std::max(height, (cap.right - cap.left) * across + 2.0f * TextKeys::Padding * m_scale_x) * 0.5f;
@@ -425,6 +431,7 @@ namespace AVPE
 			else
 				NativePromptOverlay::DrawKeyCap(draw, place, cap.label, height * CapLabelHeight, cap.alpha);
 			draw->PopClipRect();
+			cap.veil.Lay(draw, first);
 		}
 	}
 

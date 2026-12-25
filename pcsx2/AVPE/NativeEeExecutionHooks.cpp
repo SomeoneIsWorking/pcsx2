@@ -256,7 +256,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       pc == MissionSave::SavePc || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
-		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
+		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc || pc == OverPicture::BeginLayerPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
 	}
 
@@ -399,6 +399,8 @@ namespace AVPE::NativeEeExecutionHooks
 				cpuRegs.GPR.n.s0.UD[0] = drawn->node;
 			}
 		}
+		if (pc == OverPicture::BeginLayerPc)
+			OverPicture::Process().BeginLayer(cpuRegs.GPR.n.a1.UL[0], OverPicture::Guest::Live());
 		if (pc == MissionPortraits::RenderReturnPc)
 			MissionPortraits::Process().EndRender(MissionPortraits::Guest::Live());
 		if (pc == NativeDragSelect::GrowBoxReturnPc)
@@ -457,8 +459,7 @@ namespace AVPE::NativeEeExecutionHooks
 			NativeWideView::Process().EndFrame(NativeWideView::Guest::Live());
 			MenuPanels::Process().EndFrame(MenuPanels::Guest::Live());
 			SharpText::Process().EndFrame(SharpText::Guest::Live(), narrowing);
-			OverPicture::Process().TakeBar(MissionHud::Process().IsShown());
-			OverPicture::Process().EndFrame(OverPicture::Guest::Live());
+			OverPicture::Process().EndFrame(MissionHud::Process().IsShown(), OverPicture::Guest::Live());
 		}
 		else if (pc == NativeWideView::SpritePacketPc)
 		{

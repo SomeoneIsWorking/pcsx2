@@ -181,6 +181,13 @@ namespace AVPE
 		most = std::max(most, right);
 	}
 
+	bool NativeWideView::IsWholeFrame(const Guest& guest)
+	{
+		u32 renderer = 0;
+		u32 whole = 0;
+		return !Read(guest, Symbol::pThe__9CRenderer, &renderer) || renderer == 0 || !Read(guest, renderer + WholeFrameOffset, &whole) || whole != 0;
+	}
+
 	bool NativeWideView::InBriefing(const Guest& guest)
 	{
 		u32 menu = 0;
@@ -349,7 +356,8 @@ namespace AVPE
 		{
 			// VU1 adds the window's left edge.
 			const float left = viewport.centre_x - viewport.half_width;
-			float spread = SpreadOf(m_anchors.SideOf(m_node), left + origin_x + letter_x);
+			// A message alone, as that of a load that failed, is no part of the HUD, whose loose pieces go to the nearer edge.
+			float spread = IsWholeFrame(guest) ? SpreadOf(m_anchors.SideOf(m_node), left + origin_x + letter_x) : 0.0f;
 			if (m_briefing_picture)
 				spread = Spread(HudAnchors::Side::Left, narrowing);
 			else if (InBriefing(guest))

@@ -7,6 +7,7 @@
 #include "AVPE/PadButtons.h"
 #include "AVPE/PresentedDisplay.h"
 #include "AVPE/TextKeys.h"
+#include "AVPE/Veil.h"
 
 #include "common/Pcsx2Types.h"
 
@@ -63,6 +64,9 @@ namespace AVPE
 			DisplayRect clip;
 			// A picture of a controller's button, for which the one in use is drawn.
 			std::optional<PadButton> button = {};
+			// Of the game, and what it lays over it.
+			u32 layer = 0;
+			Veil veil = {};
 		};
 
 		// The name of a key, or of the controller's button that starts, which a cap is drawn for.
@@ -76,6 +80,9 @@ namespace AVPE
 			float ink = 0.0f;
 			float alpha = 0.0f;
 			DisplayRect clip{};
+			// Of the game, and what it lays over it.
+			u32 layer = 0;
+			Veil veil = {};
 		};
 
 		struct Frame

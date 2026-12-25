@@ -6,6 +6,7 @@
 #include "AVPE/NativeWideView.h"
 #include "AVPE/PanelShape.h"
 #include "AVPE/PresentedDisplay.h"
+#include "AVPE/Veil.h"
 
 #include "common/Pcsx2Types.h"
 
@@ -54,6 +55,9 @@ namespace AVPE
 			// From the shape's units to pixels of the guest's frame.
 			PanelShape::Point scale;
 			PanelShape::Point place;
+			// Of the game, and what it lays over it.
+			u32 layer = 0;
+			Veil veil = {};
 		};
 		using Frame = std::vector<Panel>;
 		using Publisher = std::function<void(Frame)>;

@@ -96,6 +96,10 @@ namespace AVPE
 		static float ToFlat(const float frame_x, const float narrowing) { return Middle + (frame_x - Middle) / narrowing; }
 
 		static bool ShouldInstrumentEePc(const u32 pc) { return pc == FramePc || pc == SpritePacketPc || pc == ShapePc || pc == MeshPc || pc == BriefingPicturePc || pc == BriefingPictureEndPc; }
+		// CRenderer's: a frame that begins with a wiped picture. Any other is one thing alone, drawn over what is there.
+		static inline constexpr u32 WholeFrameOffset = 0x58;
+		static bool IsWholeFrame(const Guest& guest);
+
 		static NativeWideView& Process();
 
 	private:
