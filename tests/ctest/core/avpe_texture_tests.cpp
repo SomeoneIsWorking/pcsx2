@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <numbers>
 #include <numeric>
 
 namespace
@@ -42,8 +43,8 @@ namespace
 		{
 			for (u32 x = 0; x < side; x++)
 			{
-				const double across = 2.0 * M_PI * x / side;
-				const double down = 2.0 * M_PI * y / side;
+				const double across = 2.0 * std::numbers::pi * x / side;
+				const double down = 2.0 * std::numbers::pi * y / side;
 				texture.pixels.push_back({static_cast<u8>(110 + 60 * std::sin(across * 3 + down)), static_cast<u8>(100 + 50 * std::cos(down * 2)), static_cast<u8>(90 + 40 * std::sin(across + down * 4)), 128});
 			}
 		}
@@ -173,7 +174,7 @@ namespace
 		textures.Ask("waves", Waves(16));
 		EXPECT_TRUE(textures.IsAsked("waves"));
 		// While the game is late it is only put off.
-		textures.Rest();
+		textures.Rest(WorldTextures::RestWhenLate);
 		EXPECT_TRUE(textures.Rests());
 		std::vector<WorldTextures::Finished> finished;
 		for (u32 wait = 0; wait < 1000 && finished.empty(); wait++)

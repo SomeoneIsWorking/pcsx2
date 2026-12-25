@@ -128,6 +128,13 @@ namespace AVPE
 		return std::exchange(m_finished, {});
 	}
 
+	void WorldTextures::Rest(const std::chrono::seconds time)
+	{
+		// A long rest is not cut short by a late frame.
+		const Clock::rep until = std::max(m_rest_until.load(std::memory_order_relaxed), (Clock::now() + time).time_since_epoch().count());
+		m_rest_until.store(until, std::memory_order_relaxed);
+	}
+
 	bool WorldTextures::HasChanged()
 	{
 		return std::exchange(m_was_on, IsOn()) != IsOn();

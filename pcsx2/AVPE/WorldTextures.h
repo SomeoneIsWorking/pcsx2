@@ -55,9 +55,12 @@ namespace AVPE
 		// Whether it was turned on or off since the last call.
 		bool HasChanged();
 
-		// Any thread. The game is late: nothing more is made for a while.
+		// Any thread. The game is late, or loads: nothing more is made for a while. A handheld that worked at its limit is slow
+		// for seconds after, so work during a load would be paid for with the first frames of the mission.
 		static inline constexpr float FullCard = 0.9f;
-		void Rest() { m_rest_until.store((Clock::now() + RestTime).time_since_epoch().count(), std::memory_order_relaxed); }
+		static inline constexpr std::chrono::seconds RestWhenLate{2};
+		static inline constexpr std::chrono::seconds RestAfterLoad{5};
+		void Rest(std::chrono::seconds time);
 		bool Rests() const { return Clock::now().time_since_epoch().count() < m_rest_until.load(std::memory_order_relaxed); }
 
 		void Stop();
@@ -77,7 +80,6 @@ namespace AVPE
 		// A mission asks for most of its textures as it begins, when the game has much else to do.
 		static inline constexpr std::chrono::seconds Quiet{3};
 		static inline constexpr std::chrono::seconds LongestQuiet{15};
-		static inline constexpr std::chrono::seconds RestTime{2};
 
 		std::string PathOf(const std::string& name) const;
 		void Work();

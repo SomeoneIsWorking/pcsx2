@@ -142,7 +142,7 @@ namespace AVPE::NativeEeExecutionHooks
 					s_frame_timer.GetTimeSecondsAndReset(), {.load = card_load, .looks = light.Looks()});
 				light.GiveWay(pace.LooksLeftOut());
 				if (pace.IsLate() || card_load > WorldTextures::FullCard)
-					WorldTextures::Process().Rest();
+					WorldTextures::Process().Rest(WorldTextures::RestWhenLate);
 				if (pace.IsTurn())
 					DrawnPlaces::Process().BeginTurn(DrawnPlaces::Guest::Live());
 				else
