@@ -300,6 +300,19 @@ void armEmitMTHI(u32 rs);
 void armEmitMFLO(u32 rd);
 void armEmitMTLO(u32 rs);
 
+// The second pipeline's HI1 and LO1.
+void armEmitMFHI1(u32 rd);
+void armEmitMTHI1(u32 rs);
+void armEmitMFLO1(u32 rd);
+void armEmitMTLO1(u32 rs);
+
+// SA is the byte shift of QFSRV:
+//   MTSAB: SA = (GPR[rs] ^ imm) & 15, MTSAH: SA = ((GPR[rs] ^ imm) & 7) * 2
+void armEmitMFSA(u32 rd);
+void armEmitMTSA(u32 rs);
+void armEmitMTSAB(u32 rs, s32 imm);
+void armEmitMTSAH(u32 rs, s32 imm);
+
 // --------------------------------------------------------------------------------------
 //  EE multiply/divide opcode generators (Phase 3.5)
 // --------------------------------------------------------------------------------------
@@ -325,73 +338,11 @@ void armEmitMULTU1(u32 rd, u32 rs, u32 rt);
 void armEmitDIV1(u32 rs, u32 rt);
 void armEmitDIVU1(u32 rs, u32 rt);
 
-// --------------------------------------------------------------------------------------
-//  EE jump opcode generators (Phase 4.1)
-// --------------------------------------------------------------------------------------
-// These emit ONLY the control-flow effect — the next-PC write (cpuRegs.pc) and, for
-// the linking forms, the GPR[31]/GPR[rd] return-address write. The block compiler is
-// responsible for compiling the delay-slot instruction and for terminating the block
-// (RET back to the dispatcher loop, which re-reads cpuRegs.pc). Register-target jumps
-// (JR/JALR) read GPR[rs] *before* the delay slot is compiled, so the generator must be
-// invoked before the delay slot; the value lands in cpuRegs.pc immediately (the delay
-// slot never touches pc, so the early write is safe).
-//
-// All address arguments are absolute and precomputed by the caller relative to the
-// delay slot (= branchpc + 4):
-//   target : J/JAL  -> (instr_index << 2) | ((branchpc + 4) & 0xF0000000)
-//   linkpc : JAL/JALR return address = branchpc + 8 (zero-extended into GPR.UD[0]).
-//
-//   J    : cpuRegs.pc = target
-//   JAL  : GPR[31].UD[0] = linkpc; cpuRegs.pc = target
-//   JR   : cpuRegs.pc = GPR[rs].UL[0]
-//   JALR : cpuRegs.pc = GPR[rs].UL[0]; if (rd) GPR[rd].UD[0] = linkpc  (rs read first)
-void armEmitJ(u32 target);
-void armEmitJAL(u32 target, u32 linkpc);
-void armEmitJR(u32 rs);
-void armEmitJALR(u32 rd, u32 rs, u32 linkpc);
-
-// --------------------------------------------------------------------------------------
-//  EE conditional branch opcode generators (Phase 4.2)
-// --------------------------------------------------------------------------------------
-// Same contract as the jumps: emit only the next-PC selection (and, for the *AL forms,
-// the unconditional GPR[31] link). The condition is evaluated on the source GPR(s) read
-// here, then cpuRegs.pc is set to `target` (branch taken) or `fallthrough` (not taken):
-//   target      = (branchpc + 4) + (s16(imm) << 2)
-//   fallthrough = branchpc + 8   (the instruction after the delay slot)
-//
-// Comparisons match the interpreter: BEQ/BNE compare the full 64-bit GPR[rs]/GPR[rt];
-// the single-operand forms compare signed 64-bit GPR[rs] against zero. The *AL forms
-// write the link *before* reading rs (matching the interpreter's _SetLink ordering).
-void armEmitBEQ(u32 rs, u32 rt, u32 target, u32 fallthrough);
-void armEmitBNE(u32 rs, u32 rt, u32 target, u32 fallthrough);
-void armEmitBLTZ(u32 rs, u32 target, u32 fallthrough);
-void armEmitBGEZ(u32 rs, u32 target, u32 fallthrough);
-void armEmitBLEZ(u32 rs, u32 target, u32 fallthrough);
-void armEmitBGTZ(u32 rs, u32 target, u32 fallthrough);
-void armEmitBLTZAL(u32 rs, u32 target, u32 fallthrough, u32 linkpc);
-void armEmitBGEZAL(u32 rs, u32 target, u32 fallthrough, u32 linkpc);
-// COP1 FP-condition branches (test the FCR31 C bit). BC1F branches when C==0,
-// BC1T when C!=0.
-void armEmitBC1F(u32 target, u32 fallthrough);
-void armEmitBC1T(u32 target, u32 fallthrough);
-
-// COP2 VU0-macro condition branches (test VU0.VI[REG_VPU_STAT].UL & 0x100, the VBS0
-// bit). BC2F branches when the bit is CLEAR, BC2T when SET. No VU sync/cycle commit
-// (faithful to x86 microVU_Macro.inl recBC2F/T — a plain bit-test branch).
-void armEmitBC2F(u32 target, u32 fallthrough);
-void armEmitBC2T(u32 target, u32 fallthrough);
-
-// --------------------------------------------------------------------------------------
-//  Branch-likely forms (BEQL/BNEL/BLEZL/BGTZL, BLTZL/BGEZL, BC1FL/BC1TL)
-// --------------------------------------------------------------------------------------
-// Same next-PC selection as the normal forms, but the delay slot is NULLIFIED when
-// the branch is not taken. The generator evaluates the condition, writes
-// cpuRegs.pc = taken ? target : fallthrough, and returns the ARM64 condition that
-// is true when the branch is TAKEN — with the flags still live, so the block
-// compiler can emit `b.<inverted> skip` around the delay-slot code it compiles
-// next. Returns the condition; `op` is the raw instruction word (the generator
-// decodes the form itself). Only call for ops recIsLikelyBranch accepts.
-vixl::aarch64::Condition armEmitBranchLikelyTest(u32 op, u32 target, u32 fallthrough);
+// HI/LO += rs * rt; if rd != 0 GPR[rd] = LO
+void armEmitMADD(u32 rd, u32 rs, u32 rt);
+void armEmitMADDU(u32 rd, u32 rs, u32 rt);
+void armEmitMADD1(u32 rd, u32 rs, u32 rt);
+void armEmitMADDU1(u32 rd, u32 rs, u32 rt);
 
 // --------------------------------------------------------------------------------------
 //  MMI 128-bit SIMD opcode generators (Phase 5.4)
@@ -548,11 +499,11 @@ void armEmitPMTLO(u32 rs);
 //   PMFHL  : move from HI/LO (5 variants: LW/UW/SLW/LH/SH). Returns false for an
 //            unhandled variant so the dispatcher falls back to the interpreter.
 //   PMTHL  : move to HI/LO (sa=0 only)
-// QFSRV is intentionally absent: its shift amount comes from the runtime SA
-// register (cpuRegs.sa), not the instruction, so it stays on the interpreter.
+//   QFSRV  : rs:rt shifted right by SA bytes, the low half
 void armEmitPLZCW(u32 rd, u32 rs);
 void armEmitPADSBH(u32 rd, u32 rs, u32 rt);
 void armEmitPEXT5(u32 rd, u32 rt);
 void armEmitPPAC5(u32 rd, u32 rt);
 bool armEmitPMFHL(u32 rd, u32 sa);
 void armEmitPMTHL(u32 rs, u32 sa);
+void armEmitQFSRV(u32 rd, u32 rs, u32 rt);

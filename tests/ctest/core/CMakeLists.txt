@@ -43,6 +43,7 @@ add_pcsx2_test(core_test
 	avpe_game_disc_files_tests.cpp
 	avpe_native_asset_store_tests.cpp
 	ee_block_tests.cpp
+	ee_program_tests.cpp
 	EeMachine.cpp
 	EeMachine.h
 	patch_tests.cpp

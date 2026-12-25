@@ -2,38 +2,31 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-#include "arm64/aR5900.h"
-#include "arm64/aR5900Analysis.h"
+// One instruction of the main processor becomes host code here, by itself. What ends a block is in aR5900.cpp.
 
-#include "Config.h"
+#include "arm64/aR5900Block.h"
+
 #include "Memory.h"
 #include "R5900.h"
 #include "R5900OpcodeTables.h"
-#include "VMManager.h"
-#include "VU.h"
-#include "VUmicro.h"
 
 #include "common/Assertions.h"
-#include "common/Console.h"
-#include "common/FastJmp.h"
 #include "common/Pcsx2Defs.h"
 
 #include <cstring>
-#include <vector>
 
 namespace a64 = vixl::aarch64;
 
-{
-	// Debugger single-step. Recompilers fall back to the interpreter for this.
-}
+using namespace EeBlock;
+
+// Byte offset of cpuRegs.CP0.n.Status (the COP0 interrupt/mode status word the DI
+// generator clears Status.EIE in).
+static constexpr u32 EE_COP0_STATUS_OFFSET =
+	static_cast<u32>(offsetof(cpuRegisters, CP0) + offsetof(CP0regs, n.Status));
 
 // --------------------------------------------------------------------------------------
 //  Single-instruction decode + dispatch (Phase 2.3)
 // --------------------------------------------------------------------------------------
-// MIPS primary opcodes we can translate so far. Everything else falls back to a
-// NOP placeholder for now (interpreter remains the active provider — see below).
-// The unaligned variants (LWL/LWR/LDL/LDR, SWL/SWR/SDL/SDR) need byte-merge
-// codegen and are deferred; scalar + quad aligned access is covered here.
 enum : u32
 {
 	OP_LQ = 0x1e,
@@ -55,12 +48,11 @@ enum : u32
 	OP_SQC2 = 0x3e,
 };
 
-// access via the slow-path vtlb helpers).
 // MMI sub-group decoders (Phase 5.4). The MMI0/1/2/3 classes carry their real
 // opcode in the `sa` field (bits 10:6); each indexes a 32-entry table (see
 // R5900OpcodeTables.cpp tbl_MMI0..3) — the case labels below mirror those tables
 // exactly. Any sub-op without a native generator returns false and falls back to
-// the interpreter (e.g. QFSRV, whose shift amount is the runtime SA register).
+// the interpreter.
 static bool recTranslateMMI0(u32 sa, u32 rd, u32 rs, u32 rt)
 {
 	switch (sa)
@@ -115,8 +107,7 @@ static bool recTranslateMMI1(u32 sa, u32 rd, u32 rs, u32 rt)
 		case 0x18: armEmitPADDUB(rd, rs, rt); return true;
 		case 0x19: armEmitPSUBUB(rd, rs, rt); return true;
 		case 0x1A: armEmitPEXTUB(rd, rs, rt); return true;
-		// 0x1B QFSRV: shift amount comes from the runtime SA register (cpuRegs.sa),
-		// not the instruction — left to the interpreter.
+		case 0x1B: armEmitQFSRV(rd, rs, rt); return true;
 		default:   return false;
 	}
 }
@@ -234,17 +225,13 @@ static bool recTranslateOp(u32 op)
 				case 0x19: armEmitMULTU(rd, rs, rt); return true;
 				case 0x1A: armEmitDIV(rs, rt); return true;
 				case 0x1B: armEmitDIVU(rs, rt); return true;
-				// SYNC (funct 0x0F): pipeline/memory barrier whose interpreter body is
-				// EMPTY in this emulator (no EE pipeline/cache timing modelled — see
-				// R5900OpcodeImpl SYNC()). Emit nothing instead of block-terminating and
-				// single-stepping it; the emit loop still charges its cycles. By far the
-				// dominant EE single-step op in real games (The Getaway: ~59% of them).
-				case 0x0F: return true;
+				case 0x28: armEmitMFSA(rd); return true;
+				case 0x29: armEmitMTSA(rs); return true;
+				case 0x0F: return true; // SYNC: there is no pipeline to wait for
 				default:   return false;
 			}
 
-		// MMI — second-pipeline multiply/divide (Phase 3.5). Other MMI ops (SIMD,
-		// MFHI1/MFLO1, ...) are not yet implemented and fall through to false.
+		// MMI
 		case 0x1C:
 			switch (funct)
 			{
@@ -252,6 +239,14 @@ static bool recTranslateOp(u32 op)
 				case 0x19: armEmitMULTU1(rd, rs, rt); return true;
 				case 0x1A: armEmitDIV1(rs, rt); return true;
 				case 0x1B: armEmitDIVU1(rs, rt); return true;
+				case 0x00: armEmitMADD(rd, rs, rt); return true;
+				case 0x01: armEmitMADDU(rd, rs, rt); return true;
+				case 0x20: armEmitMADD1(rd, rs, rt); return true;
+				case 0x21: armEmitMADDU1(rd, rs, rt); return true;
+				case 0x10: armEmitMFHI1(rd); return true;
+				case 0x11: armEmitMTHI1(rs); return true;
+				case 0x12: armEmitMFLO1(rd); return true;
+				case 0x13: armEmitMTLO1(rs); return true;
 				// Direct tbl_MMI entries (indexed by funct = op & 0x3F).
 				case 0x04: armEmitPLZCW(rd, rs); return true;
 				// MMI0/1/2/3 SIMD sub-groups (Phase 5.4); sub-op in `sa`.
@@ -272,9 +267,17 @@ static bool recTranslateOp(u32 op)
 				default:   return false;
 			}
 
+		// REGIMM: what is no branch and no trap.
+		case 0x01:
+			switch (rt)
+			{
+				case 0x18: armEmitMTSAB(rs, imm); return true;
+				case 0x19: armEmitMTSAH(rs, imm); return true;
+				default:   return false;
+			}
+
 		// COP1 (FPU). The sub-opcode is the rs field, S-format ops sub-decode on
-		// funct. Remaining float arithmetic / compares / BC1 branches return false
-		// and fall to the interpreter until they get native EE FPU semantics.
+		// funct.
 		// Operand mapping per R5900OpcodeTables: ft=rt, fs=rd, fd=sa.
 		case 0x11:
 			switch (rs)
@@ -366,310 +369,57 @@ static bool recTranslateOp(u32 op)
 		case OP_LWC1: armEmitLWC1(rt, rs, imm); return true;
 		case OP_SWC1: armEmitSWC1(rt, rs, imm); return true;
 
-		// CACHE (0x2F): EE data-cache hint/maintenance. It does real work in the
-		// interpreter (Cache.cpp CACHE(): line invalidate/writeback, writes CP0.TagLo)
-		// so it can't be a no-op — but it only reads rs, writes no GPR, never touches
-		// cpuRegs.pc, raises no exception, and does NOT trigger code invalidation
-		// (Cpu->Clear). So inline-interpret it in-block exactly like the COP0 ops below
-		// instead of block-terminating + single-stepping. recTranslateOp runs after
-		// recCacheFlushAll (recTranslateOpOptimized), so cpuRegs holds the current rs.
-		// 2nd-most-dominant EE single-step op (The Getaway: ~39% of them).
-		case 0x2F: recEmitInterpInline(op); return true;
+		// CACHE and PREF: there is no cache.
+		case 0x2F:
+		case 0x33: return true;
 
-		// COP0 (Phase 5.1) — same inline-interpreter strategy as COP2: keep straight-line
-		// COP0 ops in the block instead of breaking it + single-stepping. COP0 is not a
-		// per-op perf item (see x86/iCOP0.cpp's note), so the win is purely avoiding block
-		// fragmentation. We must NOT inline anything that:
-		//   - writes cpuRegs.pc:       BC0 branches (rs==0x08), ERET (C0 funct 0x18);
-		//   - needs a live cpuRegs.cycle: MFC0/MTC0 of Count (Rd==9) or the PERF counters
-		//     (Rd==25). This rec only flushes cpuRegs.cycle at the block tail, so a
-		//     mid-block read would be stale — COP0.cpp warns that two MFC0 Count in one
-		//     block before the cycle update return increment 0 and games lock up;
-		//   - gates interrupts with timing the x86 rec specifically branches after: EI/DI,
-		//     WAIT.
-		// Those stay on the interpreter single-step path (return false) here. NOTE: a
-		// straight-line DI is intercepted earlier, in recRecompile's emit loop, and emitted
-		// natively with the x86 recDI one-instruction delay (recIsCop0DI + recEmitCop0DI);
-		// it only reaches this default→false path when it sits in a branch delay slot, where
-		// x86 likewise skips the delay (g_recompilingDelaySlot) and the inline-interp DI here
-		// just applies the Status update. MTC0 Status/Config
-		// are fine to inline: the x86 rec doesn't force a branch after them either, so a
-		// resulting interrupt is recognised at the block-tail event test just the same;
-		// TLB writes call MapTLB→recClear, which is safe mid-block (targeted recLUT reset,
-		// the running block keeps its valid host code and recompiles cleared slots on the
-		// next dispatch).
+		// COP0: the interpreter does it. Some registers go with the time, which has to be right before the call.
 		case 0x10:
-			switch (rs)
-			{
-				case 0x00: // MFC0
-				case 0x04: // MTC0
-					if (rd == 9 || rd == 25)
-						return false; // Count / PERF need a live cpuRegs.cycle
-					recEmitInterpInline(op);
-					return true;
-				case 0x10: // C0 — inline the TLB ops only
-					switch (funct)
-					{
-						case 0x01: // TLBR
-						case 0x02: // TLBWI
-						case 0x06: // TLBWR
-						case 0x08: // TLBP
-							recEmitInterpInline(op);
-							return true;
-						default:
-							return false; // ERET (0x18) writes PC; EI/DI/WAIT gate interrupts
-					}
-				default:
-					return false; // BC0 branches (rs==0x08) + COP0_Unknown
-			}
+			if ((rs == 0x00 || rs == 0x04) && (rd == 9 || rd == 12 || rd == 25))
+				EmitCommitCycles(RXARG1);
+			return false;
 
-		// COP2 — VU0 macro mode. CpuVU0 is microVU0 (a recompiler), so a COP2 op may need
-		// to finish/sync a deferred VU0 micro program before touching VU0 state. Macro mode
-		// (Phase 7.9) drives that precise, analysis-driven sync via the M2 helpers + M1 flags.
-		// Transfer ops ported natively as M3 lands them; the rest still inline the interpreter
-		// (which self-syncs via _vu0FinishMicro) until M5 ports the ALU. The host-side
-		// cpuRegs.code is set before the native handlers because their _Rt_/_Rd_ macros and
-		// COP2_Interlock read it at emit time. The BC2 branches (rs==0x08) write cpuRegs.pc
-		// and are emitted natively by recRecompile (recIsHandledBranch/recIsLikelyBranch +
-		// recEmitBranch/armEmitBranchLikelyTest, Phase M4), which ends the block at them — so
-		// they never reach here as a straight-line op (the case below is a defensive fallback).
+		// COP2, VU0 macro mode. They read the instruction from cpuRegs.code while they are written.
 		case 0x12:
 			switch (rs)
 			{
-				case 0x01: // QMFC2 (M3.3) — native, memory-backed
-					cpuRegs.code = op;
-					recQMFC2();
-					return true;
-				case 0x02: // CFC2 (M3.1) — native, memory-backed
-					cpuRegs.code = op;
-					recCFC2();
-					return true;
-				case 0x05: // QMTC2 (M3.3) — native, memory-backed
-					cpuRegs.code = op;
-					recQMTC2();
-					return true;
-				case 0x06: // CTC2 (M3.2) — native, memory-backed
-					cpuRegs.code = op;
-					recCTC2();
-					return true;
-				case 0x08:
-					return false; // BC2F/BC2T/BC2FL/BC2TL — handled natively as a block-terminating
-					              // branch in recRecompile (M4); never reached here in practice.
+				case 0x01: EmitQMFC2(); return true;
+				case 0x02: EmitCFC2(); return true;
+				case 0x05: EmitQMTC2(); return true;
+				case 0x06: EmitCTC2(); return true;
 				default:
-					// SPECIAL1/SPECIAL2 macro ops. All the VU ALU/transfer families emit natively
-					// via the microVU0 single-op emitters (M5.1-M5.4). Faithful to x86 recCOP2_SPEC1:
-					// emit the FINISH prologue — mVUFinishVU0 on EEINST_COP2_{SYNC,FINISH}_VU0, a
-					// full finish (ALU ops never lazy-SYNC and never interlock) — then the native
-					// op. mVUFinishVU0 commits no cycles (so the macro ops are excluded from
-					// recOpNeedsCycleFlush and their cycles ride forward).
-					//
-					// The else branch is reached only by CALLMS/CALLMSR (M5.5), which stay on the
-					// interpreter by design — x86 emits them via INTERPRETATE_COP2_FUNC, not a
-					// native macro. The inline-interp path is faithful: the interpreter
-					// (vu0ExecMicro) self-finishes any running VU0 and launches the microprogram,
-					// reading VU state from the memory the macro emitters keep committed — at least
-					// as strong as x86's iFlushCall(FLUSH_FREE_XMM | FLUSH_FREE_VU0). The matching
-					// cycle commit (x86's scaleblockcycles_clear before recCall) is emitted in
-					// recRecompile via recCop2IsCallms/recEmitCommitBlockCycles. (An unknown/illegal
-					// COP2 SPECIAL op would also land here and harmlessly run the interpreter.)
-					cpuRegs.code = op; // _Fs_/_Ft_/_X_Y_Z_W read microVU0.code = cpuRegs.code
 					if (recVUMacroIsMode0(op))
 					{
 						if (g_pCurInstInfo->info & (EEINST_COP2_SYNC_VU0 | EEINST_COP2_FINISH_VU0))
-							mVUFinishVU0();
+							EmitFinishVU0();
 						recVUMacroEmitMode0(op);
+						return true;
 					}
-					else
-					{
-						recEmitInterpInline(op); // CALLMS/CALLMSR (interp by design, M5.5)
-					}
-					return true;
+					// CALLMS and CALLMSR start a VU0 program, which takes the time from here.
+					EmitCommitCycles(RXARG1);
+					return false;
 			}
 
-		// COP2 quadword load/store (VF[rt] ↔ memory). Native (M3.4): the analysis-driven
-		// SYNC/FINISH dispatch + the vtlb quad path, targeting VU0.VF[rt]. No COP2_Interlock
-		// (faithful to microVU_Macro.inl). cpuRegs.code set for the _Rt_/_Rs_/_Imm_ macros.
-		case OP_LQC2:
-			cpuRegs.code = op;
-			recLQC2();
-			return true;
-		case OP_SQC2:
-			cpuRegs.code = op;
-			recSQC2();
-			return true;
+		case OP_LQC2: EmitLQC2(); return true;
+		case OP_SQC2: EmitSQC2(); return true;
 
 		default: return false;
 	}
 }
 
-// --------------------------------------------------------------------------------------
-//  Branch / jump compilation (Phase 4.3)
-// --------------------------------------------------------------------------------------
-// Decode a control-flow opcode at branchpc and emit the matching Phase 4.1/4.2
-// generator (which writes cpuRegs.pc and any link register). Returns true if a
-// generator handled it. The compile-time target/fallthrough/link constants follow
-// the interpreter's macros with _PC_ == branchpc + 4 (the delay-slot address):
-//   J/JAL  target = (instr_index << 2) | ((branchpc + 4) & 0xF0000000)
-//   branch target = (branchpc + 4) + (s16(imm) << 2)
-//   fallthrough / link = branchpc + 8
-// Likely branches, coprocessor branches, and traps return false (interpreter
-// fallback handles them, including their delay-slot semantics).
-static bool recEmitBranch(u32 op, u32 branchpc)
+void EeBlock::EmitInterpreter(u32 op, u32 pc)
 {
-	const u32 opcode = op >> 26;
-	const u32 rs = (op >> 21) & 0x1f;
-	const u32 rt = (op >> 16) & 0x1f;
-	const u32 rd = (op >> 11) & 0x1f;
-	const u32 funct = op & 0x3f;
-
-	const u32 delaypc = branchpc + 4;
-	const u32 jtarget = ((op & 0x03ffffff) << 2) | (delaypc & 0xf0000000u);
-	const u32 btarget = delaypc + (static_cast<u32>(static_cast<s32>(static_cast<s16>(op))) << 2);
-	const u32 fallthrough = branchpc + 8;
-	const u32 linkpc = branchpc + 8;
-
-	switch (opcode)
-	{
-		case 0x02: armEmitJ(jtarget); return true;
-		case 0x03: armEmitJAL(jtarget, linkpc); return true;
-		case 0x04: armEmitBEQ(rs, rt, btarget, fallthrough); return true;
-		case 0x05: armEmitBNE(rs, rt, btarget, fallthrough); return true;
-		case 0x06: armEmitBLEZ(rs, btarget, fallthrough); return true;
-		case 0x07: armEmitBGTZ(rs, btarget, fallthrough); return true;
-
-		case 0x00: // SPECIAL: JR / JALR
-			if (funct == 0x08) { armEmitJR(rs); return true; }
-			if (funct == 0x09) { armEmitJALR(rd, rs, linkpc); return true; }
-			return false;
-
-		case 0x01: // REGIMM: BLTZ / BGEZ / BLTZAL / BGEZAL (rt selector)
-			switch (rt)
-			{
-				case 0x00: armEmitBLTZ(rs, btarget, fallthrough); return true;
-				case 0x01: armEmitBGEZ(rs, btarget, fallthrough); return true;
-				case 0x10: armEmitBLTZAL(rs, btarget, fallthrough, linkpc); return true;
-				case 0x11: armEmitBGEZAL(rs, btarget, fallthrough, linkpc); return true;
-				default: return false; // likely (BLTZL/...) + traps
-			}
-
-		case 0x11: // COP1: BC1 branches live under rs==0x08 (BC); rt selects tf/likely.
-			if (rs == 0x08)
-			{
-				if (rt == 0x00) { armEmitBC1F(btarget, fallthrough); return true; }  // BC1F
-				if (rt == 0x01) { armEmitBC1T(btarget, fallthrough); return true; }  // BC1T
-			}
-			return false; // BC1FL/BC1TL (likely) + non-branch COP1 ops
-
-		case 0x12: // COP2: BC2 branches live under rs==0x08 (BC); rt selects tf/likely.
-			if (rs == 0x08)
-			{
-				if (rt == 0x00) { armEmitBC2F(btarget, fallthrough); return true; }  // BC2F
-				if (rt == 0x01) { armEmitBC2T(btarget, fallthrough); return true; }  // BC2T
-			}
-			return false; // BC2FL/BC2TL (likely) + COP2 transfer/macro ops (straight-line)
-
-		default: return false;
-	}
-}
-
-// block-terminating branch; everything else is either straight-line codegen or an
-// interpreter fallback.)
-static bool recIsHandledBranch(u32 op)
-{
-	const u32 opcode = op >> 26;
-	const u32 funct = op & 0x3f;
-	const u32 rs = (op >> 21) & 0x1f;
-	const u32 rt = (op >> 16) & 0x1f;
-	switch (opcode)
-	{
-		case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07:
-			return true;
-		case 0x00:
-			return funct == 0x08 || funct == 0x09;
-		case 0x01:
-			return rt == 0x00 || rt == 0x01 || rt == 0x10 || rt == 0x11;
-		case 0x11: // COP1: only BC1F/BC1T (rs==BC, rt 0/1); all other COP1 ops are straight-line.
-			return rs == 0x08 && (rt == 0x00 || rt == 0x01);
-		case 0x12: // COP2: only BC2F/BC2T (rs==BC, rt 0/1); all other COP2 ops are straight-line/macro.
-			return rs == 0x08 && (rt == 0x00 || rt == 0x01);
-		default:
-			return false;
-	}
-}
-
-// Branch-likely forms (delay slot nullified when not taken). These get native
-// codegen via armEmitBranchLikelyTest + a conditional skip over the delay-slot
-// code in recRecompile; previously every one forced an interpreter single-step
-// block (a C call + full dispatcher round-trip per execution).
-static bool recIsLikelyBranch(u32 op)
-{
-	const u32 opcode = op >> 26;
-	const u32 rs = (op >> 21) & 0x1f;
-	const u32 rt = (op >> 16) & 0x1f;
-	switch (opcode)
-	{
-		case 0x14: // BEQL
-		case 0x15: // BNEL
-		case 0x16: // BLEZL
-		case 0x17: // BGTZL
-			return true;
-		case 0x01: // REGIMM: BLTZL / BGEZL
-			return rt == 0x02 || rt == 0x03;
-		case 0x11: // COP1: BC1FL / BC1TL
-			return rs == 0x08 && (rt == 0x02 || rt == 0x03);
-		case 0x12: // COP2: BC2FL / BC2TL
-			return rs == 0x08 && (rt == 0x02 || rt == 0x03);
-		default:
-			return false;
-	}
-}
-
-// COP0 DI (disable interrupts): COP0, CO (rs==0x10), funct 0x39.
-static bool recIsCop0DI(u32 op)
-{
-	return (op >> 26) == 0x10 && ((op >> 21) & 0x1f) == 0x10 && (op & 0x3f) == 0x39;
-}
-
-// MIPS trap ops: SPECIAL T{GE,GEU,LT,LTU,EQ,NE} (funct 0x30-0x34,0x36) and REGIMM
-// T{GE,GEU,LT,LTU,EQ,NE}I (rt 0x08-0x0C,0x0E). Emitted natively (block-conditional)
-// in recRecompile — see recEmitTrapCompareIfTrap.
-static bool recIsTrap(u32 op)
-{
-	const u32 opcode = op >> 26;
-	if (opcode == 0x00)
-	{
-		const u32 funct = op & 0x3f;
-		return funct == 0x30 || funct == 0x31 || funct == 0x32 ||
-		       funct == 0x33 || funct == 0x34 || funct == 0x36;
-	}
-	if (opcode == 0x01)
-	{
-		const u32 rt = (op >> 16) & 0x1f;
-		return rt == 0x08 || rt == 0x09 || rt == 0x0A ||
-		       rt == 0x0B || rt == 0x0C || rt == 0x0E;
-	}
-	return false;
-}
-
-// Can `op` be safely emitted inline as DI's one-instruction-delayed slot? The x86
-// recDI compiles whatever follows DI before applying the interrupt-disable; on this
-// rec the delayed op is emitted straight-line via recEmitOp (native, else inline
-// interpreter), so it must be an op that is correct to splice mid-block in program
-// order. That excludes control-flow / PC-writing / interrupt-gating / exception-
-// raising / cycle-sensitive ops, for which we instead end the block at DI and let it
-// single-step (DI then applies immediately — an accepted corner; a benign straight-
-// line op is what virtually always follows a DI). Branches are caught by the
-
-
-// Emit cpuRegs.code = op, then call the interpreter's handler for `op`. Used for a
-// delay-slot instruction the straight-line generators can't handle. Does NOT touch
-// cpuRegs.pc (the branch generator already committed the next PC, and a normal
-// delay-slot op never writes PC). RESTATEPTR(x19) is callee-saved across the call.
-static void recEmitInterpInline(u32 op)
-{
+	EmitWritePc(pc + 4);
 	armAsm->Mov(RSCRATCHADDR.W(), op);
 	armAsm->Str(RSCRATCHADDR.W(), a64::MemOperand(RESTATEPTR, EE_CODE_OFFSET));
 	armEmitCall(reinterpret_cast<const void*>(R5900::GetInstruction(op).interpret));
+}
+
+void EeBlock::EmitInstruction(u32 op, u32 pc)
+{
+	cpuRegs.code = op;
+	if (!recTranslateOp(op))
+		EmitInterpreter(op, pc);
 }
 
 // COP0 DI — clear Status.EIE (disable interrupts) under the same condition as
@@ -677,14 +427,14 @@ static void recEmitInterpInline(u32 op)
 // privileged context, i.e. (Status & (EXL|ERL|EDI)) != 0  ||  Status.KSU == 0.
 // This emits just the "DI takes effect" status update; the one-instruction delay
 // the x86 rec applies (recompileNextInstruction before this) is reproduced by the
-// caller in recRecompile, which emits the following guest instruction first.
+// caller, which emits the following guest instruction first.
 //
 // Emitted with only encodable logical immediates so VIXL never needs a scratch
 // register, and the status word is held in RSCRATCHADDR.W() (x17, removed from the
 // VIXL scratch pool in armStartBlock) — so it cannot be clobbered by an implicit
 // VIXL temp. Touches only cpuRegs.CP0.n.Status (no guest GPRs), so it is safe to
 // splice into the middle of a block after the delayed instruction.
-static void recEmitCop0DI()
+void EeBlock::EmitDisableInterrupts()
 {
 	const a64::Register status = RSCRATCHADDR.W();
 	armAsm->Ldr(status, a64::MemOperand(RESTATEPTR, EE_COP0_STATUS_OFFSET));
@@ -700,6 +450,7 @@ static void recEmitCop0DI()
 	armAsm->Bic(status, status, 0x10000); // EIE
 	armAsm->Str(status, a64::MemOperand(RESTATEPTR, EE_COP0_STATUS_OFFSET));
 	armAsm->Bind(&done);
+}
 
 // --------------------------------------------------------------------------------------
 //  MIPS trap opcodes — native codegen (block-conditional). The interpreter trap funcs
@@ -710,9 +461,7 @@ static void recEmitCop0DI()
 //  64-bit compare and branch OVER the raise block when the trap is NOT taken (the common
 //  case stays in-block, no dispatch). On the taken path we run the interpreter op (which
 //  raises), commit the block's cycles, and tail into DispatcherEvent to service events and
-//  re-dispatch from the new pc. The caller has already flushed+killed the GPR cache (so
-//  memory is authoritative for both the compare and the interpreter), exactly like a
-//  branch. RSCRATCHADDR(x17)=lhs, RXVIXLSCRATCH(x16)=rhs — dead scratch between ops; both
+//  re-dispatch from the new pc. RSCRATCHADDR(x17)=lhs, RXVIXLSCRATCH(x16)=rhs — dead scratch between ops; both
 //  are consumed by the Cmp before the raise block (which reuses x17) runs.
 //
 //  The skip condition passed in is the INVERSE of the interpreter's trap-if test:
@@ -744,8 +493,8 @@ static void recEmitTrapImmCompare(u32 rs, s32 imm, a64::Condition skip_cond, a64
 }
 
 // Emits the trap-condition compare + "branch over the raise block when NOT taken" for a
-// trap op; returns false (emitting nothing) for a non-trap op. Decode mirrors recIsTrap.
-static bool recEmitTrapCompareIfTrap(u32 op, a64::Label* skip)
+// trap op; returns false (emitting nothing) for a non-trap op.
+bool EeBlock::EmitTrapCondition(u32 op, a64::Label* skip)
 {
 	const u32 opcode = op >> 26;
 	const u32 funct = op & 0x3f;
@@ -780,9 +529,3 @@ static bool recEmitTrapCompareIfTrap(u32 op, a64::Label* skip)
 	}
 	return false;
 }
-
-// True for ops that run the interpreter inline AND need a live, current cpuRegs.cycle —
-// COP2 / VU0-macro ops (opcode 0x12, excluding the BC2 branches which already single-step).
-// The VU sync inside the COP2 handler reads cpuRegs.cycle, so the block's accumulated cycles
-// must be committed first; x86 does this via `cpuRegs.cycle += scaleblockcycles_clear()` before
-// every COP2 op (microVU_Macro.inl). Without it the VU kicks at a stale EE time and geometry

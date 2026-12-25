@@ -1168,7 +1168,11 @@ set(pcsx2arm64Sources
 	arm64/aR5900LoadStore.cpp
 	arm64/aR5900MMI.cpp
 	arm64/aR5900FPU.cpp
+	arm64/aR5900.cpp
 	arm64/aR5900Analysis.cpp
+	arm64/aR5900COP2.cpp
+	arm64/aR5900Translate.cpp
+	arm64/BlockTable.cpp
 	arm64/aR3000A.cpp
 	arm64/aVU.cpp
 	)
@@ -1177,6 +1181,8 @@ set(pcsx2arm64Headers
 	arm64/AsmHelpers.h
 	arm64/aR5900.h
 	arm64/aR5900Analysis.h
+	arm64/aR5900Block.h
+	arm64/BlockTable.h
 	arm64/aR3000A.h
 	arm64/aVU.h
 	arm64/aVU_Alloc.inl

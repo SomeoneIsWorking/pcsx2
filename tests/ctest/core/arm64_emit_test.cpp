@@ -106,6 +106,34 @@ TEST(Arm64Emit, ReturnConstant64)
 	EXPECT_EQ(fn(), 0x1234567890ABCDEFULL);
 }
 
+// A literal pool that VIXL puts between two instructions must not move a call's target.
+TEST(Arm64Emit, CallsAcrossALiteralPool)
+{
+	JitBuffer buf(4 << 20);
+	ASSERT_NE(buf.ptr(), nullptr) << "MAP_JIT allocation failed";
+
+	constexpr u32 calls = 200000;
+	armSetAsmPtr(buf.ptr(), buf.size(), nullptr);
+	u8* const count = armStartBlock();
+	armAsm->Add(x9, x9, 1);
+	armAsm->Ret();
+	armEndBlock();
+	u8* const code = armStartBlock();
+	armAsm->Mov(x10, lr);
+	armAsm->Mov(x9, 0);
+	for (u32 i = 0; i < calls; i++)
+	{
+		if (i % 1000 == 0)
+			armAsm->Ldr(q0, u64(i) + 0x123456789, u64(i) + 0x987654321);
+		armEmitCall(count);
+	}
+	armAsm->Mov(x0, x9);
+	armAsm->Ret(x10);
+	armEndBlock();
+
+	EXPECT_EQ(reinterpret_cast<u64 (*)()>(code)(), calls);
+}
+
 // Loads/stores through a pointer argument, mirroring how the recompiler will
 // touch guest state in memory: void store(u64* p, u64 v) { *p = v + 1; }
 TEST(Arm64Emit, LoadStoreThroughPointer)
@@ -1400,190 +1428,6 @@ TEST(Arm64EmitEE, DIVU1_Pipeline1)
 	EXPECT_EQ(regs.getHI1(), 100ull);
 }
 
-// ---------------------------------------------------------------------------
-// Jumps (Phase 4.1). The generators write only cpuRegs.pc (+ the link GPR);
-// the block compiler handles the delay slot separately.
-// ---------------------------------------------------------------------------
-
-TEST(Arm64EmitEE, J_SetsPc)
-{
-	GuestRegs regs;
-	regs.setPc(0x0010'0000);
-	RunEEGen(regs, [] { armEmitJ(0x0012'3456); });
-	EXPECT_EQ(regs.getPc(), 0x0012'3456u);
-}
-
-TEST(Arm64EmitEE, JAL_SetsPcAndLink)
-{
-	GuestRegs regs;
-	regs.setPc(0x0010'0000);
-	regs.set64(31, 0xDEAD'BEEF'DEAD'BEEFull);
-	RunEEGen(regs, [] { armEmitJAL(/*target*/ 0x0012'3456, /*linkpc*/ 0x0010'0008); });
-	EXPECT_EQ(regs.getPc(), 0x0012'3456u);
-	EXPECT_EQ(regs.get64(31), 0x0000'0000'0010'0008ull); // zero-extended return addr
-}
-
-TEST(Arm64EmitEE, JR_TargetFromRegLowWord)
-{
-	GuestRegs regs;
-	regs.setPc(0x0010'0000);
-	regs.set64(9, 0xFFFF'FFFF'0020'0000ull); // only the low word is the target
-	RunEEGen(regs, [] { armEmitJR(/*rs*/ 9); });
-	EXPECT_EQ(regs.getPc(), 0x0020'0000u);
-}
-
-TEST(Arm64EmitEE, JALR_TargetFromRegAndLink)
-{
-	GuestRegs regs;
-	regs.setPc(0x0010'0000);
-	regs.set64(9, 0x0020'0000);
-	regs.set64(8, 0xDEAD'BEEF'DEAD'BEEFull);
-	RunEEGen(regs, [] { armEmitJALR(/*rd*/ 8, /*rs*/ 9, /*linkpc*/ 0x0010'0008); });
-	EXPECT_EQ(regs.getPc(), 0x0020'0000u);
-	EXPECT_EQ(regs.get64(8), 0x0000'0000'0010'0008ull);
-}
-
-TEST(Arm64EmitEE, JALR_RdEqualsRsJumpsToOriginal)
-{
-	// rd == rs: the jump must target the original GPR[rs], not the link we write.
-	GuestRegs regs;
-	regs.setPc(0x0010'0000);
-	regs.set64(9, 0x0020'0000);
-	RunEEGen(regs, [] { armEmitJALR(/*rd*/ 9, /*rs*/ 9, /*linkpc*/ 0x0010'0008); });
-	EXPECT_EQ(regs.getPc(), 0x0020'0000u);          // jumped to the original value
-	EXPECT_EQ(regs.get64(9), 0x0000'0000'0010'0008ull); // and the reg now holds the link
-}
-
-TEST(Arm64EmitEE, JALR_DiscardLinkToZeroReg)
-{
-	GuestRegs regs;
-	regs.setPc(0x0010'0000);
-	regs.set64(9, 0x0020'0000);
-	RunEEGen(regs, [] { armEmitJALR(/*rd*/ 0, /*rs*/ 9, /*linkpc*/ 0x0010'0008); });
-	EXPECT_EQ(regs.getPc(), 0x0020'0000u);
-	EXPECT_EQ(regs.get64(0), 0ull); // $zero stays zero
-}
-
-// ---------------------------------------------------------------------------
-// Conditional branches (Phase 4.2). target = taken, fallthrough = not taken.
-// ---------------------------------------------------------------------------
-static constexpr u32 kTaken = 0x0020'0000;
-static constexpr u32 kFall = 0x0010'0008;
-
-TEST(Arm64EmitEE, BEQ_TakenAndNotTaken)
-{
-	GuestRegs regs;
-	regs.set64(5, 0x1111'2222'3333'4444ull);
-	regs.set64(6, 0x1111'2222'3333'4444ull);
-	RunEEGen(regs, [] { armEmitBEQ(5, 6, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kTaken);
-
-	regs.set64(6, 0x1111'2222'3333'4445ull); // differ in low bit
-	RunEEGen(regs, [] { armEmitBEQ(5, 6, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kFall);
-}
-
-TEST(Arm64EmitEE, BEQ_ComparesFull64Bits)
-{
-	// Differ only in the high word -> not equal (must be a 64-bit compare).
-	GuestRegs regs;
-	regs.set64(5, 0x0000'0001'0000'0000ull);
-	regs.set64(6, 0x0000'0000'0000'0000ull);
-	RunEEGen(regs, [] { armEmitBEQ(5, 6, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kFall);
-}
-
-TEST(Arm64EmitEE, BNE_TakenAndNotTaken)
-{
-	GuestRegs regs;
-	regs.set64(5, 7);
-	regs.set64(6, 8);
-	RunEEGen(regs, [] { armEmitBNE(5, 6, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kTaken);
-
-	regs.set64(6, 7);
-	RunEEGen(regs, [] { armEmitBNE(5, 6, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kFall);
-}
-
-TEST(Arm64EmitEE, BLTZ_SignedAgainstZero)
-{
-	GuestRegs regs;
-	regs.set64(5, 0xFFFF'FFFF'FFFF'FFFFull); // -1
-	RunEEGen(regs, [] { armEmitBLTZ(5, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kTaken);
-
-	regs.set64(5, 0); // not < 0
-	RunEEGen(regs, [] { armEmitBLTZ(5, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kFall);
-}
-
-TEST(Arm64EmitEE, BGEZ_SignedAgainstZero)
-{
-	GuestRegs regs;
-	regs.set64(5, 0); // >= 0 taken
-	RunEEGen(regs, [] { armEmitBGEZ(5, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kTaken);
-
-	regs.set64(5, 0xFFFF'FFFF'FFFF'FFFFull); // -1, not taken
-	RunEEGen(regs, [] { armEmitBGEZ(5, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kFall);
-}
-
-TEST(Arm64EmitEE, BLEZ_SignedAgainstZero)
-{
-	GuestRegs regs;
-	regs.set64(5, 0); // <= 0 taken
-	RunEEGen(regs, [] { armEmitBLEZ(5, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kTaken);
-
-	regs.set64(5, 1); // not taken
-	RunEEGen(regs, [] { armEmitBLEZ(5, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kFall);
-}
-
-TEST(Arm64EmitEE, BGTZ_SignedAgainstZero)
-{
-	GuestRegs regs;
-	regs.set64(5, 1); // > 0 taken
-	RunEEGen(regs, [] { armEmitBGTZ(5, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kTaken);
-
-	regs.set64(5, 0); // not taken
-	RunEEGen(regs, [] { armEmitBGTZ(5, kTaken, kFall); });
-	EXPECT_EQ(regs.getPc(), kFall);
-}
-
-TEST(Arm64EmitEE, BLTZAL_LinksUnconditionally)
-{
-	GuestRegs regs;
-	regs.set64(5, 0); // condition false -> not taken, but link still written
-	regs.set64(31, 0xDEAD'BEEF'DEAD'BEEFull);
-	RunEEGen(regs, [] { armEmitBLTZAL(5, kTaken, kFall, /*linkpc*/ 0x0010'0008); });
-	EXPECT_EQ(regs.getPc(), kFall);
-	EXPECT_EQ(regs.get64(31), 0x0000'0000'0010'0008ull);
-}
-
-TEST(Arm64EmitEE, BGEZAL_TakenAndLinks)
-{
-	GuestRegs regs;
-	regs.set64(5, 5); // >= 0 -> taken
-	RunEEGen(regs, [] { armEmitBGEZAL(5, kTaken, kFall, /*linkpc*/ 0x0010'0008); });
-	EXPECT_EQ(regs.getPc(), kTaken);
-	EXPECT_EQ(regs.get64(31), 0x0000'0000'0010'0008ull);
-}
-
-TEST(Arm64EmitEE, BGEZAL_RsIs31ComparesLinkedValue)
-{
-	// Degenerate rs==31: link is written first, so the (now non-negative) link
-	// value is what the >= 0 test sees -> taken. Mirrors the interpreter.
-	GuestRegs regs;
-	regs.set64(31, 0xFFFF'FFFF'FFFF'FFFFull); // -1 before linking
-	RunEEGen(regs, [] { armEmitBGEZAL(31, kTaken, kFall, /*linkpc*/ 0x0010'0008); });
-	EXPECT_EQ(regs.get64(31), 0x0000'0000'0010'0008ull); // linked (positive)
-	EXPECT_EQ(regs.getPc(), kTaken);                     // so branch taken
-}
-
 // ============================================================================
 //  FPU (COP1) exact-semantics ops (Phase 5.2a)
 // ============================================================================
@@ -2293,38 +2137,6 @@ TEST(Arm64EmitEE, CVT_S_NegativeIntToFloat)
 	regs.setFPRC(31, 0);
 	RunEEGen(regs, [] { armEmitCVT_S(/*fd*/ 8, /*fs*/ 3); });
 	EXPECT_EQ(regs.getFPR(8), fpuref::cvts(static_cast<u32>(-5)));
-}
-
-TEST(Arm64EmitEE, BC1F_BranchesWhenConditionClear)
-{
-	GuestRegs regs;
-	regs.setFPRC(31, 0); // C clear -> BC1F taken
-	RunEEGen(regs, [] { armEmitBC1F(/*target*/ 0x1000, /*fallthrough*/ 0x2000); });
-	EXPECT_EQ(regs.getPc(), 0x1000u);
-}
-
-TEST(Arm64EmitEE, BC1F_FallsThroughWhenConditionSet)
-{
-	GuestRegs regs;
-	regs.setFPRC(31, fpuref::kC); // C set -> BC1F not taken
-	RunEEGen(regs, [] { armEmitBC1F(/*target*/ 0x1000, /*fallthrough*/ 0x2000); });
-	EXPECT_EQ(regs.getPc(), 0x2000u);
-}
-
-TEST(Arm64EmitEE, BC1T_BranchesWhenConditionSet)
-{
-	GuestRegs regs;
-	regs.setFPRC(31, fpuref::kC); // C set -> BC1T taken
-	RunEEGen(regs, [] { armEmitBC1T(/*target*/ 0x1000, /*fallthrough*/ 0x2000); });
-	EXPECT_EQ(regs.getPc(), 0x1000u);
-}
-
-TEST(Arm64EmitEE, BC1T_FallsThroughWhenConditionClear)
-{
-	GuestRegs regs;
-	regs.setFPRC(31, 0); // C clear -> BC1T not taken
-	RunEEGen(regs, [] { armEmitBC1T(/*target*/ 0x1000, /*fallthrough*/ 0x2000); });
-	EXPECT_EQ(regs.getPc(), 0x2000u);
 }
 
 // --------------------------------------------------------------------------------------

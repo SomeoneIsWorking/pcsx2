@@ -167,3 +167,53 @@ void armEmitMULT1(u32 rd, u32 rs, u32 rt) { emitMult(true, rd, rs, rt, EE_LO1_OF
 void armEmitMULTU1(u32 rd, u32 rs, u32 rt) { emitMult(false, rd, rs, rt, EE_LO1_OFFSET, EE_HI1_OFFSET); }
 void armEmitDIV1(u32 rs, u32 rt) { emitDivS(rs, rt, EE_LO1_OFFSET, EE_HI1_OFFSET); }
 void armEmitDIVU1(u32 rs, u32 rt) { emitDivU(rs, rt, EE_LO1_OFFSET, EE_HI1_OFFSET); }
+
+// ------------------------------------------------------------------------
+// Multiply and add to HI:LO, whose low words make up the 64-bit sum.
+// ------------------------------------------------------------------------
+static void emitMadd(bool sign, u32 rd, u32 rs, u32 rt, u32 lo_off, u32 hi_off)
+{
+	const a64::Register sum = a64::x9, high = a64::x10;
+	armAsm->Ldr(RSCRATCHW, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rs)));
+	armAsm->Ldr(RSCRATCH2W, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rt)));
+	armAsm->Ldr(sum.W(), a64::MemOperand(RESTATEPTR, lo_off));
+	armAsm->Ldr(high.W(), a64::MemOperand(RESTATEPTR, hi_off));
+	armAsm->Bfi(sum, high, 32, 32);
+	if (sign)
+		armAsm->Smaddl(sum, RSCRATCHW, RSCRATCH2W, sum);
+	else
+		armAsm->Umaddl(sum, RSCRATCHW, RSCRATCH2W, sum);
+
+	armAsm->Asr(high, sum, 32);
+	armAsm->Sxtw(sum, sum.W());
+	armAsm->Str(sum, a64::MemOperand(RESTATEPTR, lo_off));
+	armAsm->Str(high, a64::MemOperand(RESTATEPTR, hi_off));
+	if (rd != 0)
+		armAsm->Str(sum, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rd)));
+}
+
+void armEmitMADD(u32 rd, u32 rs, u32 rt) { emitMadd(true, rd, rs, rt, EE_LO_OFFSET, EE_HI_OFFSET); }
+void armEmitMADDU(u32 rd, u32 rs, u32 rt) { emitMadd(false, rd, rs, rt, EE_LO_OFFSET, EE_HI_OFFSET); }
+void armEmitMADD1(u32 rd, u32 rs, u32 rt) { emitMadd(true, rd, rs, rt, EE_LO1_OFFSET, EE_HI1_OFFSET); }
+void armEmitMADDU1(u32 rd, u32 rs, u32 rt) { emitMadd(false, rd, rs, rt, EE_LO1_OFFSET, EE_HI1_OFFSET); }
+
+static void emitMove(u32 to, u32 from)
+{
+	armAsm->Ldr(RSCRATCH, a64::MemOperand(RESTATEPTR, from));
+	armAsm->Str(RSCRATCH, a64::MemOperand(RESTATEPTR, to));
+}
+
+void armEmitMFHI1(u32 rd)
+{
+	if (rd != 0)
+		emitMove(EE_GPR_OFFSET(rd), EE_HI1_OFFSET);
+}
+
+void armEmitMFLO1(u32 rd)
+{
+	if (rd != 0)
+		emitMove(EE_GPR_OFFSET(rd), EE_LO1_OFFSET);
+}
+
+void armEmitMTHI1(u32 rs) { emitMove(EE_HI1_OFFSET, EE_GPR_OFFSET(rs)); }
+void armEmitMTLO1(u32 rs) { emitMove(EE_LO1_OFFSET, EE_GPR_OFFSET(rs)); }

@@ -1331,3 +1331,45 @@ void armEmitPMTHL(u32 rs, u32 sa)
 	armAsm->Ldr(a64::w9, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rs) + 12));
 	armAsm->Str(a64::w9, a64::MemOperand(RESTATEPTR, EE_HI1_OFFSET));
 }
+
+// ------------------------------------------------------------------------
+// SA and the shift that uses it.
+// ------------------------------------------------------------------------
+static constexpr u32 EE_SA_OFFSET = static_cast<u32>(offsetof(cpuRegisters, sa));
+
+void armEmitMFSA(u32 rd)
+{
+	if (rd == 0)
+		return;
+	armAsm->Ldr(RSCRATCHADDR.W(), a64::MemOperand(RESTATEPTR, EE_SA_OFFSET));
+	armAsm->Str(RSCRATCHADDR, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rd)));
+}
+
+static void emitSetSA(u32 rs, u32 flip, u32 mask, u32 shift)
+{
+	armAsm->Ldr(RSCRATCHADDR.W(), a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rs)));
+	if (flip & mask)
+		armAsm->Eor(RSCRATCHADDR.W(), RSCRATCHADDR.W(), flip & mask);
+	armAsm->And(RSCRATCHADDR.W(), RSCRATCHADDR.W(), mask);
+	if (shift != 0)
+		armAsm->Lsl(RSCRATCHADDR.W(), RSCRATCHADDR.W(), shift);
+	armAsm->Str(RSCRATCHADDR.W(), a64::MemOperand(RESTATEPTR, EE_SA_OFFSET));
+}
+
+void armEmitMTSA(u32 rs) { emitSetSA(rs, 0, 15, 0); }
+void armEmitMTSAB(u32 rs, s32 imm) { emitSetSA(rs, static_cast<u32>(imm), 15, 0); }
+void armEmitMTSAH(u32 rs, s32 imm) { emitSetSA(rs, static_cast<u32>(imm), 7, 1); }
+
+void armEmitQFSRV(u32 rd, u32 rs, u32 rt)
+{
+	if (rd == 0)
+		return;
+	// The two registers one after the other in memory, read from SA bytes on.
+	armAsm->Ldr(a64::q0, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rt)));
+	armAsm->Ldr(a64::q1, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rs)));
+	armAsm->Ldr(RSCRATCHADDR.W(), a64::MemOperand(RESTATEPTR, EE_SA_OFFSET));
+	armAsm->Stp(a64::q0, a64::q1, a64::MemOperand(a64::sp, -32, a64::PreIndex));
+	armAsm->Ldr(a64::q0, a64::MemOperand(a64::sp, RSCRATCHADDR));
+	armAsm->Add(a64::sp, a64::sp, 32);
+	armAsm->Str(a64::q0, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rd)));
+}

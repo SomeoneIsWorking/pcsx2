@@ -2,68 +2,38 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-#include "arm64/aR5900.h"
-#include "arm64/aR5900Analysis.h"
+// The main processor's transfers to and from the first vector unit, and its waiting for it: what
+// x86/microVU_Macro.inl has. EEINST_COP2_* says where the analysis found that there is something to wait for.
+//
+// _vu0FinishMicro overwrites cpuRegs.cycle with the unit's own. The block's cycles are therefore committed only
+// where the unit catches up with them, and otherwise kept for later.
+
+#include "arm64/aR5900Block.h"
 
 #include "Config.h"
-#include "Memory.h"
 #include "R5900.h"
 #include "R5900OpcodeTables.h"
-#include "VMManager.h"
 #include "VU.h"
 #include "VUmicro.h"
 
-#include "common/Assertions.h"
-#include "common/Console.h"
-#include "common/FastJmp.h"
-#include "common/Pcsx2Defs.h"
-
-#include <cstring>
-#include <vector>
-
 namespace a64 = vixl::aarch64;
 
-
-// Block cycles accumulated up to and including the current COP2/LQC2/SQC2 op, stashed by the
-// emit loop (recRecompile) for the op's handler to hand to the M2 sync helpers. The faithful
-// analog of x86's s_nBlockCycles fed to scaleblockcycles_clear(): the helpers commit it to
-// cpuRegs.cycle only on a real SYNC (mVUSyncVU0 / the COP2_Interlock SYNC branch), and the emit
-// loop clears the accumulator only then. FINISH-only / no-sync ops leave the cycles in the
-// accumulator so they ride forward and survive _vu0FinishMicro's cpuRegs.cycle = VU0.cycle
-// collapse (a pre-commit, as the old unconditional pre-flush did, would be lost there).
-
-// --------------------------------------------------------------------------------------
-//  Macro mode (Phase 7.9 / M2) — EE↔VU0 sync / interlock emit helpers
-// --------------------------------------------------------------------------------------
-// Faithful VIXL ports of microVU_Macro.inl's mVUFinishVU0 / mVUSyncVU0 / COP2_Interlock.
-// These emit the *precise, analysis-driven* VU0 catch-up that x86 macro mode does, to
-// replace the current blanket inline-interp self-sync (Phase 5.3). They are not wired
-// into the COP2 path yet — M3 consumes the M1 EEINST_COP2_* flags through them — so they
-// are [[maybe_unused]] for now (no behavior change this phase).
-//
-// Translation notes vs x86:
-//   - No EE register allocator on ARM64, so the x86 iFlushCall(FLUSH_FOR_POSSIBLE_MICRO_EXEC)
-//     / _freeX86reg(eax) calls have no equivalent — we are memory-backed and use the
-//     caller-saved scratch GPRs directly (M3's transfer ops likewise spill to cpuRegs).
-//   - x86's `rax` (block-cycle accumulator -> VU0 catch-up delta) maps to RXVIXLSCRATCH (x16),
-//     which is dead before the ExecuteBlockJIT args are loaded into x0/x1.
-//   - x86 scaleblockcycles_clear() is reproduced with recScaleBlockCycles(raw): the caller
-//     passes the block's accumulated raw cycles (s_cop2RawCycles), the helper commits them to
-//     cpuRegs.cycle here (its `if (raw != 0)` branch), and the emit loop clears its accumulator
-//     iff this op syncs — see recOpNeedsCycleFlush / s_cop2RawCycles.
-//   - xLoadFarAddr(arg1reg, CpuVU0) bakes the (stable, post-init) CpuVU0 object pointer as an
-//     immediate; armMoveAddressToReg(RXARG1, CpuVU0) does the same. s_nBlockInterlocked is a
-//     compile-time bool baked into arg2 just like x86.
+using namespace EeBlock;
 
 extern void _vu0WaitMicro();
 
 // Per-block "this block contains an interlocked (cpuRegs.code & 1) COP2 op" flag — x86's
 // s_nBlockInterlocked. Set by COP2_Interlock, baked into the ExecuteBlockJIT `interlocked`
-// arg, reset per block in recRecompile.
+// arg.
 static bool s_nBlockInterlocked = false;
 
+void EeBlock::StartBlockCOP2()
+{
+	s_nBlockInterlocked = false;
+}
+
 // mVUFinishVU0: if VU0 is running a micro program (VPU_STAT&1), finish it (run to E-bit).
-static void mVUFinishVU0()
+void EeBlock::EmitFinishVU0()
 {
 	armMoveAddressToReg(RSCRATCHADDR, &VU0.VI[REG_VPU_STAT].UL);
 	armAsm->Ldr(RWARG3, a64::MemOperand(RSCRATCHADDR));
@@ -75,17 +45,11 @@ static void mVUFinishVU0()
 
 // mVUSyncVU0: commit the block's cycles, then if VU0 is running and has fallen >=4 cycles
 // behind the EE, run one VU0 block to catch it up (lazy sync, not a full finish).
-static void mVUSyncVU0(u32 raw)
+static void mVUSyncVU0()
 {
-	const a64::Register rax = RXVIXLSCRATCH; // x16 (dead before the call args are set up)
+	const a64::Register rax = RXARG4;
 
-	// scaleblockcycles_clear(): cpuRegs.cycle += scaled raw; keep the new value in rax.
-	armAsm->Ldr(rax, a64::MemOperand(RESTATEPTR, EE_CYCLE_OFFSET));
-	if (raw != 0)
-	{
-		armAsm->Add(rax, rax, recScaleBlockCycles(raw));
-		armAsm->Str(rax, a64::MemOperand(RESTATEPTR, EE_CYCLE_OFFSET));
-	}
+	EmitCommitCycles(rax);
 
 	armMoveAddressToReg(RSCRATCHADDR, &VU0.VI[REG_VPU_STAT].UL);
 	armAsm->Ldr(RWARG3, a64::MemOperand(RSCRATCHADDR));
@@ -116,7 +80,7 @@ static void mVUSyncVU0(u32 raw)
 // COP2_Interlock: the cpuRegs.code & 1 interlocked path. For an interlocked op that the
 // M1 MicroFinish pass flagged as needing sync (EEINST_COP2_SYNC_VU0), commit cycles and
 // either run-to-catch-up + _vu0WaitMicro (M-bit sync) or _vu0FinishMicro.
-static void COP2_Interlock(bool mBitSync, u32 raw)
+static void COP2_Interlock(bool mBitSync)
 {
 	if (!(cpuRegs.code & 1))
 		return;
@@ -127,14 +91,9 @@ static void COP2_Interlock(bool mBitSync, u32 raw)
 	if (!(g_pCurInstInfo->info & EEINST_COP2_SYNC_VU0))
 		return;
 
-	const a64::Register rax = RXVIXLSCRATCH; // x16
+	const a64::Register rax = RXARG4;
 
-	armAsm->Ldr(rax, a64::MemOperand(RESTATEPTR, EE_CYCLE_OFFSET));
-	if (raw != 0)
-	{
-		armAsm->Add(rax, rax, recScaleBlockCycles(raw));
-		armAsm->Str(rax, a64::MemOperand(RESTATEPTR, EE_CYCLE_OFFSET));
-	}
+	EmitCommitCycles(rax);
 
 	armMoveAddressToReg(RSCRATCHADDR, &VU0.VI[REG_VPU_STAT].UL);
 	armAsm->Ldr(RWARG3, a64::MemOperand(RSCRATCHADDR));
@@ -173,33 +132,11 @@ static void COP2_Interlock(bool mBitSync, u32 raw)
 	armAsm->Bind(&skipvuidle);
 }
 
-// --------------------------------------------------------------------------------------
-//  Macro mode (Phase 7.9 / M3) — native COP2 transfer ops (faithful, memory-backed)
-// --------------------------------------------------------------------------------------
-// Faithful ports of microVU_Macro.inl's recCFC2/recCTC2/recQMFC2/recQMTC2, with the x86
-// register-allocator calls (_allocX86reg/_allocVFtoXMMreg/_checkXMMreg/_eeMoveGPRtoR…)
-// replaced by direct, non-caching memory access: the emit loop has already flushed the EE
-// GPR cache to memory before recTranslateOp runs (recTranslateOpOptimized: recCacheFlushAll),
-// and recCacheApplyNativeEffects/recConstApplyNativeEffects kill the whole cache after a 0x12
-// op, so reading/writing cpuRegs.GPR and VU0.VI straight from memory is correct. They read
-// the *host-side* cpuRegs.code via the _Rt_/_Rd_ macros (and cpuRegs.code & 1 for interlock),
-// so the recTranslateOp dispatch must `cpuRegs.code = op` before calling.
-//
-// Cycle accounting (faithful to x86): the emit loop does NOT pre-commit cpuRegs.cycle. Instead
-// it stashes the block's accumulated raw cycles in s_cop2RawCycles and these handlers pass it to
-// the M2 sync helpers, which commit it to cpuRegs.cycle (recScaleBlockCycles, x86's
-// scaleblockcycles_clear) only on a real SYNC — inside mVUSyncVU0 / the COP2_Interlock SYNC
-// branch — and the emit loop clears its accumulator only then. mVUFinishVU0 (and any op that
-// doesn't SYNC) commits nothing, so the accumulated cycles ride forward to the next sync / block
-// tail. This is essential: _vu0FinishMicro overwrites cpuRegs.cycle with VU0.cycle (VU0.cpp), so
-// pre-committing before a finish (as an earlier unconditional pre-flush did) silently lost those
-// cycles; x86 keeps them uncommitted in s_nBlockCycles for exactly this reason.
-
-// recCFC2: VU0 control reg (VI[rd]) -> GPR[rt], with the interlock / lazy-sync prologue and
+// CFC2: VU0 control reg (VI[rd]) -> GPR[rt], with the interlock / lazy-sync prologue and
 // the per-register sign/zero-extend the interpreter uses (CFC2 in VU0.cpp).
-static void recCFC2()
+void EeBlock::EmitCFC2()
 {
-	COP2_Interlock(false, s_cop2RawCycles);
+	COP2_Interlock(false);
 
 	if (!_Rt_)
 		return;
@@ -207,9 +144,9 @@ static void recCFC2()
 	if (!(cpuRegs.code & 1))
 	{
 		if (g_pCurInstInfo->info & EEINST_COP2_SYNC_VU0)
-			mVUSyncVU0(s_cop2RawCycles);
+			mVUSyncVU0();
 		else if (g_pCurInstInfo->info & EEINST_COP2_FINISH_VU0)
-			mVUFinishVU0();
+			EmitFinishVU0();
 	}
 
 	const u32 rt = _Rt_;
@@ -252,15 +189,15 @@ static void recCFC2()
 	armAsm->Str(val, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(rt)));
 }
 
-// recCTC2: GPR[rt] -> VU0 control reg (VI[rd]), with the interlock(mBitSync=1)/lazy-sync
+// CTC2: GPR[rt] -> VU0 control reg (VI[rd]), with the interlock(mBitSync=1)/lazy-sync
 // prologue and the per-register write semantics from microVU_Macro.inl:recCTC2 (NOT the
 // interpreter CTC2 — macro mode's REG_STATUS path also broadcasts the denormalized sticky
 // status flag into VU0.micro_statusflags, which microVU0 reads). Memory-backed: the x86
 // register-allocator (eax/_eeMoveGPRtoR/_allocVFtoXMMreg) becomes direct GPR<->VI loads/
 // stores. _Rd_ is a compile-time constant, so only one switch arm is ever emitted.
-static void recCTC2()
+void EeBlock::EmitCTC2()
 {
-	COP2_Interlock(true, s_cop2RawCycles);
+	COP2_Interlock(true);
 
 	if (!_Rd_)
 		return;
@@ -268,9 +205,9 @@ static void recCTC2()
 	if (!(cpuRegs.code & 1))
 	{
 		if (g_pCurInstInfo->info & EEINST_COP2_SYNC_VU0)
-			mVUSyncVU0(s_cop2RawCycles);
+			mVUSyncVU0();
 		else if (g_pCurInstInfo->info & EEINST_COP2_FINISH_VU0)
-			mVUFinishVU0();
+			EmitFinishVU0();
 	}
 
 	const u32 rt = _Rt_;
@@ -389,12 +326,12 @@ static void recCTC2()
 	}
 }
 
-// recQMFC2: VF[rd] (128-bit) -> GPR[rt] (128-bit). Interlock(false)/lazy-sync prologue, then a
+// QMFC2: VF[rd] (128-bit) -> GPR[rt] (128-bit). Interlock(false)/lazy-sync prologue, then a
 // straight quad copy via RQSCRATCH. x86's vf00 cache special-case is moot memory-backed (no VF
 // cache); reading VF[0] from memory is the real vf00.
-static void recQMFC2()
+void EeBlock::EmitQMFC2()
 {
-	COP2_Interlock(false, s_cop2RawCycles);
+	COP2_Interlock(false);
 
 	if (!_Rt_)
 		return;
@@ -402,9 +339,9 @@ static void recQMFC2()
 	if (!(cpuRegs.code & 1))
 	{
 		if (g_pCurInstInfo->info & EEINST_COP2_SYNC_VU0)
-			mVUSyncVU0(s_cop2RawCycles);
+			mVUSyncVU0();
 		else if (g_pCurInstInfo->info & EEINST_COP2_FINISH_VU0)
-			mVUFinishVU0();
+			EmitFinishVU0();
 	}
 
 	armMoveAddressToReg(RSCRATCHADDR, &VU0.VF[_Rd_]);
@@ -412,11 +349,11 @@ static void recQMFC2()
 	armAsm->Str(RQSCRATCH, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(_Rt_)));
 }
 
-// recQMTC2: GPR[rt] (128-bit) -> VF[rd] (128-bit). Interlock(true)/lazy-sync prologue; vf00 is
+// QMTC2: GPR[rt] (128-bit) -> VF[rd] (128-bit). Interlock(true)/lazy-sync prologue; vf00 is
 // not writable (early-out), and rt==0 zeroes the destination.
-static void recQMTC2()
+void EeBlock::EmitQMTC2()
 {
-	COP2_Interlock(true, s_cop2RawCycles);
+	COP2_Interlock(true);
 
 	if (!_Rd_)
 		return; // can't write vf00
@@ -424,9 +361,9 @@ static void recQMTC2()
 	if (!(cpuRegs.code & 1))
 	{
 		if (g_pCurInstInfo->info & EEINST_COP2_SYNC_VU0)
-			mVUSyncVU0(s_cop2RawCycles);
+			mVUSyncVU0();
 		else if (g_pCurInstInfo->info & EEINST_COP2_FINISH_VU0)
-			mVUFinishVU0();
+			EmitFinishVU0();
 	}
 
 	armMoveAddressToReg(RSCRATCHADDR, &VU0.VF[_Rd_]);
@@ -437,18 +374,17 @@ static void recQMTC2()
 	armAsm->Str(RQSCRATCH, a64::MemOperand(RSCRATCHADDR));
 }
 
-// recLQC2: memory[GPR[rs] + imm] (128-bit, 16-byte aligned) -> VF[rt]. Unlike the COP2
+// LQC2: memory[GPR[rs] + imm] (128-bit, 16-byte aligned) -> VF[rt]. Unlike the COP2
 // transfer ops above there is NO COP2_Interlock (faithful to microVU_Macro.inl:recLQC2,
 // which only does the analysis-driven SYNC/FINISH dispatch); the quad load reuses the
 // non-cached vtlb quad path (armEmitVtlbReadQuad), the same slow path armEmitLoadQuad uses.
-// Memory-backed: the EE GPR cache is flushed before recTranslateOp and killed after, so the
-// effective address reads GPR[rs] straight from cpuRegs. LQC2 to vf00 (!_Rt_) discards.
-static void recLQC2()
+// LQC2 to vf00 (!_Rt_) discards.
+void EeBlock::EmitLQC2()
 {
 	if (g_pCurInstInfo->info & EEINST_COP2_SYNC_VU0)
-		mVUSyncVU0(s_cop2RawCycles);
+		mVUSyncVU0();
 	else if (g_pCurInstInfo->info & EEINST_COP2_FINISH_VU0)
-		mVUFinishVU0();
+		EmitFinishVU0();
 
 	// Effective address into the read helper's first argument register, 16-byte aligned
 	// (the EE silently aligns 128-bit accesses; matches x86 recLQC2's xAND(arg1regd, ~0xF)).
@@ -466,15 +402,15 @@ static void recLQC2()
 	armAsm->Str(RQSCRATCH, a64::MemOperand(RSCRATCHADDR));
 }
 
-// recSQC2: VF[rt] (128-bit) -> memory[GPR[rs] + imm] (16-byte aligned). No COP2_Interlock
+// SQC2: VF[rt] (128-bit) -> memory[GPR[rs] + imm] (16-byte aligned). No COP2_Interlock
 // (faithful to microVU_Macro.inl:recSQC2 — SYNC/FINISH dispatch only). vf00 stores VU0.VF[0]
 // (memory-backed: no microVU VF cache to special-case). Reuses the non-cached vtlb quad path.
-static void recSQC2()
+void EeBlock::EmitSQC2()
 {
 	if (g_pCurInstInfo->info & EEINST_COP2_SYNC_VU0)
-		mVUSyncVU0(s_cop2RawCycles);
+		mVUSyncVU0();
 	else if (g_pCurInstInfo->info & EEINST_COP2_FINISH_VU0)
-		mVUFinishVU0();
+		EmitFinishVU0();
 
 	// Load VF[rt] (vf00 reads VU0.VF[0]) into the quad scratch before computing the address;
 	// WriteQuad moves it to q0 before its call, so it only needs to live until then.
@@ -487,16 +423,3 @@ static void recSQC2()
 
 	armEmitVtlbWriteQuad(RWARG1, RQSCRATCH);
 }
-
-// Install a freshly-compiled block's self-modifying-code protection and return the pointer
-// to record in its recLUT slot. Direct port of x86 memory_protect_recompiled_code
-// (iR5900.cpp), adapted to this port's body-first layout: the caller has already emitted
-// the block body + dispatch tail (entry `body_entry`); for a manually-protected page we
-// emit a checksum prologue AFTER the body and make THAT the block entry (it verifies the
-// guest code and branches into the body).
-//
-// The whole point: on Apple Silicon the host page is 16 KB (4 KB on x86), so a single data
-// write — e.g. an FMV frame the IPU/EE streams into RAM — can sit on the same page as
-// compiled code and fault it. Tier 1 (Write) re-protects read-only and recompiles on every
-// such write, which thrashes. Once a page has faulted it becomes Manual: we stop
-// re-protecting it and instead self-check the code bytes on each block entry, so pure data

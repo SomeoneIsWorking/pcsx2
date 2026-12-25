@@ -17,7 +17,6 @@
 namespace
 {
 	constexpr u32 JumpTo(u32 address) { return 0x08000000 | ((address >> 2) & 0x03FFFFFF); }
-	constexpr u64 StartCycle = 0x10000;
 
 	// The second processor stands still while the first one is tested.
 	R3000Acpu s_idle_iop = {[] {}, [] {}, [](s32) -> s32 { return 0; }, [](u32, u32) {}, [] {}};
@@ -112,7 +111,7 @@ void EeMachine::Load(const u32 pc, const State& start)
 	fpuRegs = start.fpu;
 	cpuRegs.pc = pc;
 	cpuRegs.cycle = StartCycle;
-	cpuRegs.nextEventCycle = StartCycle + 0x100000;
+	cpuRegs.nextEventCycle = EventCycle;
 	nextStartCounter = static_cast<u32>(cpuRegs.cycle);
 	nextDeltaCounter = 0x1000000;
 	EEsCycle = 0;
@@ -140,6 +139,19 @@ EeMachine::State EeMachine::RunRecompiler(const u32 pc, const State& start)
 	for (u32 turns = 0; cpuRegs.pc != Done && turns < 1000; turns++)
 	{
 		recCpu.ExitExecution();
+		recCpu.Execute();
+	}
+	return Save();
+}
+
+EeMachine::State EeMachine::RunLinked(const u32 pc, const State& start)
+{
+	Load(pc, start);
+	// Some instructions make an event of their own, which ends a turn.
+	for (u32 turns = 0; cpuRegs.pc != Done && cpuRegs.cycle < EventCycle && turns < 100; turns++)
+	{
+		recCpu.ExitExecution();
+		cpuRegs.nextEventCycle = EventCycle;
 		recCpu.Execute();
 	}
 	return Save();

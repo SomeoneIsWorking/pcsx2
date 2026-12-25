@@ -19,6 +19,8 @@ public:
 	static constexpr u32 DataBase = 0x01200000;
 	static constexpr u32 DataSize = 0x1000;
 	static constexpr u32 Done = 0x01300000; // a program is over when it jumps here
+	static constexpr u64 StartCycle = 0x10000;
+	static constexpr u64 EventCycle = StartCycle + 0x100000;
 
 	struct State
 	{
@@ -36,7 +38,10 @@ public:
 	u32 Place(std::span<const u32> words);
 	void Write(u32 address, u32 word);
 
+	// Leaves the translated code after each block. The cycles that are left are those of the program.
 	State RunRecompiler(u32 pc, const State& start);
+	// Lets the blocks lead into each other until the next event, which a program that is over waits for.
+	State RunLinked(u32 pc, const State& start);
 	State RunInterpreter(u32 pc, const State& start);
 
 	// Throws every translated block away.
