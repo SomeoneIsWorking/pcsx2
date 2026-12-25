@@ -133,6 +133,20 @@ namespace
 		EXPECT_FALSE(QuickSave::LoadsFrom(menu, true, false));
 	}
 
+	TEST(QuickSave, ALoadAfterAWinGoesOnToTheScreenThatFollowsIt)
+	{
+		Result menu;
+		menu.status = Status::MenuUnavailable;
+		EXPECT_EQ(QuickSave::StepAfterWin(menu), QuickSave::AfterWin::Wait);
+		menu.status = Status::Success;
+		menu.menu_vtable = Symbol::__vt__23GPressKeyToContinueMenu;
+		EXPECT_EQ(QuickSave::StepAfterWin(menu), QuickSave::AfterWin::GoOn);
+		menu.menu_vtable = Symbol::__vt__23GEndGameSaveProfileMenu;
+		EXPECT_EQ(QuickSave::StepAfterWin(menu), QuickSave::AfterWin::Wait);
+		menu.menu_vtable = Symbol::__vt__15GMissionEndMenu;
+		EXPECT_EQ(QuickSave::StepAfterWin(menu), QuickSave::AfterWin::Load);
+	}
+
 	TEST(QuickSave, AnAutosaveIsDueByTheGamesOwnTime)
 	{
 		QuickSave::PlayedTime played;

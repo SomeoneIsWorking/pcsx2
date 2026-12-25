@@ -371,13 +371,33 @@ namespace AVPE
 
 	bool MissionHudLayout::Offers(const MissionHudModel& model, const HudCommand command)
 	{
-		if (command == HudCommand::Reinforce)
-			return MissionHudShop::Offered(model);
-		if (command == HudCommand::Special || command == HudCommand::ShiftedSpecial)
-			return MissionHudSpecials::Find(model, command == HudCommand::ShiftedSpecial) != nullptr;
-		if (command == HudCommand::Gather)
-			return model.faction != HudFaction::Marines && std::ranges::any_of(model.units, CanGather, &MissionHudUnit::vtable);
-		return !model.units.empty();
+		const auto one_has = [&model](const u32 MissionHudUnit::* const part) {
+			return std::ranges::any_of(model.units, [part](const MissionHudUnit& unit) { return unit.*part != 0; });
+		};
+		switch (command)
+		{
+			case HudCommand::Reinforce:
+				return MissionHudShop::Offered(model);
+			case HudCommand::Special:
+			case HudCommand::ShiftedSpecial:
+				return MissionHudSpecials::Find(model, command == HudCommand::ShiftedSpecial) != nullptr;
+			case HudCommand::Gather:
+				return model.faction != HudFaction::Marines && std::ranges::any_of(model.units, CanGather, &MissionHudUnit::vtable);
+			case HudCommand::Move:
+			case HudCommand::Patrol:
+			case HudCommand::Follow:
+			case HudCommand::Waypoints:
+				return one_has(&MissionHudUnit::mover);
+			case HudCommand::Attack:
+			case HudCommand::Aggressive:
+			case HudCommand::Defensive:
+			case HudCommand::StandGround:
+			case HudCommand::NoAttack:
+				return one_has(&MissionHudUnit::weapon);
+			case HudCommand::Stop:
+				return one_has(&MissionHudUnit::mover) || one_has(&MissionHudUnit::weapon);
+		}
+		return false;
 	}
 
 	HudSpecialInfo MissionHudLayout::Shop(const HudFaction faction)

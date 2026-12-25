@@ -40,6 +40,10 @@ namespace AVPE
 		u32 stance = 0;
 		// Its CRendStaticSkeleton, another one after an upgrade.
 		u32 model = 0;
+		// Its GUnitMover; 0 for what stays where it is, such as an egg, a sentry gun or a machine that is set up.
+		u32 mover = 0;
+		// The weapon it fights with; 0 when it has none.
+		u32 weapon = 0;
 	};
 
 	// One of the human player's entries in the guest's tech tree: a kind of unit or a vision mode.
@@ -72,6 +76,8 @@ namespace AVPE
 		static inline constexpr u32 HealthOffset = 0xFC;
 		static inline constexpr u32 MaxHealthOffset = 0x100;
 		static inline constexpr u32 StanceOffset = 0x468;
+		static inline constexpr u32 MoverOffset = 0x3C;
+		static inline constexpr u32 WeaponOffset = 0x4FC;
 		// GAvPObject::GetName, and GAdultAlien's own for one a cyst has enhanced.
 		static inline constexpr u32 NameOffset = 0x300;
 		static inline constexpr u32 EnhancedVirtual = 0x1D0;
