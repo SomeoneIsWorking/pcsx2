@@ -8,6 +8,8 @@
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#elif defined(__APPLE__)
+#include <pthread.h>
 #endif
 
 namespace AVPE
@@ -19,6 +21,9 @@ namespace AVPE
 #elif defined(__linux__)
 		constexpr int Nicest = 19;
 		setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), Nicest);
+#elif defined(__APPLE__)
+		// macOS keeps such a thread off the fast cores where it can.
+		pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
 #endif
 	}
 } // namespace AVPE
