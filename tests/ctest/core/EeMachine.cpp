@@ -114,6 +114,14 @@ u32 EeMachine::Place(const std::span<const u32> words)
 	return pc;
 }
 
+void EeMachine::StartPage()
+{
+	constexpr u32 Page = 0x1000, Room = 0x10000;
+	m_next_code = (m_next_code + Page - 1) & ~(Page - 1);
+	if (m_next_code + Room > CodeBase + CodeSize)
+		Reset();
+}
+
 void EeMachine::Load(const u32 pc, const State& start)
 {
 	cpuRegs = start.cpu;

@@ -622,6 +622,7 @@ namespace
 		FPControlRegister::SetCurrent(EmuConfig.Cpu.FPUFPCR); // the units change it only where theirs differs
 		CpuMicroVU0.Reset();
 		CpuMicroVU1.Reset();
+		EeMachine::Get()->StartPage(); // a block ends where its page does, and flags are worked out by the block
 		Random random(0);
 		VuMachine::Get()->Fill(VU0, random);
 		VuMachine::Get()->Fill(VU1, random);

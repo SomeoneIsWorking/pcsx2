@@ -36,6 +36,8 @@ public:
 
 	// The address of `words`, followed by the jump that ends the program.
 	u32 Place(std::span<const u32> words);
+	// The next programs lie at the start of a page, with room for many.
+	void StartPage();
 	void Write(u32 address, u32 word);
 
 	// Leaves the translated code after each block. The cycles that are left are those of the program.
