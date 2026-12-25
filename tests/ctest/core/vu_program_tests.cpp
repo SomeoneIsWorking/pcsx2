@@ -54,7 +54,7 @@ namespace
 		std::array<u8, 0x1000> memory;
 	};
 
-	enum class Kind
+	enum class Kind : u8
 	{
 		Vector, // dest, ft, fs, fd
 		VectorAll, // the same with xyz
@@ -101,6 +101,7 @@ namespace
 			"ADDAi", "MADDAi", "SUBAq", "MSUBAq", "SUBAi", "MSUBAi", "ADDA", "MADDA", "MULA", nullptr, "SUBA", "MSUBA", "OPMULA",
 			"NOP"};
 		std::vector<Instruction> all;
+		all.reserve(std::size(names) + std::size(special));
 		for (u32 i = 0; i < 0x30; i++)
 			all.push_back({names[i], i == 0x2E ? Kind::VectorAll : Kind::Vector, i});
 		for (u32 i = 0; i < 0x30; i++)
@@ -355,7 +356,7 @@ namespace
 	};
 
 	// Programs whose outcome on arm64 differs from x86's, and so is not compared. The reasons are read from the two outcomes.
-	enum class Reason
+	enum class Reason : u8
 	{
 		NaNSign, // of an operation without an outcome, as in Describe(), but seen only in a flag or in what was made of it
 		TwoNaNs, // the operands are both none: x86 hands on the first, arm the signalling one, and the PS2 has huge numbers there

@@ -39,7 +39,7 @@ namespace
 	u32 Register(Random& random) { return random() % 5 == 0 ? 0 : 2 + random() % 14; }
 	u32 Float(Random& random) { return random() % 8; }
 
-	enum class Kind
+	enum class Kind : u8
 	{
 		ThreeRegisters, // rd, rs, rt
 		Shift, // rd, rt, sa

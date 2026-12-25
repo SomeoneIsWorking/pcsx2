@@ -29,7 +29,7 @@ namespace
 	constexpr u32 Done = 0x00160000; // a program is over when it jumps here
 	constexpr u32 Handler = 0x80; // of exceptions
 
-	enum : u32 { Zero = 0, V0 = 2, V1 = 3, A0 = 4, A1 = 5, T0 = 8, T1 = 9, T2 = 10, S0 = 16, K0 = 26, K1 = 27, Pointer = 28, Ra = 31 };
+	enum : u8 { Zero = 0, V0 = 2, V1 = 3, A0 = 4, A1 = 5, T0 = 8, T1 = 9, T2 = 10, S0 = 16, K0 = 26, K1 = 27, Pointer = 28, Ra = 31 };
 
 	constexpr u32 R(const u32 function, const u32 rd, const u32 rs, const u32 rt, const u32 sa = 0)
 	{
@@ -166,7 +166,7 @@ namespace
 		return text;
 	}
 
-	enum class Kind { ThreeRegisters, Shift, Immediate, Memory, FromCop0, ToCop0 };
+	enum class Kind : u8 { ThreeRegisters, Shift, Immediate, Memory, FromCop0, ToCop0 };
 	struct Instruction
 	{
 		const char* name;

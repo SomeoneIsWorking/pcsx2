@@ -57,7 +57,7 @@ namespace
 		std::array<Place, 4> corners; // left and right above, left and right below
 		float repeats;
 		u32 colour;
-		enum { Solid, Mist, Flame } kind;
+		enum : u8 { Solid, Mist, Flame } kind;
 	};
 
 	std::vector<Sheet> World()
@@ -150,6 +150,7 @@ namespace
 			const WorldLight::Draw draw{.world = true, .writes_depth = sheet.kind == Sheet::Solid, .scale = Scale, .colour = colour, .depth = depth};
 			light.Before(draw);
 			std::vector<WorldLight::Corner> seen;
+			seen.reserve(corners.size());
 			for (const GSVertex& corner : corners)
 				seen.push_back({std::ldexp(static_cast<float>(corner.XYZ.Z), -32), corner.RGBAQ.Q});
 			light.See(seen);
