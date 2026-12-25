@@ -57,7 +57,8 @@ namespace
 		VMManager::SetDefaultSettings(settings, true, true, true, true, true);
 		// On Linux the software renderer would show its picture through OpenGL, which wants a window.
 #ifdef __APPLE__
-		constexpr GSRendererType renderer = GSRendererType::Metal;
+		const char* const chosen = std::getenv("AVPE_TEST_RENDERER");
+		const GSRendererType renderer = chosen && std::string_view(chosen) == "vulkan" ? GSRendererType::VK : GSRendererType::Metal;
 #else
 		constexpr GSRendererType renderer = GSRendererType::VK;
 #endif

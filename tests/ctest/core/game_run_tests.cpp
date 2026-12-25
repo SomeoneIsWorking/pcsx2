@@ -17,6 +17,7 @@
 // AVPE_TEST_CLOCK=device runs the game as the program does, at 60 frames and as fast as the computer's processor is; else at 30
 // by the PS2's clock, the same each time.
 // AVPE_TEST_SCALE=3 draws on the graphics card at that many times the PS2's resolution; else in software.
+// AVPE_TEST_RENDERER=vulkan draws through MoltenVK on a Mac, not by Metal.
 // AVPE_TEST_SPEED=1 keeps to the game's own speed; else ten times that, where the computer can.
 // What it makes goes to the working directory.
 
@@ -27,6 +28,8 @@
 #include "pcsx2/AVPE/LoadPace.h"
 #include "pcsx2/AVPE/NativeSaveCalls.h"
 #include "pcsx2/AVPE/QuickSave.h"
+#include "pcsx2/GS/Renderers/Common/GSDevice.h"
+#include "pcsx2/MTGS.h"
 #include "pcsx2/Memory.h"
 #include "pcsx2/R5900.h"
 #include "pcsx2/SIO/Pad/Pad.h"
@@ -192,6 +195,20 @@ namespace
 	}
 } // namespace
 
+// How long the graphics card has worked since the last time this was asked, from the second time on.
+static std::string CardWork()
+{
+	float milliseconds = 0.0f;
+	MTGS::RunOnGSThread([&] {
+		milliseconds = g_gs_device->GetAndResetAccumulatedGPUTime();
+		g_gs_device->SetGPUTimingEnabled(true);
+	});
+	MTGS::WaitGS(false);
+	char text[48];
+	std::snprintf(text, sizeof(text), ", graphics card %.1f ms", milliseconds);
+	return text;
+}
+
 TEST(GameRun, Steps)
 {
 	const char* const disc = std::getenv("AVPE_TEST_DISC");
@@ -233,7 +250,7 @@ TEST(GameRun, Steps)
 		AVPE::QuickSave::Process().Tick();
 		if (frame % 60 == 0)
 		{
-			std::printf("frame %u: %s, cycle %llu, memory %016llx\n", frame, times.Second().c_str(),
+			std::printf("frame %u: %s%s, cycle %llu, memory %016llx\n", frame, times.Second().c_str(), run.on_graphics_card ? CardWork().c_str() : "",
 				static_cast<unsigned long long>(cpuRegs.cycle), static_cast<unsigned long long>(Checksum(eeMem->Main, Ps2MemSize::MainRam)));
 			std::fflush(stdout);
 		}
