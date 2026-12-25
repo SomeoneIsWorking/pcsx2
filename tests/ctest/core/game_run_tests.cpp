@@ -7,7 +7,8 @@
 // AVPE_TEST_DISC names the disc, AVPE_TEST_STEPS the steps, one a line, with the console's frame it is due at:
 //
 //     120 pad cross start    these buttons are down from now on; none for none of them
-//     300 picture title      title.png, of the next picture shown
+//     200-900/60 tap start   pressed at frame 200, 260 and so on; any step can be repeated so
+//     300 picture title      title.png, of the next picture shown; p300.png where it has no name
 //     300 memory title       title.bin, the main processor's memory
 //     400 keep title         title.p2s, the console as it is; 'back title' goes on from there
 //     500 save / 900 load    the port's quick save and quick load
@@ -64,18 +65,33 @@ namespace
 
 	std::vector<Step> ReadSteps(const char* const file)
 	{
+		constexpr u32 TapLength = 6; // frames
 		std::vector<Step> steps;
 		std::ifstream lines(file);
 		for (std::string line; std::getline(lines, line);)
 		{
 			std::istringstream words(line);
-			Step step;
-			if (!(words >> step.frame >> step.name))
+			u32 frame = 0;
+			if (!(words >> frame))
 				continue;
+			u32 last = frame, every = 1;
+			char mark = 0;
+			if (words.peek() == '-')
+				words >> mark >> last >> mark >> every;
+			Step step;
+			words >> step.name;
 			for (std::string word; words >> word;)
 				step.words.push_back(word);
-			steps.push_back(std::move(step));
+			for (step.frame = frame; step.frame <= last; step.frame += std::max(every, 1u))
+			{
+				steps.push_back(step);
+				if (step.name != "tap")
+					continue;
+				steps.back().name = "pad";
+				steps.push_back({step.frame + TapLength, "pad", {}});
+			}
 		}
+		std::ranges::stable_sort(steps, {}, &Step::frame);
 		return steps;
 	}
 
@@ -153,7 +169,7 @@ namespace
 	// False ends the run.
 	bool Take(const Step& step)
 	{
-		const std::string name = step.words.empty() ? std::string() : step.words[0];
+		const std::string name = step.words.empty() ? "p" + std::to_string(step.frame) : step.words[0];
 		if (step.name == "pad")
 			HoldButtons(step.words);
 		else if (step.name == "picture")
@@ -206,6 +222,10 @@ TEST(GameRun, Steps)
 		{
 			AVPE::GuestClock::RunAtDeviceSpeed();
 			AVPE::FramePace::Process().RunAtSixty(true);
+		}
+		else
+		{
+			AVPE::FramePace::Process().IgnoreHost();
 		}
 	};
 	run.on_frame = [&](const u32 frame) {

@@ -119,7 +119,7 @@ namespace AVPE
 	void FramePace::BeginFrame(const Clock& passed, const double host_seconds)
 	{
 		m_frame = passed;
-		m_host.AddFrame(host_seconds);
+		m_host.AddFrame(m_ignores_host.load(std::memory_order_relaxed) ? 0.0 : host_seconds);
 		if (m_turn)
 			m_since_turn = {};
 		m_since_turn.play += passed.play;

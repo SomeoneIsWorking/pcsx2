@@ -44,6 +44,9 @@ namespace AVPE
 		void RunAtSixty(const bool sixty) { m_sixty.store(sixty, std::memory_order_relaxed); }
 		bool IsSixty() const { return m_sixty.load(std::memory_order_relaxed); }
 
+		// For a run that has to repeat itself whatever the PC's speed: the PC counts as fast enough.
+		void IgnoreHost() { m_ignores_host.store(true, std::memory_order_relaxed); }
+
 		// EE thread. At WaitPc: what to wait for in place of the game's time.
 		float TimeToReach(float game) const;
 
@@ -85,6 +88,7 @@ namespace AVPE
 		int FewestFields() const { return IsSixty() ? 1 : 2; }
 
 		std::atomic_bool m_sixty{false};
+		std::atomic_bool m_ignores_host{false};
 		Host m_host;
 		Clock m_frame;
 		// Of a turn that is now, the time since the one before.
