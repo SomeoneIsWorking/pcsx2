@@ -196,8 +196,8 @@ namespace AVPE
 			return true;
 		}
 
-		// The guest took no pointer during the intro, so it does not know yet where this one is.
-		if (!m_mission_position.has_value() && m_position.has_value())
+		// The guest has a new pointer after the intro and after a load, and does not know yet where this one is.
+		if (m_position.has_value())
 		{
 			const Position position = *m_position;
 			Move(position.x, position.y);
