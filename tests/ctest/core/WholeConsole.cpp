@@ -58,7 +58,7 @@ namespace
 		// On Linux the software renderer would show its picture through OpenGL, which wants a window.
 #ifdef __APPLE__
 		const char* const chosen = std::getenv("AVPE_TEST_RENDERER");
-		const GSRendererType renderer = chosen && std::string_view(chosen) == "vulkan" ? GSRendererType::VK : GSRendererType::Metal;
+		const GSRendererType renderer = chosen && std::string_view(chosen) == "metal" ? GSRendererType::Metal : GSRendererType::VK;
 #else
 		constexpr GSRendererType renderer = GSRendererType::VK;
 #endif

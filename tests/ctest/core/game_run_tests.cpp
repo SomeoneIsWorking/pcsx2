@@ -17,7 +17,7 @@
 // AVPE_TEST_CLOCK=device runs the game as the program does, at 60 frames and as fast as the computer's processor is; else at 30
 // by the PS2's clock, the same each time.
 // AVPE_TEST_SCALE=3 draws on the graphics card at that many times the PS2's resolution; else in software.
-// AVPE_TEST_RENDERER=vulkan draws through MoltenVK on a Mac, not by Metal.
+// AVPE_TEST_RENDERER=metal draws by Metal on a Mac, not through MoltenVK.
 // AVPE_TEST_LOOK=1 puts light and soft mist on the world, which only Vulkan can.
 // AVPE_TEST_SPEED=1 keeps to the game's own speed; else ten times that, where the computer can.
 // What it makes goes to the working directory.

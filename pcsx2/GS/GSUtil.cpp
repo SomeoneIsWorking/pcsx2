@@ -280,8 +280,13 @@ GSRendererType GSUtil::GetPreferredRenderer()
 	if (preferred_renderer == GSRendererType::Auto)
 	{
 #if defined(__APPLE__)
-		// Mac: Prefer Metal hardware.
-		preferred_renderer = GSRendererType::Metal;
+		// Vulkan, by MoltenVK: as fast as Metal here, and only there are light and soft mist.
+#if defined(ENABLE_VULKAN)
+		if (GSDeviceVK::IsSuitableDefaultRenderer())
+			preferred_renderer = GSRendererType::VK;
+		else
+#endif
+			preferred_renderer = GSRendererType::Metal;
 #elif defined(_WIN32) && defined(ARCH_ARM64)
 		// Default to DX12 on Windows-on-ARM.
 		preferred_renderer = GSRendererType::DX12;
