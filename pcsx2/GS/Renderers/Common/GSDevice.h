@@ -797,6 +797,7 @@ struct alignas(16) GSHWDrawConfig
 				
 				// ROVs
 				u32 rov_color : 1;
+				u32 _word_end : 1; // The next field would lie across two words here and after them on Windows; AVP:E's list of pipelines is for both.
 				PS_ROV_DEPTH rov_depth : 2;
 
 				// AVP:E's world: relief from the texture, and mist that fades where something stands in it.
