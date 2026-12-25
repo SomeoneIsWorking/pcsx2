@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "common/WindowInfo.h"
+
 #include <thread>
 
 namespace StubHost
@@ -11,4 +13,6 @@ namespace StubHost
 	extern void (*on_frame)();
 	// Set with it.
 	extern std::thread::id cpu_thread;
+	// What the graphics draw into.
+	extern WindowInfo window;
 } // namespace StubHost

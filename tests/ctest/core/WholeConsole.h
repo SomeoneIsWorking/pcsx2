@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-// Starts the console as the program does, without a window. Once in a process: it needs one of its own.
+// Starts the console as the program does. What it shows is made whole and handed over, but to no window where TestWindow opened none. Once in a process: it needs one of its own.
 //
 // AVPE_TEST_RESOURCES names a folder with PCSX2's resources and firmware/OpenPS2BIOS.bin in it.
 class WholeConsole
@@ -35,6 +35,6 @@ public:
 
 	// What the console and the program wrote to the log.
 	static bool Said(std::string_view words);
-	// Of the picture shown next, into this file.
+	// Of the picture shown next as a window gets it, with all that is drawn over the game, into this file.
 	static void TakePicture(const std::filesystem::path& file);
 };

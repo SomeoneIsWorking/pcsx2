@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "StubHost.h"
-#include "TestWindow.h"
 
 #include "pcsx2/Achievements.h"
 #include "pcsx2/GS.h"
@@ -21,6 +20,7 @@
 
 void (*StubHost::on_frame)() = nullptr;
 std::thread::id StubHost::cpu_thread;
+WindowInfo StubHost::window;
 
 // Asked for on another thread, done before the next frame.
 static std::mutex s_tasks_mutex;
@@ -115,15 +115,7 @@ void Host::SetMouseLock(bool state)
 
 std::optional<WindowInfo> Host::AcquireRenderWindow(bool recreate_window)
 {
-#ifdef __APPLE__
-	if (const std::optional<WindowInfo> window = TestWindow::Get())
-		return window;
-#endif
-	WindowInfo window;
-	window.type = WindowInfo::Type::Surfaceless;
-	window.surface_width = 640;
-	window.surface_height = 480;
-	return window;
+	return StubHost::window;
 }
 
 void Host::ReleaseRenderWindow()

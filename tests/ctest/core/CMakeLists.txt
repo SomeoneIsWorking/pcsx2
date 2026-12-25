@@ -57,6 +57,7 @@ add_pcsx2_test(core_test
 	iop_program_tests.cpp
 	vu_program_tests.cpp
 	console_rom_tests.cpp
+	loading_sign_tests.cpp
 	game_run_tests.cpp
 	world_look_tests.cpp
 	WholeConsole.cpp
@@ -83,7 +84,7 @@ target_compile_definitions(core_test PRIVATE
 	AVPE_TEST_RESOURCES="${avpe_test_resources}")
 
 if(APPLE)
-	target_sources(core_test PRIVATE TestWindow.h TestWindow.mm loading_sign_tests.cpp)
+	target_sources(core_test PRIVATE TestWindow.h TestWindow.mm)
 	set_source_files_properties(TestWindow.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 

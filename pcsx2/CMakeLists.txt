@@ -189,6 +189,7 @@ set(pcsx2Sources
 	AVPE/BlockCompression.cpp
 	AVPE/TextureMaker.cpp
 	AVPE/BackgroundThread.cpp
+	AVPE/FinishedPicture.cpp
 	AVPE/PreparedPipelines.cpp
 	AVPE/WorldCamera.cpp
 	AVPE/WorldLight.cpp

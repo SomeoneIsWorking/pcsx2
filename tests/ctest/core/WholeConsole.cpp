@@ -6,6 +6,7 @@
 #include "StubHost.h"
 #include "TestWindow.h"
 
+#include "pcsx2/AVPE/FinishedPicture.h"
 #include "pcsx2/AVPE/Firmware.h"
 #include "pcsx2/AVPE/PlayerSettings.h"
 #include "pcsx2/AVPE/WorldTextures.h"
@@ -21,17 +22,19 @@
 #include "common/Console.h"
 #include "common/Error.h"
 #include "common/FileSystem.h"
+#include "common/Image.h"
 #include "common/MemorySettingsInterface.h"
 #include "common/Path.h"
 
-#ifdef __APPLE__
-#include <CoreFoundation/CoreFoundation.h>
-#endif
+#include <gtest/gtest.h>
 
 #include <atomic>
 #include <cstdlib>
+#include <future>
 #include <mutex>
 #include <thread>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -39,6 +42,7 @@ namespace
 	u32 s_frame;
 	std::mutex s_said_mutex;
 	std::string s_said;
+	std::vector<std::future<void>> s_writing; // the graphics' thread, until it has ended
 
 	void Listen(LOGLEVEL, ConsoleColors, const std::string_view message)
 	{
@@ -70,6 +74,9 @@ namespace
 		settings.SetIntValue("EmuCore/GS", "ScreenshotFormat", static_cast<int>(GSScreenshotFormat::PNG));
 		settings.SetFloatValue("Framerate", "NominalScalar", run.speed);
 		settings.SetFloatValue("EmuCore/GS", "upscale_multiplier", run.scale);
+		// The game's own words belong on a picture, not the emulator's.
+		settings.SetIntValue("EmuCore/GS", "OsdMessagesPos", static_cast<int>(OsdOverlayPos::None));
+		settings.SetBoolValue("EmuCore/GS", "OsdShowIndicators", false);
 		settings.SetStringValue("SPU2/Output", "Backend", "Null");
 		settings.SetBoolValue("SPU2/Output", "OutputMuted", true);
 		settings.SetBoolValue("InputSources", "SDL", false);
@@ -88,8 +95,6 @@ namespace
 			using AVPE::PlayerSettings;
 			settings.SetIntValue("EmuCore/GS", "MaxAnisotropy", 1 << PlayerSettings::Default(PlayerSetting::TextureFilter));
 			settings.SetBoolValue("EmuCore/GS", "fxaa", PlayerSettings::Default(PlayerSetting::SmoothEdges) != 0);
-			settings.SetIntValue("EmuCore/GS", "OsdMessagesPos", static_cast<int>(OsdOverlayPos::None));
-			settings.SetBoolValue("EmuCore/GS", "OsdShowIndicators", false);
 			AVPE::WorldTextures::Process().Use((run.folder / "world-textures").string(), Path::Combine(resources, "avpe/picture-network.dat"));
 			AVPE::WorldTextures::Process().TurnOn(true);
 		}
@@ -149,6 +154,17 @@ const char* WholeConsole::Resources()
 std::string WholeConsole::Play(const Run& run)
 {
 	// The console has a thread of its own, as in the program: a Mac opens the graphics on the first one.
+	AVPE::FinishedPicture::Process().Allow();
+#ifdef __APPLE__
+	const bool unseen = !TestWindow::Get();
+	if (unseen)
+		TestWindow::OpenUnseen(static_cast<u32>(640.0f * run.scale), static_cast<u32>(448.0f * run.scale));
+	StubHost::window = *TestWindow::Get();
+#else
+	StubHost::window.type = WindowInfo::Type::Headless;
+	StubHost::window.surface_width = static_cast<u32>(640.0f * run.scale);
+	StubHost::window.surface_height = static_cast<u32>(448.0f * run.scale);
+#endif
 	std::string failure;
 	std::atomic_bool done = false;
 	std::thread console([&] {
@@ -157,14 +173,14 @@ std::string WholeConsole::Play(const Run& run)
 	});
 #ifdef __APPLE__
 	while (!done)
-	{
-		if (TestWindow::Get())
-			TestWindow::Pump(0.05);
-		else
-			CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
-	}
+		TestWindow::Pump(0.05);
 #endif
 	console.join();
+	s_writing.clear(); // which waits for them
+#ifdef __APPLE__
+	if (unseen)
+		TestWindow::Close();
+#endif
 	return failure;
 }
 
@@ -176,5 +192,13 @@ bool WholeConsole::Said(const std::string_view words)
 
 void WholeConsole::TakePicture(const std::filesystem::path& file)
 {
-	MTGS::RunOnGSThread([path = file.string()] { GSQueueSnapshot(path); });
+	MTGS::RunOnGSThread([path = file.string()] {
+		AVPE::FinishedPicture::Process().Ask([path](AVPE::FinishedPicture::Picture picture) {
+			// A large picture takes longer to pack than a frame may.
+			s_writing.push_back(std::async(std::launch::async, [path, picture = std::move(picture)]() mutable {
+				if (!RGBA8Image(picture.width, picture.height, std::move(picture.pixels)).SaveToFile(path.c_str()))
+					ADD_FAILURE() << "no picture written to " << path;
+			}));
+		});
+	});
 }

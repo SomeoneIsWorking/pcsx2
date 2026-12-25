@@ -9,6 +9,7 @@
 #include <dlfcn.h>
 
 static NSWindow* s_window;
+static NSView* s_view; // of its own, in no window
 static WindowInfo s_info;
 static std::atomic_bool s_seen;
 static CGWindowID s_number;
@@ -41,13 +42,31 @@ bool TestWindow::Open()
 	return true;
 }
 
+void TestWindow::OpenUnseen(const u32 width, const u32 height)
+{
+	// As on the Macs of today, two pixels to a point where there are many.
+	const u32 scale = height > 1000 ? 2 : 1;
+	s_view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, width / scale, height / scale)];
+	s_info.type = WindowInfo::Type::MacOS;
+	s_info.window_handle = (__bridge void*)s_view;
+	s_info.surface_width = width;
+	s_info.surface_height = height;
+	s_info.surface_scale = static_cast<float>(scale);
+	s_seen = true;
+}
+
 std::optional<WindowInfo> TestWindow::Get()
 {
-	return s_window ? std::optional(s_info) : std::nullopt;
+	return s_window || s_view ? std::optional(s_info) : std::nullopt;
 }
 
 void TestWindow::Pump(const double seconds)
 {
+	if (!s_window)
+	{
+		CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, false);
+		return;
+	}
 	@autoreleasepool
 	{
 		NSDate* const until = [NSDate dateWithTimeIntervalSinceNow:seconds];
@@ -92,4 +111,5 @@ void TestWindow::Close()
 {
 	[s_window close];
 	s_window = nil;
+	s_view = nil;
 }

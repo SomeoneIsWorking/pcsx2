@@ -41,7 +41,16 @@ bool CocoaTools::CreateMetalLayer(WindowInfo* wi)
 	NSView* view = (__bridge NSView*)wi->window_handle;
 	[view setWantsLayer:YES];
 	[view setLayer:layer];
-	[layer setContentsScale:[[[view window] screen] backingScaleFactor]];
+	if ([view window])
+	{
+		[layer setContentsScale:[[[view window] screen] backingScaleFactor]];
+	}
+	else
+	{
+		// A view of its own, for a run that nobody watches.
+		[layer setFrame:[view bounds]];
+		[layer setContentsScale:wi->surface_scale];
+	}
 	// Store the layer pointer, that way MoltenVK doesn't call [NSView layer] outside the main thread.
 	wi->surface_handle = (__bridge_retained void*)layer;
 	return true;

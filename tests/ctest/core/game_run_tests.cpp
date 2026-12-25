@@ -19,6 +19,7 @@
 // AVPE_TEST_SCALE=3 draws on the graphics card at that many times the PS2's resolution; else in software.
 // AVPE_TEST_RENDERER=metal draws by Metal on a Mac, not through MoltenVK.
 // AVPE_TEST_LOOK=1 puts light and soft mist on the world, which only Vulkan can.
+// AVPE_TEST_PLAYER=1 has the filter, the smooth edges and the finer textures that a player who chose nothing has.
 // AVPE_TEST_SPEED=1 keeps to the game's own speed; else ten times that, where the computer can.
 // AVPE_TEST_WINDOW=1 shows it in a window on a Mac, at the resolution and with the look that the program has there by itself.
 // What it makes goes to the working directory.
@@ -267,6 +268,7 @@ TEST(GameRun, Steps)
 		run.on_graphics_card = true;
 		run.scale = std::strtof(scale, nullptr);
 	}
+	run.as_the_player_has_it = Is("AVPE_TEST_PLAYER", "1");
 	if (Is("AVPE_TEST_SPEED", "1"))
 		run.speed = 1.0f;
 #ifdef __APPLE__

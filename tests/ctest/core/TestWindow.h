@@ -13,9 +13,11 @@ namespace TestWindow
 {
 	// As large as the program's own at its start. On the first thread. It does not take the keyboard from another program.
 	bool Open();
-	// Any thread, nothing where none was opened.
+	// A view in no window, of so many pixels: drawn and handed over all the same, and nobody sees it. On the first thread.
+	void OpenUnseen(u32 width, u32 height);
+	// Any thread, the window or the view, nothing where none was opened.
 	std::optional<WindowInfo> Get();
-	// Lets the system work on the window for this long; on the first thread.
+	// Lets the system work for this long; on the first thread.
 	void Pump(double seconds);
 	// Whether the system shows any of it: what is covered is not drawn at full speed.
 	bool IsSeen();
@@ -24,7 +26,7 @@ namespace TestWindow
 		u32 width, height;
 		std::vector<u32> pixels; // blue lowest
 	};
-	// What the system shows in it, without the title; any thread.
+	// What the system shows in the window, without the title; any thread.
 	std::optional<Picture> Look();
 	void Close();
 } // namespace TestWindow

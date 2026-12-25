@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/FinishedPicture.h"
 #include "GS/GS.h"
 #include "GS/GSGL.h"
 #include "GS/GSPerfMon.h"
@@ -198,6 +199,8 @@ bool GSDeviceVK::SelectInstanceExtensions(ExtensionList* extension_list, const W
 	if (wi.type == WindowInfo::Type::MacOS && !SupportsExtension(VK_EXT_METAL_SURFACE_EXTENSION_NAME, true))
 		return false;
 #endif
+	if (wi.type == WindowInfo::Type::Headless && !SupportsExtension(VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME, true))
+		return false;
 
 	// VK_EXT_debug_utils
 	if (enable_debug_utils && !SupportsExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME, false))
@@ -2525,11 +2528,28 @@ void GSDeviceVK::EndPresent()
 	VkCommandBuffer cmdbuffer = GetCurrentCommandBuffer();
 	vkCmdEndRenderPass(cmdbuffer);
 	m_is_presenting = false;
-	m_swap_chain->GetCurrentTexture()->TransitionToLayout(cmdbuffer, GSTextureVK::Layout::PresentSrc);
+	GSTextureVK* const shown = m_swap_chain->GetCurrentTexture();
+	const GSVector4i whole(0, 0, shown->GetWidth(), shown->GetHeight());
+	std::unique_ptr<GSDownloadTextureVK> copy;
+	if (AVPE::FinishedPicture::Process().IsAsked())
+		copy = GSDownloadTextureVK::Create(whole.z, whole.w, shown->GetFormat());
+	if (copy)
+		copy->CopyFromTexture(whole, shown, whole, 0, true);
+	shown->TransitionToLayout(cmdbuffer, GSTextureVK::Layout::PresentSrc);
 	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
 
 	SubmitCommandBuffer(m_swap_chain.get());
 	MoveToNextCommandBuffer();
+
+	if (copy)
+	{
+		copy->Flush();
+		if (copy->Map(whole))
+		{
+			AVPE::FinishedPicture::Process().Give(copy->GetMapPointer(), copy->GetMapPitch(), whole.z, whole.w,
+				shown->GetVkFormat() == VK_FORMAT_B8G8R8A8_UNORM);
+		}
+	}
 
 	InvalidateCachedState();
 }
