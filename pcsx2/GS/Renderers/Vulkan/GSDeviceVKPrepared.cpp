@@ -43,20 +43,6 @@ namespace
 		p.ps.leaf_edges = 0;
 		return p;
 	}
-
-	// The core keeps the picture's opacity in one of two scales, by what was drawn before, and one scene can come in both. So each
-	// combination is built for the other scale too, after those that were seen.
-	void AddOtherOpacityScale(std::vector<PreparedPipelines::Key>& keys)
-	{
-		const std::set<PreparedPipelines::Key> seen(keys.begin(), keys.end());
-		for (const PreparedPipelines::Key& key : seen)
-		{
-			PipelineSelector p = SelectorOf(key);
-			p.ps.rta_correction = !p.ps.rta_correction;
-			if (!seen.contains(KeyOf(p)))
-				keys.push_back(KeyOf(p));
-		}
-	}
 } // namespace
 
 u64 GSDeviceVK::PreparedLayout()
@@ -82,6 +68,41 @@ u64 GSDeviceVK::PreparedLayout()
 	return mark;
 }
 
+std::vector<PreparedPipelines::Key> GSDeviceVK::KeysToPrepare(const std::vector<PreparedPipelines::Key>& seen, const u32 anisotropy)
+{
+	std::vector<PreparedPipelines::Key> keys;
+	std::set<PreparedPipelines::Key> known;
+	const auto add = [&](const PipelineSelector& p) {
+		if (known.insert(KeyOf(p)).second)
+			keys.push_back(KeyOf(p));
+	};
+	for (const PreparedPipelines::Key& key : seen)
+	{
+		PipelineSelector p = SelectorOf(key);
+		if (p.ps.sw_aniso != 0)
+			p.ps.sw_aniso = anisotropy;
+		add(p);
+	}
+	if (anisotropy == 0)
+	{
+		// Without the filter only the finer textures have smaller sizes to choose from.
+		for (const PreparedPipelines::Key& key : std::vector(keys))
+		{
+			PipelineSelector p = SelectorOf(key);
+			p.ps.automatic_lod = 0;
+			add(p);
+		}
+	}
+	// The core keeps the picture's opacity in one of two scales, by what was drawn before, and one scene can come in both.
+	for (const PreparedPipelines::Key& key : std::vector(keys))
+	{
+		PipelineSelector p = SelectorOf(key);
+		p.ps.rta_correction = !p.ps.rta_correction;
+		add(p);
+	}
+	return keys;
+}
+
 bool GSDeviceVK::CanPrepare(const PipelineSelector& p) const
 {
 	if (p.ps.HasColorROV() || p.ps.HasDepthROV())
@@ -93,12 +114,16 @@ bool GSDeviceVK::CanPrepare(const PipelineSelector& p) const
 
 void GSDeviceVK::StartPreparedPipelines()
 {
+	StopPreparedPipelines();
 	const std::optional<std::string> list = FileSystem::ReadFileToString(Path::Combine(EmuFolders::Resources, "avpe/known-pipelines.txt").c_str());
 	std::vector<PreparedPipelines::Key> keys = PreparedPipelines::Read(list ? *list : std::string(), PreparedLayout());
 	if (keys.empty())
 		lucent::warn("avpe-pipelines", "no list of pipelines for layout {:016x}: each is built when it is first drawn", PreparedLayout());
-	AddOtherOpacityScale(keys);
-	std::erase_if(keys, [this](const PreparedPipelines::Key& key) { return !CanPrepare(SelectorOf(key)); });
+	keys = KeysToPrepare(keys, GSConfig.MaxAnisotropy);
+	std::erase_if(keys, [this](const PreparedPipelines::Key& key) {
+		const PipelineSelector p = SelectorOf(key);
+		return !CanPrepare(p) || m_tfx_pipelines.contains(p);
+	});
 	m_prepared_pipelines.Start(std::move(keys), [this](const PreparedPipelines::Key& key) {
 		return std::bit_cast<PreparedPipelines::Pipeline>(PreparePipeline(SelectorOf(key)));
 	});

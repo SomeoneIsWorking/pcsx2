@@ -375,6 +375,9 @@ public:
 	static_assert(sizeof(PipelineSelector) == 32, "Pipeline selector is 32 bytes");
 	// The mark of this layout in the list of known pipelines.
 	static u64 PreparedLayout();
+	// What to build for the combinations of the list: with the player's texture filter, which the key holds, whatever the list was
+	// recorded with, and in both scales of the picture's opacity.
+	static std::vector<AVPE::PreparedPipelines::Key> KeysToPrepare(const std::vector<AVPE::PreparedPipelines::Key>& seen, u32 anisotropy);
 
 	struct PipelineSelectorHash
 	{
@@ -497,7 +500,7 @@ private:
 
 	// AVP:E: pipelines built before they are needed.
 	AVPE::PreparedPipelines m_prepared_pipelines;
-	void StartPreparedPipelines();
+	void StartPreparedPipelines(); // anew where it was begun before
 	void StopPreparedPipelines();
 	bool CanPrepare(const PipelineSelector& p) const;
 	VkPipeline PreparePipeline(const PipelineSelector& p) const;
