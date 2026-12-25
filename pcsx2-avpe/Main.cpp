@@ -128,8 +128,9 @@ int main(int argc, char* argv[])
 	QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
 		Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 #ifdef __linux__
-	// The desktop's own file picker; Qt shows its own where the desktop has none.
-	setenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal", 0);
+	// The desktop's own file window; Qt shows its own where the desktop has none. In place of a theme that the desktop names, as
+	// the package holds only this one and would show Qt's window for any other.
+	setenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal", 1);
 #endif
 	QApplication application(argc, argv);
 	application.setApplicationName(QStringLiteral("AVP: Extinction"));
