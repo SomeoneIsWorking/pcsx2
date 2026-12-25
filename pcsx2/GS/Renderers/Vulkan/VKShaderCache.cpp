@@ -134,6 +134,8 @@ namespace dyn_shaderc
 
 bool dyn_shaderc::Open()
 {
+	static std::mutex s_opening;
+	const std::lock_guard lock(s_opening);
 	if (s_library.IsOpen())
 		return true;
 
@@ -338,7 +340,8 @@ VkPipelineCache VKShaderCache::GetPipelineCache(bool set_dirty /*= true*/)
 	if (m_pipeline_cache == VK_NULL_HANDLE)
 		return VK_NULL_HANDLE;
 
-	m_pipeline_cache_dirty |= set_dirty;
+	if (set_dirty)
+		m_pipeline_cache_dirty = true;
 	return m_pipeline_cache;
 }
 
@@ -626,9 +629,13 @@ VKShaderCache::CacheIndexKey VKShaderCache::GetCacheKey(u32 type, const std::str
 std::optional<VKShaderCache::SPIRVCodeVector> VKShaderCache::GetShaderSPV(u32 type, std::string_view shader_code)
 {
 	const auto key = GetCacheKey(type, shader_code);
+	std::unique_lock lock(m_mutex);
 	auto iter = m_index.find(key);
 	if (iter == m_index.end())
+	{
+		lock.unlock();
 		return CompileAndAddShaderSPV(key, shader_code);
+	}
 
 	std::optional<SPIRVCodeVector> spv = SPIRVCodeVector(iter->second.blob_size);
 
@@ -684,6 +691,7 @@ std::optional<VKShaderCache::SPIRVCodeVector> VKShaderCache::CompileAndAddShader
 	if (!spv.has_value())
 		return {};
 
+	const std::lock_guard lock(m_mutex);
 	if (!m_blob_file || std::fseek(m_blob_file, 0, SEEK_END) != 0)
 		return spv;
 

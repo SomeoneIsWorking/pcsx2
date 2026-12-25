@@ -7,8 +7,10 @@
 
 #include "common/HashCombine.h"
 
+#include <atomic>
 #include <cstdio>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -93,10 +95,12 @@ private:
 	std::FILE* m_blob_file = nullptr;
 	std::string m_pipeline_cache_filename;
 
+	// The game's graphics thread and the one that prepares pipelines. Compiling is done outside of it.
+	std::mutex m_mutex;
 	CacheIndex m_index;
 
 	VkPipelineCache m_pipeline_cache = VK_NULL_HANDLE;
-	bool m_pipeline_cache_dirty = false;
+	std::atomic<bool> m_pipeline_cache_dirty{false};
 };
 
 extern std::unique_ptr<VKShaderCache> g_vulkan_shader_cache;
