@@ -167,8 +167,9 @@ namespace
 			case Kind::ClipImmediate: fields = random() & 0xFFFFFF; break;
 			case Kind::StatusImmediate: fields = it | offset | ((random() & 1) << 21); break;
 			case Kind::MacCompare: fields = it | is; break;
-			case Kind::LoadStep: fields = dest | ft | is; break;
-			case Kind::StoreStep: fields = dest | it | fs; break;
+			// Not with register zero, which cannot step: x86 then reads across a quadword and crashes in LQD.
+			case Kind::LoadStep: fields = dest | ft | (is ? is : 1u << 11); break;
+			case Kind::StoreStep: fields = dest | (it ? it : 1u << 16) | fs; break;
 			case Kind::LoadIntegerAt: fields = one | it | is; break;
 			case Kind::StoreIntegerAt: fields = dest | it | is; break;
 			case Kind::ToInteger: fields = ((random() & 3) << 21) | it | fs; break;
