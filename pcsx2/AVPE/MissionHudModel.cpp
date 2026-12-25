@@ -58,7 +58,9 @@ namespace AVPE
 					ReadFloat(read, unit.object + MissionHudModel::HealthOffset, &unit.health) &&
 					ReadFloat(read, unit.object + MissionHudModel::MaxHealthOffset, &unit.max_health) &&
 					read.word(unit.object + MissionHudModel::StanceOffset, &unit.stance) &&
-					read.word(unit.object + MissionPortraits::ModelOffset, &unit.model))
+					read.word(unit.object + MissionPortraits::ModelOffset, &unit.model) &&
+					read.word(unit.object + MissionHudModel::MoverOffset, &unit.mover) &&
+					read.word(unit.object + MissionHudModel::WeaponOffset, &unit.weapon))
 				{
 					units->push_back(unit);
 				}

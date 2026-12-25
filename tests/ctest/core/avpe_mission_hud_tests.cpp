@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstring>
 
 #include <map>
@@ -27,7 +28,7 @@ namespace
 		MissionHudModel model;
 		model.shown = true;
 		for (u32 unit = 0; unit < count; unit++)
-			model.units.push_back({.object = 0x01100000 + unit * 0x1000, .handle = 0x00010001 + (unit << 16), .health = 50.0f, .max_health = 100.0f});
+			model.units.push_back({.object = 0x01100000 + unit * 0x1000, .handle = 0x00010001 + (unit << 16), .health = 50.0f, .max_health = 100.0f, .mover = 0x01200000, .weapon = 0x01210000});
 		return model;
 	}
 
@@ -305,6 +306,22 @@ namespace
 		model.base = 0;
 		EXPECT_EQ(offers("AlienPraetorian_SpecialButton"), (std::pair{true, false}));
 		EXPECT_EQ(offers("Unknown"), (std::pair{true, false}));
+	}
+
+	TEST(MissionHudTest, OnlyOrdersThatOneOfTheUnitsCanFollowAreThere)
+	{
+		MissionHudModel model = WithBase();
+		const auto offers = [&] {
+			return std::array{MissionHudLayout::Offers(model, HudCommand::Move), MissionHudLayout::Offers(model, HudCommand::Patrol),
+				MissionHudLayout::Offers(model, HudCommand::Attack), MissionHudLayout::Offers(model, HudCommand::NoAttack), MissionHudLayout::Offers(model, HudCommand::Stop)};
+		};
+		// A machine that is set up, then with it an egg, then a drone.
+		model.units.push_back({.object = 0x01310000});
+		EXPECT_EQ(offers(), (std::array{false, false, false, false, false}));
+		model.units.push_back({.object = 0x01320000, .weapon = 0x01321000});
+		EXPECT_EQ(offers(), (std::array{false, false, true, true, true}));
+		model.units.push_back({.object = 0x01330000, .mover = 0x01331000, .weapon = 0x01332000});
+		EXPECT_EQ(offers(), (std::array{true, true, true, true, true}));
 	}
 
 	TEST(MissionHudTest, ASpecialNeedsTheMoneyForOneUnit)

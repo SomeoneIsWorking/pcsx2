@@ -53,6 +53,15 @@ namespace AVPE
 		// The menus from which a load leaves nothing half done; the saves' own lists are not among them.
 		static bool LoadsFrom(const NativeMenuInput::Result& menu, bool in_mission, bool won);
 
+		// What a load asked for after a win does next: the game notes the win once the player has gone on from its message.
+		enum class AfterWin : u8
+		{
+			Wait,
+			GoOn,
+			Load,
+		};
+		static AfterWin StepAfterWin(const NativeMenuInput::Result& menu);
+
 		enum class Outcome : u8
 		{
 			Pending,
@@ -105,11 +114,14 @@ namespace AVPE
 			Loading,
 			// The loaded mission shows its briefing again, which the player has read.
 			Briefing,
+			// A load that waits until the win before it is saved.
+			NotingWin,
 		};
 		bool Queue(Work work);
 		void AutosaveWhenDue();
 		void Say(std::string message);
 		void SkipBriefing();
+		void LoadOnceWinIsNoted();
 
 		Work m_work = Work::None;
 		Clock::time_point m_since;

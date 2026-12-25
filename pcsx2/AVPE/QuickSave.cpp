@@ -30,6 +30,7 @@ namespace AVPE
 		// By the clock, for a ticket that never ran or a mission that never came.
 		constexpr auto LongestCall = 10s;
 		constexpr auto LongestBriefing = 30s;
+		constexpr auto LongestEnd = 30s;
 		constexpr auto PressInterval = 50ms;
 		// While something keeps an autosave that is due from being made.
 		constexpr auto RetryInterval = 1s;
@@ -142,6 +143,13 @@ namespace AVPE
 		return menu.Succeeded() && std::ranges::find(Menus, menu.menu_vtable) != Menus.end();
 	}
 
+	QuickSave::AfterWin QuickSave::StepAfterWin(const NativeMenuInput::Result& menu)
+	{
+		if (menu.menu_vtable == NativeMenuInput::ContinueMessageVtable)
+			return AfterWin::GoOn;
+		return menu.Succeeded() && menu.menu_vtable == Symbol::__vt__15GMissionEndMenu ? AfterWin::Load : AfterWin::Wait;
+	}
+
 	std::vector<EECallShuttle::Request> QuickSave::SaveCalls(
 		const u32 profile, const u32 slot, const std::string_view title, std::atomic<Outcome>* const outcome, const Read& read)
 	{
@@ -244,16 +252,28 @@ namespace AVPE
 			return;
 		const NativeMenuInput::Result menu = NativeMenuInput::Inspect();
 		bool accepted = false;
+		bool after_win = false;
 		m_outcome.store(Outcome::Pending);
 		EECallShuttle::RunTransaction([&](EECallShuttle::Transaction& transaction) {
 			const Read read = MissionHud::Guest::Live().read;
 			u32 hud = 0;
 			u32 profile = 0;
 			u32 shell = 0;
-			accepted = HasProfile(read) && read.word(HudInstance, &hud) && LoadsFrom(menu, read.is_object(hud), !IsByteClear(read, MissionWonAddress)) &&
+			if (!HasProfile(read) || !read.word(HudInstance, &hud))
+				return;
+			const bool in_mission = read.is_object(hud);
+			const bool won = !IsByteClear(read, MissionWonAddress);
+			after_win = won && !LoadsFrom(menu, in_mission, won) && LoadsFrom(menu, in_mission, false);
+			accepted = LoadsFrom(menu, in_mission, won) &&
 			           read.word(ProfileInstance, &profile) && read.is_address(profile) && read.word(ShellInstance, &shell) && read.is_address(shell) &&
 			           transaction.QueueDeferredInOrder(LoadCalls(profile, SaveSlots::ForQuickSave(SavesOfProfile(read)), shell, &m_outcome, read)).Accepted();
 		});
+		if (after_win)
+		{
+			Say("Saving the win first");
+			m_work = Work::NotingWin;
+			m_since = m_last_press = Clock::now();
+		}
 		if (!accepted)
 			return;
 		m_work = Work::Loading;
@@ -270,6 +290,11 @@ namespace AVPE
 		if (m_work == Work::Briefing)
 		{
 			SkipBriefing();
+			return;
+		}
+		if (m_work == Work::NotingWin)
+		{
+			LoadOnceWinIsNoted();
 			return;
 		}
 		Outcome outcome = m_outcome.load();
@@ -314,6 +339,34 @@ namespace AVPE
 			return;
 		if (NativeMenuInput::Apply(NativeMenuInput::Action::Activate).Succeeded())
 			m_work = Work::None;
+	}
+
+	void QuickSave::LoadOnceWinIsNoted()
+	{
+		const Clock::time_point now = Clock::now();
+		if (now - m_since >= LongestEnd)
+		{
+			m_work = Work::None;
+			return;
+		}
+		if (now - m_last_press < PressInterval)
+			return;
+		m_last_press = now;
+		switch (StepAfterWin(NativeMenuInput::Inspect()))
+		{
+			case AfterWin::Wait:
+				break;
+			case AfterWin::GoOn:
+				NativeMenuInput::Apply(NativeMenuInput::Action::Activate);
+				break;
+			case AfterWin::Load:
+				m_work = Work::None;
+				Load();
+				// Refused for the moment.
+				if (m_work == Work::None)
+					m_work = Work::NotingWin;
+				break;
+		}
 	}
 
 	void QuickSave::Render(const DisplayRect& display) const
