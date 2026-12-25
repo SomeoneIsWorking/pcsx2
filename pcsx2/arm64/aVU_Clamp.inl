@@ -11,9 +11,10 @@
 // the PS2 VU's saturation behaviour. Two clamp flavours:
 //   * range clamp (mVUclamp1) — MIN/MAX against ±0x7f7fffff (largest finite
 //     magnitude). x86 MINPS/MAXPS return the *number* when one operand is NaN, so
-//     NaN results collapse to +fmax; the matching NEON op is FMINNM/FMAXNM (the
-//     IEEE minNum/maxNum that keep the number, unlike FMIN/FMAX which propagate
-//     NaN). Sign of NaN is deliberately not preserved (see x86 comment).
+//     NaN results collapse to +fmax. No NEON op does that for every NaN: FMINNM
+//     makes a quiet one of a signalling one, and FMAXNM then takes -fmax. So the
+//     first step is a comparison, false for any NaN, and a selection.
+//     Sign of NaN is deliberately not preserved (see x86 comment).
 //   * sign-preserving clamp (mVUclamp2) — integer PMINSD/PMINUD on the float bit
 //     pattern → NEON Smin/Umin (V4S). Preserves the sign of NaNs.
 //
@@ -60,9 +61,10 @@ static void mVUclamp1(mV, const a64::VRegister& reg, const a64::VRegister& regT1
 		armMoveAddressToReg(RSCRATCHADDR, mVUglob.maxvals);
 		armAsm->Ldr(regT1.Q(), a64::MemOperand(RSCRATCHADDR));
 		if (ss)
-			armAsm->Fminnm(RQSCRATCH2.S(), reg.S(), regT1.S());
+			armAsm->Fcmgt(RQSCRATCH2.S(), regT1.S(), reg.S());
 		else
-			armAsm->Fminnm(reg.V4S(), reg.V4S(), regT1.V4S());
+			armAsm->Fcmgt(RQSCRATCH2.V4S(), regT1.V4S(), reg.V4S());
+		armAsm->Bsl(RQSCRATCH2.V16B(), reg.V16B(), regT1.V16B());
 
 		armMoveAddressToReg(RSCRATCHADDR, mVUglob.minvals);
 		armAsm->Ldr(regT1.Q(), a64::MemOperand(RSCRATCHADDR));
@@ -72,7 +74,7 @@ static void mVUclamp1(mV, const a64::VRegister& reg, const a64::VRegister& regT1
 			armAsm->Ins(reg.V4S(), 0, RQSCRATCH2.V4S(), 0); // merge lane0; reg's upper lanes survive
 		}
 		else
-			armAsm->Fmaxnm(reg.V4S(), reg.V4S(), regT1.V4S());
+			armAsm->Fmaxnm(reg.V4S(), RQSCRATCH2.V4S(), regT1.V4S());
 	}
 }
 

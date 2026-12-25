@@ -232,11 +232,12 @@ mVUop(mVU_SQRT)
 
 		if (CHECK_VU_OVERFLOW(mVU.index)) // Clamp infinities (only need positive clamp since Ft is positive)
 		{
-			// Fminnm, not Fmin: x86 MIN.SS returns the second operand (fmax) when Ft
-			// is a NaN pattern (a valid huge number on the PS2); Fmin would propagate
-			// the NaN into Fsqrt and poison Q.
+			// Smin, for x86 MIN.SS returns the second operand (fmax) when Ft is a NaN
+			// pattern (a valid huge number on the PS2). As whole numbers the bits of
+			// positive floats have the same order, with every NaN above fmax.
 			mvuLdrSS(RQSCRATCH, mVUglob.maxvals);
-			armAsm->Fminnm(Ft.S(), Ft.S(), RQSCRATCH.S());
+			armAsm->Smin(RQSCRATCH2.V2S(), Ft.V2S(), RQSCRATCH.V2S());
+			armAsm->Ins(Ft.V4S(), 0, RQSCRATCH2.V4S(), 0);
 		}
 		armAsm->Fsqrt(Ft.S(), Ft.S());
 		writeQreg(Ft, mVUinfo.writeQ);
