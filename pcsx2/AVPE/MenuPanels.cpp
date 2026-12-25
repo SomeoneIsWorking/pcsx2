@@ -3,8 +3,8 @@
 #include "AVPE/MenuPanels.h"
 
 #include "AVPE/NativePromptPlacement.h"
+#include "AVPE/OverPicture.h"
 #include "AVPE/SvgArt.h"
-#include "MTGS.h"
 
 #include <fmt/format.h>
 
@@ -330,7 +330,6 @@ namespace AVPE
 				rim.chosen |= rim.kind == Kind::Rim && rim.place.x == ground.place.x && rim.place.y == ground.place.y;
 		}
 		m_taken.clear();
-		m_blank = frame.empty();
 		m_publisher(std::move(frame));
 	}
 
@@ -338,13 +337,6 @@ namespace AVPE
 	{
 		m_taken.clear();
 		m_materials.clear();
-		Clear();
-	}
-
-	void MenuPanels::Clear()
-	{
-		if (!std::exchange(m_blank, true))
-			m_publisher({});
 	}
 
 	void MenuPanels::Render(const DisplayRect& display) const
@@ -390,9 +382,7 @@ namespace AVPE
 
 	MenuPanels& MenuPanels::Process()
 	{
-		static MenuPanels s_process_panels([](Frame frame) {
-			MTGS::RunOnGSThread([shown = std::move(frame)]() mutable { Process().Show(std::move(shown)); });
-		});
+		static MenuPanels s_process_panels([](Frame frame) { OverPicture::Process().Take(std::move(frame)); });
 		return s_process_panels;
 	}
 } // namespace AVPE

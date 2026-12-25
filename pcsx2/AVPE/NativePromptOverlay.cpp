@@ -94,11 +94,6 @@ namespace AVPE
 		m_frame = std::move(frame);
 	}
 
-	void NativePromptOverlay::Clear()
-	{
-		m_frame = {};
-	}
-
 	DisplayRect NativePromptOverlay::MapToDisplay(
 		const PromptRect& prompt, const PromptFrame& frame, const DisplayRect& display)
 	{

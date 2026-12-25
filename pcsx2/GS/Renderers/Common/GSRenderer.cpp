@@ -11,6 +11,7 @@
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativePromptOverlay.h"
 #include "AVPE/NativeWideView.h"
+#include "AVPE/OverPicture.h"
 #include "AVPE/PresentedDisplay.h"
 #include "AVPE/QuickSave.h"
 #include "AVPE/SharpText.h"
@@ -592,13 +593,17 @@ void GSRenderer::EndPresentFrame()
 	if (const std::optional<AVPE::DisplayRect> display = AVPE::PresentedDisplay::Process().Load())
 	{
 		AVPE::NativeWideView::Process().CoverSides(*display);
+		ImDrawList* const over_picture = ImGui::GetBackgroundDrawList();
+		const int first_vertex = over_picture->VtxBuffer.Size;
 		AVPE::MenuPanels::Process().Render(*display);
 		AVPE::SharpText::Process().Render(*display);
 		AVPE::NativePromptOverlay::Process().Render(AVPE::PresentedDisplay::Flat(*display));
-		AVPE::MissionHud::Process().Render(*display);
+		if (AVPE::OverPicture::Process().HasBar())
+			AVPE::MissionHud::Process().Render(*display);
 		AVPE::ControlsPage::Process().Render(*display);
 		AVPE::PadControlsPage::Process().Render(*display);
 		AVPE::SettingsPage::Process().Render(*display);
+		AVPE::OverPicture::Process().Cover(over_picture, first_vertex);
 		AVPE::QuickSave::Process().Render(*display);
 	}
 	AVPE::LoadPace::Process().RenderSign(static_cast<float>(g_gs_device->GetWindowWidth()), static_cast<float>(g_gs_device->GetWindowHeight()));

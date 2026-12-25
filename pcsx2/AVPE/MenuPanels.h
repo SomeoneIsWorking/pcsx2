@@ -71,7 +71,6 @@ namespace AVPE
 		// After the wide view has placed the windows.
 		void EndFrame(const Guest& guest);
 		void Reset();
-		void Clear();
 
 		// GS thread.
 		void Show(Frame frame) { m_shown = std::move(frame); }
@@ -101,8 +100,6 @@ namespace AVPE
 		std::array<float, 3> Darken(u32 material, const Guest& guest);
 
 		Publisher m_publisher;
-		// Nothing was published last.
-		bool m_blank = true;
 		std::vector<Taken> m_taken;
 		std::map<u64, std::shared_ptr<const Outline>> m_outlines;
 		std::map<u32, Material> m_materials;

@@ -59,7 +59,6 @@ namespace AVPE
 		static inline constexpr float CoverMargin = 2.0f;
 
 		void Publish(PromptFrame frame);
-		void Clear();
 		// Draws into the current ImGui frame; GS thread only.
 		void Render(const DisplayRect& display) const;
 

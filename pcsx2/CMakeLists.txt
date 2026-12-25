@@ -129,6 +129,7 @@ set(pcsx2Sources
 	AVPE/NativeTbdText.cpp
 	AVPE/NativePromptKeys.cpp
 	AVPE/NativePromptOverlay.cpp
+	AVPE/OverPicture.cpp
 	AVPE/NativeDrawnItems.cpp
 	AVPE/NativeItemPointer.cpp
 	AVPE/NativePromptPlacement.cpp

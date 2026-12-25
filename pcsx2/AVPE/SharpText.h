@@ -96,8 +96,6 @@ namespace AVPE
 		// After the wide view has placed the windows.
 		void EndFrame(const Guest& guest, float narrowing);
 		void Reset();
-		// Nothing is shown until the next frame's text.
-		void Clear();
 
 		// GS thread.
 		void Show(Frame frame) { m_shown = std::move(frame); }
@@ -155,8 +153,6 @@ namespace AVPE
 		void DropGlyphs();
 
 		Publisher m_publisher;
-		// Nothing was published last.
-		bool m_blank = true;
 		u32 m_first = 0;
 		u32 m_end = 0;
 		// The glyphs of the buttons in the text's font, by PadButton; none in most fonts.

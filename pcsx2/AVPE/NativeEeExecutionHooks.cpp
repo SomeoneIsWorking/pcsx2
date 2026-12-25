@@ -39,6 +39,7 @@
 #include "AVPE/NativeTbdText.h"
 #include "AVPE/NativeTitleTransition.h"
 #include "AVPE/NativeWideView.h"
+#include "AVPE/OverPicture.h"
 #include "AVPE/QuickSave.h"
 #include "AVPE/SharpText.h"
 #include "AVPE/SaveSlots.h"
@@ -456,6 +457,8 @@ namespace AVPE::NativeEeExecutionHooks
 			NativeWideView::Process().EndFrame(NativeWideView::Guest::Live());
 			MenuPanels::Process().EndFrame(MenuPanels::Guest::Live());
 			SharpText::Process().EndFrame(SharpText::Guest::Live(), narrowing);
+			OverPicture::Process().TakeBar(MissionHud::Process().IsShown());
+			OverPicture::Process().EndFrame(OverPicture::Guest::Live());
 		}
 		else if (pc == NativeWideView::SpritePacketPc)
 		{

@@ -7,7 +7,7 @@
 #include "AVPE/NativePromptOverlay.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "GS/Renderers/Common/GSDevice.h"
-#include "MTGS.h"
+#include "AVPE/OverPicture.h"
 
 #include <lucent/log.h>
 
@@ -288,7 +288,6 @@ namespace AVPE
 		m_end = 0;
 		if (m_sheets.size() > MaxSheets)
 			m_sheets.clear();
-		m_blank = frame.letters.empty() && frame.caps.empty();
 		m_publisher(std::move(frame));
 	}
 
@@ -300,13 +299,6 @@ namespace AVPE
 		m_frame_sheets.clear();
 		m_first = 0;
 		m_end = 0;
-		Clear();
-	}
-
-	void SharpText::Clear()
-	{
-		if (!std::exchange(m_blank, true))
-			m_publisher({});
 	}
 
 	bool SharpText::Place(const int width, const int height, Glyph* const glyph)
@@ -452,9 +444,7 @@ namespace AVPE
 
 	SharpText& SharpText::Process()
 	{
-		static SharpText s_process_text([](Frame frame) {
-			MTGS::RunOnGSThread([shown = std::move(frame)]() mutable { Process().Show(std::move(shown)); });
-		});
+		static SharpText s_process_text([](Frame frame) { OverPicture::Process().Take(std::move(frame)); });
 		return s_process_text;
 	}
 } // namespace AVPE
