@@ -13,6 +13,7 @@ constant uint SHUFFLE_READWRITE = 3;
 
 constant bool HAS_FBFETCH           [[function_constant(GSMTLConstantIndex_FRAMEBUFFER_FETCH)]];
 constant bool DEPTH_FEEDBACK        [[function_constant(GSMTLConstantIndex_DEPTH_FEEDBACK)]];
+constant bool DEPTH_ANY             [[function_constant(GSMTLConstantIndex_DEPTH_ANY)]];
 constant bool ROV_NEEDS_R32         [[function_constant(GSMTLConstantIndex_ROV_NEEDS_R32)]];
 constant bool FST                   [[function_constant(GSMTLConstantIndex_FST)]];
 constant bool IIP                   [[function_constant(GSMTLConstantIndex_IIP)]];
@@ -127,9 +128,9 @@ constant bool SW_DEPTH = NEEDS_DEPTH_FOR_AFAIL || NEEDS_DEPTH_FOR_ZTST || NEEDS_
 constant bool PS_OUTPUT_COLOR0 = !PS_NO_COLOR  && !PS_ROV_COLOR;
 constant bool PS_OUTPUT_COLOR1 = !PS_NO_COLOR1 && !PS_ROV_COLOR;
 constant bool PS_ZOUTPUT = (PS_ZCLAMP || PS_ZFLOOR || SW_DEPTH) && PS_ROV_DEPTH == ROV_DEPTH::NONE;
-constant bool PS_ZOUTPUT_LESS = PS_ZOUTPUT && !SW_DEPTH;
-constant bool PS_ZOUTPUT_ANY  = PS_ZOUTPUT && SW_DEPTH;
-constant bool PS_ZOUTPUT_COLOR = PS_ZOUTPUT_ANY && !DEPTH_FEEDBACK;
+constant bool PS_ZOUTPUT_LESS = PS_ZOUTPUT && !SW_DEPTH && !DEPTH_ANY;
+constant bool PS_ZOUTPUT_ANY  = PS_ZOUTPUT && (SW_DEPTH || DEPTH_ANY);
+constant bool PS_ZOUTPUT_COLOR = PS_ZOUTPUT && SW_DEPTH && !DEPTH_FEEDBACK;
 constant bool VS_NEEDS_INDEX_BUFFER = VS_EXPAND_TYPE == VSExpand::TriangleAA1;
 constant bool VS_COVERAGE = VS_EXPAND_TYPE == VSExpand::LineAA1 || VS_EXPAND_TYPE == VSExpand::TriangleAA1;
 constant bool VS_INTERIOR = VS_EXPAND_TYPE == VSExpand::TriangleAA1;

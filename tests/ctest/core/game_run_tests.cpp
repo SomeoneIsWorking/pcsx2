@@ -35,6 +35,7 @@
 #include "pcsx2/AVPE/QuickSave.h"
 #include "pcsx2/AVPE/WorldLight.h"
 #include "pcsx2/GS/Renderers/Common/GSDevice.h"
+#include "pcsx2/GS/Renderers/HW/DrawProbe.h"
 #include "pcsx2/MTGS.h"
 #include "pcsx2/Memory.h"
 #include "pcsx2/PerformanceMetrics.h"
@@ -223,6 +224,8 @@ namespace
 			HoldButtons(step.words);
 		else if (step.name == "picture")
 			WholeConsole::TakePicture(std::filesystem::absolute(name + ".png"));
+		else if (step.name == "probe")
+			MTGS::RunOnGSThread([] { DrawProbe::s_frames = 3; });
 		else if (step.name == "memory")
 			std::ofstream(name + ".bin", std::ios::binary).write(reinterpret_cast<const char*>(eeMem->Main), Ps2MemSize::MainRam);
 		else if (step.name == "keep")

@@ -8,6 +8,7 @@
 #include "GS/Renderers/HW/GSRendererHW.h"
 #include "GS/Renderers/HW/GSTextureReplacements.h"
 #include "GS/GSGL.h"
+#include "GS/Renderers/HW/DrawProbe.h"
 #include "GS/GSPerfMon.h"
 #include "GS/GSUtil.h"
 #include "Host.h"
@@ -9549,8 +9550,13 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	}
 
 	AVPE::WorldLightDraws::Before(rt, ds, m_vt, {m_vertex->buff, m_vertex->tail}, &m_conf);
+	const bool probed = DrawProbe::Active(m_conf);
 	if (!m_channel_shuffle_width)
+	{
 		g_gs_device->RenderHW(m_conf);
+		if (probed)
+			DrawProbe::After(m_conf, m_vt, *m_context, m_vertex->buff, m_index->buff, m_index->tail, static_cast<int>(s_n));
+	}
 	else
 		m_last_rt = rt;
 
