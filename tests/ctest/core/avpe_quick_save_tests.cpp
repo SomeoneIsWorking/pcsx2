@@ -120,6 +120,10 @@ namespace
 		menu.status = Status::Success;
 		menu.menu_vtable = Symbol::__vt__9GMainMenu;
 		EXPECT_TRUE(QuickSave::LoadsFrom(menu, false));
+		// "Press Enter to Continue" of a mission's end, and the one after a new profile.
+		menu.menu_vtable = Symbol::__vt__23GPressKeyToContinueMenu;
+		EXPECT_TRUE(QuickSave::LoadsFrom(menu, true));
+		EXPECT_FALSE(QuickSave::LoadsFrom(menu, false));
 		menu.menu_vtable = Symbol::__vt__13GLoadGameMenu;
 		EXPECT_FALSE(QuickSave::LoadsFrom(menu, true));
 	}

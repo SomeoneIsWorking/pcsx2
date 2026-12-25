@@ -137,6 +137,9 @@ namespace AVPE
 	{
 		if (menu.status == NativeMenuInput::Status::MenuUnavailable)
 			return in_mission;
+		// Over a mission that is won or lost.
+		if (menu.menu_vtable == NativeMenuInput::ContinueMessageVtable)
+			return in_mission;
 		constexpr std::array Menus{Symbol::__vt__9GMainMenu, Symbol::__vt__10GPauseMenu, Symbol::__vt__15GMissionEndMenu};
 		return menu.Succeeded() && std::ranges::find(Menus, menu.menu_vtable) != Menus.end();
 	}
