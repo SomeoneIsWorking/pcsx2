@@ -249,6 +249,33 @@ namespace
 		settings.Load([](PlayerSetting, u32) { return 7u; });
 		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 7u);
 		EXPECT_EQ(settings.ValueOf(PlayerSetting::FullScreen), 1u);
-		EXPECT_EQ(settings.ValueOf(PlayerSetting::TextureFilter), 0u);
+		EXPECT_EQ(settings.ValueOf(PlayerSetting::TextureFilter), 4u);
+	}
+
+	TEST(PlayerSettings, ThePS2sLookSetsItsPartsAsideAndKeepsTheirChoices)
+	{
+		PlayerSettings settings;
+		settings.Choose(PlayerSetting::TextureFilter, 2);
+		settings.Choose(PlayerSetting::Look, 0);
+		EXPECT_EQ(settings.InForce(PlayerSetting::TextureFilter), 0u);
+		EXPECT_EQ(settings.InForce(PlayerSetting::FinerTextures), 0u);
+		EXPECT_EQ(settings.InForce(PlayerSetting::FrameRate), 1u);
+		settings.Choose(PlayerSetting::Look, 1);
+		EXPECT_EQ(settings.InForce(PlayerSetting::TextureFilter), 2u);
+	}
+
+	TEST(PlayerSettings, WithoutVulkanLightAndMistSayWhatTheyNeedAndKeepTheirChoice)
+	{
+		PlayerSettings settings;
+		EXPECT_EQ(settings.Shown(PlayerSetting::Light), "On");
+		settings.CanLight(false);
+		for (const PlayerSetting setting : {PlayerSetting::Light, PlayerSetting::SoftMist})
+		{
+			EXPECT_EQ(settings.Shown(setting), "Needs Vulkan");
+			EXPECT_NE(settings.Advice(setting).find("Vulkan"), std::string_view::npos);
+			settings.Turn(setting, true);
+			EXPECT_TRUE(settings.IsOn(setting));
+		}
+		EXPECT_EQ(settings.Shown(PlayerSetting::FinerTextures), "On");
 	}
 } // namespace

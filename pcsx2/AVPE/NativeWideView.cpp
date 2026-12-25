@@ -69,7 +69,6 @@ namespace AVPE
 		constexpr size_t MaxMeshBlocks = 32;
 		constexpr float LargestPlace = 32767.0f;
 
-		constexpr float BackdropMargin = NativeWideView::BackdropMargin;
 		constexpr u16 FrameRight = static_cast<u16>(NativeWideView::FrameWidth) - 1;
 		constexpr u16 FrameBottom = static_cast<u16>(NativeWideView::FrameHeight) - 1;
 
@@ -479,12 +478,39 @@ namespace AVPE
 				return;
 			}
 		}
+		if (submesh.has_value() && !m_anchors.Any() && !ShowsTitle())
+		{
+			const float larger = BackdropGrowth(guest, *submesh, scale * matrix[0], offset + scale * matrix[12]);
+			std::array<float, 16> clip{};
+			if (larger > 1.0f && Read(guest, Placement::WindowDataBase + window * Placement::WindowDataStride + WindowClip, &clip) && clip[5] != 0.0f)
+			{
+				// Around the frame's middle, which is 0 in clip space.
+				for (u32 row = 0; row < 4; row++)
+				{
+					matrix[row * 4] *= narrowing * larger;
+					matrix[row * 4 + 1] *= larger;
+				}
+				matrix[12] += (narrowing * larger - 1.0f) * (offset - Middle) / scale;
+				matrix[13] += (larger - 1.0f) * clip[13] / clip[5];
+				Write(guest, address, matrix);
+				return;
+			}
+		}
 		if (submesh.has_value() && !side.has_value() && (m_anchors.Any() || !m_split.empty()))
 			spread = SpreadStrips(guest, *submesh, scale * matrix[0], offset + scale * matrix[12]);
 		for (u32 row = 0; row < 4; row++)
 			matrix[row * 4] *= narrowing;
 		matrix[12] += (ToFrame(offset, narrowing) + spread - offset) / scale;
 		Write(guest, address, matrix);
+	}
+
+	// How much larger a picture that covers the guest's whole frame has to be for the window; 1 for any other.
+	float NativeWideView::BackdropGrowth(const Guest& guest, const u32 submesh, const float scale, const float offset) const
+	{
+		const std::optional<Extent> extent = MeshExtent(guest, submesh, scale, offset);
+		if (!extent.has_value() || extent->least > BackdropMargin || extent->most < FrameWidth - BackdropMargin)
+			return 1.0f;
+		return std::max(1.0f, Middle / (Narrowing() * std::min(Middle - extent->least, extent->most - Middle)));
 	}
 
 	std::optional<NativeWideView::MeshBlock> NativeWideView::ReadBlock(const Guest& guest, const u32 address) const

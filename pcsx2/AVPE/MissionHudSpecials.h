@@ -28,6 +28,8 @@ namespace AVPE
 
 		// The selection's order; nullptr when it has none that the bar should give.
 		const HudSpecialInfo* Find(const MissionHudModel& model, bool shifted);
+		// Whether the money lasts for at least one of the selected units; without it the game ignores the order.
+		bool CanPay(const MissionHudModel& model, bool shifted);
 		// Fills in the prices of both orders.
 		void ReadPrices(const NativeInputCallbacks::Access& read, MissionHudModel* model);
 	} // namespace MissionHudSpecials

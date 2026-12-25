@@ -83,11 +83,15 @@ namespace AVPE
 
 		float scale = 1.0f;
 		DisplayRect bar;
-		// The room for the minimap, and the part of it the guest fills.
+		// The frame's caps rise over it, see RiseAt. The room for the minimap, and the part of it the guest fills.
 		DisplayRect map_room;
 		DisplayRect minimap;
+		// The room between the caps, and what is shown in it.
+		DisplayRect well;
 		DisplayRect selection;
 		DisplayRect resources;
+		// How high the frame stands over the bar's upper edge at a place across it: its caps and what runs between them.
+		float RiseAt(float x) const;
 		std::vector<DisplayRect> units;
 		// Empty for a row the larger ones leave no room for.
 		std::array<DisplayRect, Columns * Rows> cells{};
@@ -124,6 +128,11 @@ namespace AVPE
 		static const char* UnitName(u32 vtable);
 
 	private:
+		// The caps' feet, and the theme they are of.
+		float left_foot = 0.0f;
+		float right_foot = 0.0f;
+		HudFaction faction = HudFaction::Marines;
+
 		void PlaceShop(const MissionHudShop& shop);
 	};
 } // namespace AVPE

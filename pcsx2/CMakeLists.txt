@@ -97,9 +97,10 @@ set(pcsx2Sources
 	AVPE/NativeProfileName.cpp
 	AVPE/NativeCameraOrbit.cpp
 	AVPE/NativeSaveCalls.cpp
+	AVPE/MissionSave.cpp
+	AVPE/SavePacking.cpp
 	AVPE/NativeSaveFolder.cpp
 	AVPE/NativeSaveImport.cpp
-	AVPE/NativeSaveSearch.cpp
 	AVPE/NativeClock.cpp
 	AVPE/KeyBindings.cpp
 	AVPE/DrawnPlaces.cpp
@@ -184,7 +185,23 @@ set(pcsx2Sources
 	AVPE/GameDisc.cpp
 	AVPE/GameDiscFiles.cpp
 	AVPE/PlayerSettings.cpp
+	AVPE/PictureNetwork.cpp
+	AVPE/BlockCompression.cpp
+	AVPE/TextureMaker.cpp
+	AVPE/WorldCamera.cpp
+	AVPE/WorldLight.cpp
+	AVPE/WorldLightDraws.cpp
+	AVPE/WorldTextures.cpp
+	AVPE/WorldTextureCache.cpp
 	AVPE/SettingsPage.cpp
+	AVPE/SvgArt.cpp
+	AVPE/GlyphTrace.cpp
+	AVPE/SharpText.cpp
+	AVPE/TextKeys.cpp
+	AVPE/PadButtons.cpp
+	AVPE/PadControlsPage.cpp
+	AVPE/PanelShape.cpp
+	AVPE/MenuPanels.cpp
 	AVPE/NativeUnitCommands.cpp
 	AVPE/HudAnchors.cpp
 	AVPE/NativeWideView.cpp
@@ -737,6 +754,7 @@ endif()
 if(USE_VULKAN)
 	list(APPEND pcsx2GSSources
 		GS/Renderers/Vulkan/GSDeviceVK.cpp
+		GS/Renderers/Vulkan/GSDeviceVKWorld.cpp
 		GS/Renderers/Vulkan/GSTextureVK.cpp
 		GS/Renderers/Vulkan/vk_mem_alloc.cpp
 		GS/Renderers/Vulkan/VKBuilders.cpp

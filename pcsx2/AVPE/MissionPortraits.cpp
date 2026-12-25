@@ -44,6 +44,13 @@ namespace AVPE
 		constexpr u32 FramesToPose = 5;
 		constexpr u32 FramesToAnswer = 90;
 		constexpr u32 TicksToRun = 30;
+		// Light from everywhere, for models that are made for the dark.
+		constexpr float Glow = 0.2f;
+		// A submesh's material, by its number in the upper half of the first word.
+		constexpr u32 SubMeshMaterial = 0x04;
+		constexpr u32 MaterialTable = 0x04;
+		constexpr u32 MaterialSize = 0x5C;
+		constexpr u32 MaterialEmissive = 0x18;
 		constexpr int LargestPicture = 180;
 		constexpr u32 Opaque = 0xFF000000;
 
@@ -109,7 +116,7 @@ namespace AVPE
 		return {-(box_min[0] + box_max[0]) * 0.5f, seen / SeenPerDistance + across * 0.25f - CameraDistance, -(box_min[2] + box_max[2]) * 0.5f};
 	}
 
-	std::optional<MissionPortraits::Vector> MissionPortraits::ReadHead(const Guest& guest, const u32 instance)
+	std::optional<MissionPortraits::Reach> MissionPortraits::ReadReach(const Guest& guest, const u32 instance)
 	{
 		constexpr u32 MostBones = 128;
 		constexpr u32 MostPoints = 32;
@@ -118,9 +125,9 @@ namespace AVPE
 			Vector place;
 			u32 name;
 		};
-		u32 wanted = 0;
-		if (!Read(guest, HeadPointName, &wanted))
-			return std::nullopt;
+		u32 head = 0;
+		Read(guest, HeadPointName, &head);
+		std::optional<Reach> reach;
 		std::vector<u32> pending{instance + InstanceBonesOffset};
 		for (u32 seen = 0; !pending.empty() && seen < MostBones; seen++)
 		{
@@ -129,17 +136,16 @@ namespace AVPE
 			u32 count = 0;
 			u32 points = 0;
 			u32 children = 0;
+			std::array<float, 16> matrix{};
 			if (!Read(guest, bone + BoneCountOffset, &count) || !Read(guest, bone + BonePointsOffset, &points) ||
-				!Read(guest, bone + BoneChildrenOffset, &children))
+				!Read(guest, bone + BoneChildrenOffset, &children) || !Read(guest, bone + BoneMatrixOffset, &matrix))
 			{
 				continue;
 			}
 			for (u32 index = 0; index < count && index < MostPoints; index++)
 			{
 				Point point{};
-				std::array<float, 16> matrix{};
-				if (Read(guest, points + index * sizeof(Point), &point) && point.name == wanted &&
-					Read(guest, bone + BoneMatrixOffset, &matrix))
+				if (Read(guest, points + index * sizeof(Point), &point))
 				{
 					Vector place{};
 					for (u32 axis = 0; axis < place.size(); axis++)
@@ -147,14 +153,22 @@ namespace AVPE
 						place[axis] = point.place[0] * matrix[axis] + point.place[1] * matrix[4 + axis] +
 						              point.place[2] * matrix[8 + axis] + matrix[12 + axis];
 					}
-					return place;
+					if (!reach.has_value())
+						reach = Reach{.min = place, .max = place};
+					for (u32 axis = 0; axis < place.size(); axis++)
+					{
+						reach->min[axis] = std::min(reach->min[axis], place[axis]);
+						reach->max[axis] = std::max(reach->max[axis], place[axis]);
+					}
+					if (head != 0 && point.name == head && !reach->head.has_value())
+						reach->head = place;
 				}
 				u32 child = 0;
 				if (Read(guest, children + index * sizeof(u32), &child) && child != 0)
 					pending.push_back(child);
 			}
 		}
-		return std::nullopt;
+		return reach;
 	}
 
 	EECallShuttle::Request MissionPortraits::CreateCall()
@@ -225,11 +239,17 @@ namespace AVPE
 		m_asked.reset();
 		m_filmed_unit = 0;
 		m_posed = false;
-		if (!std::exchange(m_lit, false))
+		PutOut(guest);
+	}
+
+	void MissionPortraits::PutOut(const Guest& guest) const
+	{
+		// The game's own ordering menu keeps its layer.
+		if (m_display == 0)
 			return;
 		const u32 layer = LayerAddress(guest);
 		u32 flags = 0;
-		if (layer != 0 && Read(guest, layer + LayerFlagsOffset, &flags))
+		if (layer != 0 && Read(guest, layer + LayerFlagsOffset, &flags) && (flags & LayerEnabled) != 0)
 			Write(guest, layer + LayerFlagsOffset, flags & ~LayerEnabled);
 	}
 
@@ -251,7 +271,6 @@ namespace AVPE
 			Forget();
 			m_display = ours ? display : 0;
 			m_subject = {};
-			m_lit = m_lit && ours;
 		}
 		const auto is_drawable = [&guest](const Subject& subject) {
 			u32 vtable = 0;
@@ -272,7 +291,7 @@ namespace AVPE
 			m_subject = subject;
 			m_frames = 0;
 			m_posed = false;
-			m_head.reset();
+			m_reach.reset();
 			m_shot.reset();
 			m_asked.reset();
 		}
@@ -282,11 +301,12 @@ namespace AVPE
 		                   Read(guest, display + ItemFlagsOffset, &flags) && (flags & ItemShown) != 0;
 		if (!posed)
 		{
+			// The game makes the display with its layer on, a dark square over the world.
+			PutOut(guest);
 			if (m_frames++ % FramesToAnswer == 0)
 				m_asked = Asked{.create = !ours, .display = display, .model = subject.model};
 			return;
 		}
-		m_lit = true;
 		if (!std::exchange(m_posed, true))
 			m_frames = 0;
 		m_frames++;
@@ -316,8 +336,13 @@ namespace AVPE
 		Write(guest, layer + LayerPlaceOffset, std::array{Left, 1.0f - Left, Top, Bottom});
 		Write(guest, layer + LayerFlagsOffset, flags | LayerEnabled | LayerClearsColour | LayerClearsDepth);
 		Write(guest, ClearColour, background);
-		// The box leaves out the head.
-		const Vector place = m_head.has_value() ? StandingPlace(*m_head, (box_max[2] - box_min[2]) * SeenOfHeight) : StandingPlace(box_min, box_max);
+		// The box leaves out the head, and what else hangs on the bones, as the top of a Predators' gun.
+		for (u32 axis = 0; m_reach.has_value() && !m_reach->head.has_value() && axis < box_min.size(); axis++)
+		{
+			box_min[axis] = std::min(box_min[axis], m_reach->min[axis]);
+			box_max[axis] = std::max(box_max[axis], m_reach->max[axis]);
+		}
+		const Vector place = m_reach.has_value() && m_reach->head.has_value() ? StandingPlace(*m_reach->head, (box_max[2] - box_min[2]) * SeenOfHeight) : StandingPlace(box_min, box_max);
 		const Vector angles{0.0f, 0.0f, Facing};
 		u32 node_flags = 0;
 		if (Read(guest, display + NodeOffset + NodeFlagsOffset, &node_flags))
@@ -345,6 +370,7 @@ namespace AVPE
 		std::lock_guard lock(m_mutex);
 		if (m_display == 0 || node != m_display + NodeOffset || !m_posed)
 			return std::nullopt;
+		m_drawing = true;
 		Drawn drawn{.node = node};
 		if (m_subject.unit != 0)
 			drawn.node = m_subject.unit + NodeOffset;
@@ -366,23 +392,47 @@ namespace AVPE
 		return drawn;
 	}
 
+	void MissionPortraits::Light(const Guest& guest, const u32 submesh)
+	{
+		u32 owner = 0;
+		u32 number = 0;
+		u32 table = 0;
+		Colour colour{};
+		if (!m_drawing || !Read(guest, submesh + SubMeshMaterial, &owner) || !Read(guest, owner, &number) || !Read(guest, owner + MaterialTable, &table))
+			return;
+		const u32 emissive = table + (number >> 16) * MaterialSize + MaterialEmissive;
+		if (!Read(guest, emissive, &colour) || !m_glowing.emplace(emissive, colour).second)
+			return;
+		for (float& part : colour)
+			part = std::min(part + Glow, 1.0f);
+		Write(guest, emissive, colour);
+	}
+
 	void MissionPortraits::EndRender(const Guest& guest)
 	{
+		m_drawing = false;
+		for (const auto& [emissive, colour] : m_glowing)
+			Write(guest, emissive, colour);
+		m_glowing.clear();
 		if (!m_drawn.has_value())
 			return;
 		const Drawn drawn = *std::exchange(m_drawn, std::nullopt);
 		std::lock_guard lock(m_mutex);
 		Vector place{};
-		std::optional<Vector> head = ReadHead(guest, drawn.instance);
-		if (head.has_value() && Read(guest, m_display + PlaceOffset, &place))
+		std::optional<Reach> reach = ReadReach(guest, drawn.instance);
+		if (reach.has_value() && Read(guest, m_display + PlaceOffset, &place))
 		{
 			for (u32 axis = 0; axis < place.size(); axis++)
 			{
-				(*head)[axis] -= place[axis];
-				if (m_head.has_value() && m_frames >= FramesToPose)
-					(*head)[axis] = std::lerp((*m_head)[axis], (*head)[axis], Following);
+				reach->min[axis] -= place[axis];
+				reach->max[axis] -= place[axis];
+				if (!reach->head.has_value())
+					continue;
+				(*reach->head)[axis] -= place[axis];
+				if (m_reach.has_value() && m_reach->head.has_value() && m_frames >= FramesToPose)
+					(*reach->head)[axis] = std::lerp((*m_reach->head)[axis], (*reach->head)[axis], Following);
 			}
-			m_head = head;
+			m_reach = reach;
 		}
 		Write(guest, drawn.node + NodePlaceOffset, m_drawn_place);
 		Write(guest, drawn.node + NodeFlagsOffset, m_drawn_flags);
@@ -495,8 +545,9 @@ namespace AVPE
 		m_display = 0;
 		m_subject = {};
 		m_posed = false;
-		m_lit = false;
 		m_drawn.reset();
+		m_drawing = false;
+		m_glowing.clear();
 	}
 
 	MissionPortraits& MissionPortraits::Process()

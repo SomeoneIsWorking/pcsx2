@@ -2,6 +2,7 @@
 
 #include "AVPE/MenuPage.h"
 
+#include "AVPE/MenuPanels.h"
 #include "AVPE/NativeDrawnItems.h"
 
 #include "imgui.h"
@@ -24,8 +25,7 @@ namespace AVPE
 
 	void MenuPage::DrawFrame(ImDrawList* const draw, const MissionHudTheme& theme) const
 	{
-		draw->AddRectFilled({area.left, area.top}, {area.right, area.bottom}, IM_COL32(6, 14, 24, 215), 10.0f * s);
-		draw->AddRect({area.left, area.top}, {area.right, area.bottom}, theme.line, 10.0f * s, 1.5f * s);
+		MenuPanels::DrawBox(draw, area, s, theme.menu_ground, theme.menu_rim, false, false);
 	}
 
 	void MenuPage::Text(ImDrawList* const draw, ImFont* const font, const float x, const float y, const float size, const ImU32 color, const std::string& text) const
@@ -40,8 +40,7 @@ namespace AVPE
 
 	void MenuPage::Button(ImDrawList* const draw, ImFont* const font, const DisplayRect& at, const float size, const bool lit, const MissionHudTheme& theme, const std::string& text) const
 	{
-		draw->AddRectFilled({at.left, at.top}, {at.right, at.bottom}, lit ? theme.hot : theme.cell, 4.0f * s);
-		draw->AddRect({at.left, at.top}, {at.right, at.bottom}, lit ? theme.lit : theme.line, 4.0f * s, 1.0f * s);
+		MenuPanels::DrawBox(draw, at, s, theme.menu_ground, theme.menu_rim, lit, true);
 		Text(draw, font, (at.left + at.right - TextWidth(font, size, text)) * 0.5f, (at.top + at.bottom - size * s) * 0.5f, size, theme.text, text);
 	}
 

@@ -41,12 +41,14 @@ namespace AVPE
 			std::function<void(std::optional<NormalizedPoint>)> point_mission_hud;
 			// Gives the mission HUD a primary or secondary press; false when it is not for it.
 			std::function<bool(bool, NativeInput::SelectionMode)> press_mission_hud;
+			std::function<void()> release_mission_hud;
 			// The cursor is on the mission HUD, not on the world.
 			std::function<bool()> on_mission_hud;
 			std::function<NativeInput::Result(float, float)> move_pointer;
 			std::function<NativeInput::ButtonResult(NativeInput::MouseButton, NativeInput::ButtonEdge, NativeInput::SelectionMode)>
 				button_edge;
 			std::function<NativeCameraInput::Result(NativeCameraInput::Action, float, float)> camera;
+			std::function<void()> let_go_camera;
 			// In wheel steps; positive goes nearer.
 			std::function<void(float)> zoom;
 			// In radians, to the camera's left and up.
@@ -113,6 +115,7 @@ namespace AVPE
 		};
 
 		void TurnTo(Position position);
+		void EndScroll();
 
 		Guest m_guest;
 		std::optional<Turning> m_turning;
@@ -120,6 +123,8 @@ namespace AVPE
 		std::optional<Position> m_position;
 		// The last mission cursor position; empty in menus and outside the window.
 		std::optional<Position> m_mission_position;
+		// The cursor at the edge moves the camera.
+		bool m_scrolls = false;
 		float m_menu_wheel = 0.0f;
 		// Input ticks left for a clicked menu item to take the focus.
 		int m_menu_click_ticks = 0;

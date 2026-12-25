@@ -141,6 +141,7 @@ namespace AVPE
 		static float BriefingSpread(const Extent& piece, float narrowing);
 		// How far to move sprites at this place.
 		float PlaceBriefingPiece(u32 packet, u32 end, float place, bool full_width, const Guest& guest);
+		float BackdropGrowth(const Guest& guest, u32 submesh, float scale, float offset) const;
 		std::optional<Extent> MeshExtent(const Guest& guest, u32 submesh, float scale, float offset) const;
 
 		// In frame pixels.

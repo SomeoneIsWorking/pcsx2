@@ -4,6 +4,7 @@
 
 #include "AVPE/InputLayout.h"
 #include "AVPE/NativeKeyLabels.h"
+#include "AVPE/PadButtons.h"
 
 #include "ImGui/ImGuiManager.h"
 
@@ -24,25 +25,29 @@ namespace AVPE
 		inline constexpr float KeyCapRounding = 0.2f;
 		inline constexpr float KeyCapBorderWidth = 0.08f;
 		inline constexpr float LabelHeight = 0.55f;
+		inline constexpr float BesideLabelHeight = 0.78f;
 		inline constexpr float LabelPadding = 0.3f;
 
-		// By place on the pad, with the letters PC controllers have there.
-		const char* ControllerLabel(const PromptButton button)
+		// Of the original glyph, for a cap that stands beside its label.
+		inline constexpr float BesideHeight = 0.68f;
+		inline constexpr float BesideWidth = 0.84f;
+
+		PadButton ButtonOf(const PromptButton button)
 		{
 			switch (button)
 			{
 				case PromptButton::Triangle:
-					return "Y";
+					return PadButton::Triangle;
 				case PromptButton::Cross:
-					return "A";
+					return PadButton::Cross;
 				case PromptButton::Circle:
-					return "B";
+					return PadButton::Circle;
 				case PromptButton::Square:
-					return "X";
+					return PadButton::Square;
 				case PromptButton::R1:
-					return "RB";
+					return PadButton::R1;
 			}
-			return "";
+			return PadButton::Cross;
 		}
 	} // namespace
 
@@ -107,10 +112,8 @@ namespace AVPE
 		};
 	}
 
-	std::string NativePromptOverlay::LabelFor(const PromptRect& prompt, const bool controller)
+	std::string NativePromptOverlay::LabelFor(const PromptRect& prompt)
 	{
-		if (controller)
-			return ControllerLabel(prompt.button);
 		switch (prompt.key.kind)
 		{
 			case PromptKey::Kind::Confirm:
@@ -132,33 +135,65 @@ namespace AVPE
 		ImDrawList* const draw = ImGui::GetBackgroundDrawList();
 		ImFont* const font = ImGuiManager::GetStandardFont();
 		const bool controller = InputLayout::Process().IsController();
+		const PadFamily family = PadButtons::Family();
 		for (const PromptRect& prompt : m_frame.prompts)
 		{
-			const DisplayRect cover = MapToDisplay(prompt, m_frame, display);
-			const float height = cover.bottom - cover.top;
-			const std::string label = LabelFor(prompt, controller);
-			float text_size = height * LabelHeight;
-			ImVec2 text = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, label.c_str());
-			const float room = cover.right - cover.left - height * LabelPadding;
-			if (prompt.beside_label && text.x > room && room > 0.0f)
+			DisplayRect cover = MapToDisplay(prompt, m_frame, display);
+			if (controller)
 			{
-				text_size *= room / text.x;
-				text = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, label.c_str());
+				// The original's own size.
+				const float margin_x = CoverMargin * (display.right - display.left) / m_frame.framebuffer_width;
+				const float margin_y = CoverMargin * (display.bottom - display.top) / m_frame.framebuffer_height;
+				cover = {cover.left + margin_x, cover.top + margin_y, cover.right - margin_x, cover.bottom - margin_y};
+				PadButtons::Draw(draw, cover, ButtonOf(prompt.button), family);
+				continue;
 			}
+			if (prompt.beside_label)
+			{
+				const float narrower = (cover.right - cover.left) * (1.0f - BesideWidth) * 0.5f;
+				const float lower = (cover.bottom - cover.top) * (1.0f - BesideHeight) * 0.5f;
+				cover = {cover.left + narrower, cover.top + lower, cover.right - narrower, cover.bottom - lower};
+			}
+			const float height = cover.bottom - cover.top;
+			const std::string label = LabelFor(prompt);
+			const float text_size = height * (prompt.beside_label ? BesideLabelHeight : LabelHeight);
+			const float room = cover.right - cover.left - height * LabelPadding;
+			float text_width = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, label.c_str()).x;
+			if (prompt.beside_label && room > 0.0f)
+				text_width = std::min(text_width, room);
 			const float centre_x = (cover.left + cover.right) * 0.5f;
-			const float width = std::max(cover.right - cover.left, text.x + height * LabelPadding);
+			const float least = prompt.beside_label && prompt.key.kind == PromptKey::Kind::Command ? height : cover.right - cover.left;
+			const float width = std::max(least, text_width + height * LabelPadding);
 			if (prompt.key.kind == PromptKey::Kind::Confirm)
 			{
 				m_confirm_cap_width.store(
 					width * m_frame.framebuffer_width / (display.right - display.left), std::memory_order_relaxed);
 			}
-			const ImVec2 top_left(centre_x - width * 0.5f, cover.top);
-			const ImVec2 bottom_right(centre_x + width * 0.5f, cover.bottom);
-			draw->AddRectFilled(top_left, bottom_right, KeyCapFill, height * KeyCapRounding);
-			draw->AddRect(top_left, bottom_right, KeyCapBorder, height * KeyCapRounding, height * KeyCapBorderWidth);
-			draw->AddText(font, text_size, ImVec2(centre_x - text.x * 0.5f, cover.top + (height - text.y) * 0.5f),
-				KeyCapText, label.c_str());
+			DrawKeyCap(draw, {centre_x - width * 0.5f, cover.top, centre_x + width * 0.5f, cover.bottom}, label, text_size);
 		}
+	}
+
+	void NativePromptOverlay::DrawKeyCap(ImDrawList* const draw, const DisplayRect& cap, const std::string_view label, float text_size, const float alpha)
+	{
+		const auto faded = [alpha](const ImU32 colour) {
+			ImVec4 parts = ImGui::ColorConvertU32ToFloat4(colour);
+			parts.w *= alpha;
+			return ImGui::ColorConvertFloat4ToU32(parts);
+		};
+		ImFont* const font = ImGuiManager::GetStandardFont();
+		const char* const end = label.data() + label.size();
+		const float height = cap.bottom - cap.top;
+		const float room = cap.right - cap.left - height * LabelPadding;
+		ImVec2 text = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, label.data(), end);
+		// A little more than the room is rounding.
+		if (text.x > room + 0.5f && room > 0.0f)
+		{
+			text_size *= room / text.x;
+			text = font->CalcTextSizeA(text_size, FLT_MAX, 0.0f, label.data(), end);
+		}
+		draw->AddRectFilled({cap.left, cap.top}, {cap.right, cap.bottom}, faded(KeyCapFill), height * KeyCapRounding);
+		draw->AddRect({cap.left, cap.top}, {cap.right, cap.bottom}, faded(KeyCapBorder), height * KeyCapRounding, height * KeyCapBorderWidth);
+		draw->AddText(font, text_size, {(cap.left + cap.right - text.x) * 0.5f, cap.top + (height - text.y) * 0.5f}, faded(KeyCapText), label.data(), end);
 	}
 
 	NativePromptOverlay& NativePromptOverlay::Process()

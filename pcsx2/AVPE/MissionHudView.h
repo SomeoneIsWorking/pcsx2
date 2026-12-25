@@ -16,6 +16,8 @@ namespace AVPE::MissionHudView
 		// Where the player's cursor is, in window pixels.
 		std::optional<NormalizedPoint> cursor;
 		std::optional<HudCommand> armed;
+		// What the button went down on, while it is down.
+		HudTarget held;
 		// The selection being dragged, in window pixels.
 		std::optional<DisplayRect> drag;
 		// The picture of a model, or of this unit of it as it moves; ImTextureID_Invalid without one.

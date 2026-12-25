@@ -9,6 +9,7 @@
 #include "common/Pcsx2Defs.h"
 
 #include <array>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -101,8 +102,14 @@ namespace AVPE
 		static Vector StandingPlace(const Vector& head, float seen);
 		// The same for a building or a gun, seen whole.
 		static Vector StandingPlace(const Vector& box_min, const Vector& box_max);
-		// The place of the head in a CRendDynamicSkeleton whose matrices are worked out.
-		static std::optional<Vector> ReadHead(const Guest& guest, u32 instance);
+		// How far the attachment points of a CRendDynamicSkeleton go, whose matrices are worked out, and where its head is.
+		struct Reach
+		{
+			Vector min{};
+			Vector max{};
+			std::optional<Vector> head;
+		};
+		static std::optional<Reach> ReadReach(const Guest& guest, u32 instance);
 		// The guest calls that make the display, and that show this model in it.
 		static EECallShuttle::Request CreateCall();
 		static std::vector<EECallShuttle::Request> ShowCalls(u32 display, u32 parent, u32 model);
@@ -114,6 +121,8 @@ namespace AVPE
 		// EE thread, around the guest drawing this node.
 		std::optional<Drawn> BeginRender(const Guest& guest, u32 node);
 		void EndRender(const Guest& guest);
+		// EE thread, in between: a part of a model is about to be drawn with its material.
+		void Light(const Guest& guest, u32 submesh);
 		// Host thread: makes the guest calls Step asks for.
 		void Tick();
 		// GS thread, before the frame is presented; the picture's part of the texture, 0 to 1.
@@ -144,6 +153,7 @@ namespace AVPE
 
 		void Forget();
 		void Rest(const Guest& guest);
+		void PutOut(const Guest& guest) const;
 		void Pose(const Guest& guest, u32 display, bool filmed, const Colour& background);
 		GSTexture* Copy(GSTexture& frame, const DisplayRect& source, GSTexture* target);
 
@@ -160,16 +170,18 @@ namespace AVPE
 		u32 m_display = 0;
 		Subject m_subject;
 		u32 m_frames = 0;
-		// The display holds the model, and its layer is on.
+		// The display holds the model.
 		bool m_posed = false;
-		bool m_lit = false;
 		// Relative to the display's place.
-		std::optional<Vector> m_head;
+		std::optional<Reach> m_reach;
 		// The unit's node as it was, while it is drawn for the display.
 		std::optional<Drawn> m_drawn;
 		std::array<u32, 2> m_drawn_place{};
 		u32 m_drawn_light = 0;
 		u32 m_drawn_flags = 0;
+		// The display's node is being drawn: materials that glow for it, and what they had.
+		bool m_drawing = false;
+		std::map<u32, Colour> m_glowing;
 
 		// Host thread only.
 		u64 m_ticket = 0;

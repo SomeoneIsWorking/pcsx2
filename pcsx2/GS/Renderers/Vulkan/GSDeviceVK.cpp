@@ -4776,6 +4776,7 @@ bool GSDeviceVK::DoCAS(
 
 void GSDeviceVK::DestroyResources()
 {
+	DestroyWorldPasses();
 	if (m_tfx_ubo_descriptor_set != VK_NULL_HANDLE)
 		FreePersistentDescriptorSet(m_tfx_ubo_descriptor_set);
 
@@ -4999,6 +5000,9 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
 	AddMacro(ss, "PS_ZFLOOR", sel.zfloor);
 	AddMacro(ss, "PS_PABE", sel.pabe);
 	AddMacro(ss, "PS_SCANMSK", sel.scanmsk);
+	AddMacro(ss, "PS_WORLD_RELIEF", sel.world_relief);
+	AddMacro(ss, "PS_LEAF_EDGES", sel.leaf_edges);
+	AddMacro(ss, "PS_WORLD_MIST", sel.world_mist);
 	AddMacro(ss, "PS_TEX_IS_FB", sel.tex_is_fb);
 	AddMacro(ss, "PS_NO_COLOR", sel.no_color);
 	AddMacro(ss, "PS_NO_COLOR1", sel.no_color1);
@@ -6014,6 +6018,9 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
 	}
 	if (config.pal)
 		PSSetShaderResource(TFX_TEXTURE_PALETTE, config.pal, true);
+
+	if (config.world_distance)
+		PSSetShaderResource(TFX_TEXTURE_PRIMID, config.world_distance, true);
 
 	if (config.blend.constant_enable)
 		SetBlendConstants(config.blend.constant);

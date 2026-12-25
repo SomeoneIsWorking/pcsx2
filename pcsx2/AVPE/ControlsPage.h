@@ -17,8 +17,8 @@
 
 namespace AVPE
 {
-	// The game's page is a picture of a PS2 pad with three layouts to choose from. A controller player
-	// keeps it; the others get a list of keys in its place, and choose others there.
+	// The game's page is a picture of a PS2 pad with three layouts to choose from. With a
+	// controller PadControlsPage stands there; the others get a list of keys in its place, and choose others there.
 	class ControlsPage final
 	{
 	public:

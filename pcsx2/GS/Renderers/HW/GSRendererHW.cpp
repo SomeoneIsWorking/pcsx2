@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/LeafEdges.h"
+#include "AVPE/PlayerSettings.h"
+#include "AVPE/WorldLightDraws.h"
+#include "AVPE/WorldTextureCache.h"
 #include "GS/Renderers/HW/GSRendererHW.h"
 #include "GS/Renderers/HW/GSTextureReplacements.h"
 #include "GS/GSGL.h"
@@ -99,6 +103,8 @@ void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
 {
 	if (GSConfig.LoadTextureReplacements)
 		GSTextureReplacements::ProcessAsyncLoadedTextures();
+	AVPE::WorldTextureCache::PutIn();
+	AVPE::WorldLightDraws::EndFrame();
 
 	if (!idle_frame)
 	{
@@ -8314,6 +8320,15 @@ __ri void GSRendererHW::EmulateTextureSampler(const GSTextureCache::Target* rt, 
 			m_conf.ps.automatic_lod = 1;
 	}
 
+	// The finer textures of the 3D world bring their smaller sizes along; the game has none.
+	if (!trilinear_manual && !trilinear_auto && tex->m_from_hash_cache && tex->m_from_hash_cache->is_replacement && tex->m_texture->IsMipmap())
+	{
+		m_conf.sampler.triln = static_cast<u8>(GS_MIN_FILTER::Linear_Mipmap_Linear);
+		m_conf.ps.automatic_lod = 1;
+		m_conf.sampler.lodclamp = false;
+		return;
+	}
+
 	// clamp to base level if we're not providing or generating mipmaps
 	// manual trilinear causes the chain to be uploaded, auto causes it to be generated
 	m_conf.sampler.lodclamp = !(trilinear_manual || trilinear_auto);
@@ -9370,6 +9385,10 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 	// Other stages may set this to false (enable dual source blend).
 	m_conf.ps.no_color1 = true;
 
+	// AVPE: leaves without a light rim.
+	m_conf.ps.leaf_edges = AVPE::WorldTextureCache::IsWorldDraw() && AVPE::PlayerSettings::Process().IsOn(AVPE::PlayerSetting::Look) &&
+	                       AVPE::LeafEdges::AreIn(m_cached_ctx.TEST, m_context->ALPHA, GetAlphaMinMax().max);
+
 	// Perform alpha test first pass setup here as bending depends on it.
 	EmulateAlphaTest(date_options);
 
@@ -9527,6 +9546,7 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 		GSHWDrawConfig::DumpConfig(GetDrawDumpPath("%05d_hwconfig.txt", s_n), m_conf);
 	}
 
+	AVPE::WorldLightDraws::Before(rt, ds, m_vt, {m_vertex->buff, m_vertex->tail}, &m_conf);
 	if (!m_channel_shuffle_width)
 		g_gs_device->RenderHW(m_conf);
 	else

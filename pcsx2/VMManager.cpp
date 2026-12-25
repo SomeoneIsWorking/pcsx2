@@ -6,6 +6,7 @@
 #include "AVPE/EECallShuttle.h"
 #include "AVPE/LoadPace.h"
 #include "AVPE/NativeMovieInput.h"
+#include "AVPE/WorldTextures.h"
 #include "BuildVersion.h"
 #include "CDVD/CDVD.h"
 #include "CDVD/IsoReader.h"
@@ -2922,6 +2923,8 @@ void VMManager::Internal::PollInputOnCPUThread()
 		Console.WriteLn("AVPE: %s", *fast ? "loading, no speed limit" : "playing");
 		SetLimiterMode(*fast ? LimiterModeType::Unlimited : LimiterModeType::Nominal);
 	}
+	if (AVPE::LoadPace::Process().IsFast())
+		AVPE::WorldTextures::Process().Rest(AVPE::WorldTextures::RestAfterLoad);
 
 	if (EmuConfig.EnableRecordingTools)
 	{

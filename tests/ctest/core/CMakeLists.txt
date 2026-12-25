@@ -12,6 +12,9 @@ add_pcsx2_test(core_test
 	avpe_mission_records_tests.cpp
 	avpe_controls_page_tests.cpp
 	avpe_settings_page_tests.cpp
+	avpe_texture_tests.cpp
+	avpe_world_light_tests.cpp
+	avpe_leaf_edges_tests.cpp
 	avpe_key_bindings_tests.cpp
 	avpe_draw_list_wait_tests.cpp
 	avpe_texture_gate_tests.cpp
@@ -24,6 +27,12 @@ add_pcsx2_test(core_test
 	avpe_native_mission_end_tests.cpp
 	avpe_native_profile_name_tests.cpp
 	avpe_mission_hud_tests.cpp
+	avpe_svg_art_tests.cpp
+	avpe_glyph_trace_tests.cpp
+	avpe_panel_shape_tests.cpp
+	avpe_sharp_text_tests.cpp
+	avpe_pad_buttons_tests.cpp
+	avpe_pad_controls_page_tests.cpp
 	avpe_mission_portraits_tests.cpp
 	avpe_native_wide_view_tests.cpp
 	avpe_native_minimap_tests.cpp
@@ -62,11 +71,14 @@ set_target_properties(core_test PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 set(avpe_test_data "${CMAKE_BINARY_DIR}/avpe-test-data")
+set(avpe_test_resources "${CMAKE_SOURCE_DIR}/bin/resources")
 if(CMAKE_CROSSCOMPILING)
 	set(avpe_test_data "avpe-test-data") # it runs on another computer, in a folder of its own
+	set(avpe_test_resources "resources") # beside it, as the program has them
 endif()
 target_compile_definitions(core_test PRIVATE
-	AVPE_TEST_SCRATCH_ROOT="${avpe_test_data}")
+	AVPE_TEST_SCRATCH_ROOT="${avpe_test_data}"
+	AVPE_TEST_RESOURCES="${avpe_test_resources}")
 
 if(ARCH_ARM64)
 	target_sources(core_test PRIVATE arm64_emit_test.cpp)

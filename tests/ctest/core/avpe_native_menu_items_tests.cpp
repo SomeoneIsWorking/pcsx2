@@ -202,6 +202,28 @@ namespace
 		EXPECT_EQ(items.size(), 1u);
 	}
 
+	TEST_F(NativeMenuItemsTest, AStateStandsForItsButton)
+	{
+		constexpr u32 state = 0x01230000;
+		std::vector<AVPE::NativeMenuItems::PointTarget> items;
+		AddItem(state, 3, 0);
+		words[first] = AVPE::Symbol::__vt__18GDifficultyControl;
+		words[first + 8] = state;
+		words[first + 0x10C] = 0x14;
+		words[state] = AVPE::Symbol::__vt__9GMenuItem;
+		words[state + 0x0C] = first;
+		words[state + 0x10C] = 0x114;
+		words[state + 0x110] = 0x1234;
+		words[second + 0x10C] = 0;
+		ASSERT_EQ(AVPE::NativeMenuItems::ReadSelectableItems(menu, &items, &error, access), Status::Success);
+		ASSERT_EQ(items.size(), 2u);
+		EXPECT_EQ(items[0].item, first);
+		EXPECT_EQ(items[1].item, first);
+		words[first + 0x10C] = 0x2014;
+		ASSERT_EQ(AVPE::NativeMenuItems::ReadSelectableItems(menu, &items, &error, access), Status::Success);
+		EXPECT_TRUE(items.empty());
+	}
+
 	TEST_F(NativeMenuItemsTest, ActivatesANamedItemThroughItsOwnParent)
 	{
 		// GCommandListMenu: no navigation callbacks, so the item names its menu.

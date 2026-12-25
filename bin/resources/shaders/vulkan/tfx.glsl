@@ -623,6 +623,10 @@ layout(std140, set = 0, binding = 1) uniform cb1
 	float _pad2_cb1;
 	float _pad3_cb1;
 	float _pad4_cb1;
+	vec4 WorldLight;
+	vec4 WorldMist;
+	vec4 WorldFrame;
+	vec4 WorldLine;
 };
 
 layout(location = 0) in VSOutput
@@ -1391,6 +1395,108 @@ vec4 fog(vec4 c, float f)
 	return c;
 }
 
+#if PS_WORLD_RELIEF || PS_WORLD_MIST
+vec3 world_place() { return vec3((gl_FragCoord.xy - WorldFrame.xy) * WorldFrame.zw, 1.0f) / vsIn.t.w; }
+#endif
+
+#if PS_WORLD_RELIEF
+// What is bright in a texture stands out of it. Multiplied on the game's light, so black stays black.
+vec3 world_relief(vec3 colour, vec2 st)
+{
+	const vec3 bright = vec3(0.3f, 0.59f, 0.11f);
+	vec2 st_across = dFdx(st);
+	vec2 st_down = dFdy(st);
+	vec3 place = world_place();
+	vec3 across = dFdx(place);
+	vec3 down = dFdy(place);
+	vec3 normal = normalize(cross(down, across));
+	if (dot(normal, place) > 0.0f)
+		normal = -normal;
+
+	// The game's texels are four of the finer ones wide. Only shapes of their size and larger stand out: with every grain
+	// doing so, ground of many colours turns into one even bark.
+	vec2 texels = vec2(length(st_across * vec2(textureSize(Texture, 0))), length(st_down * vec2(textureSize(Texture, 0))));
+	float level = max(textureQueryLod(Texture, st).y, 2.5f);
+	vec2 wide = max(exp2(level) / max(texels, vec2(0.001f)), vec2(1.0f));
+	float here = dot(textureLod(Texture, st, level).rgb, bright);
+	float beside = (dot(textureLod(Texture, st + st_across * wide.x, level).rgb, bright) - here) / wide.x;
+	float below = (dot(textureLod(Texture, st + st_down * wide.y, level).rgb, bright) - here) / wide.y;
+	float texel = 0.5f * (length(across) / max(texels.x, 0.001f) + length(down) / max(texels.y, 0.001f));
+	float tall = texel * 7.0f * WorldLight.w;
+
+	vec3 to_beside = cross(down, normal);
+	vec3 to_below = cross(normal, across);
+	float area = dot(across, to_beside);
+	vec3 slope = sign(area) * (beside * to_beside + below * to_below) * tall / max(abs(area), 1e-9f);
+	slope *= min(1.0f, 0.6f / max(length(slope), 0.001f));
+	vec3 turned = normalize(normal - slope);
+	float lit = 0.35f + 0.65f * max(dot(turned, WorldLight.xyz), 0.0f);
+	float flat_lit = 0.35f + 0.65f * max(dot(normal, WorldLight.xyz), 0.0f);
+	return colour * clamp(lit / flat_lit, 0.65f, 1.35f);
+}
+#endif
+
+#if PS_WORLD_MIST
+layout(set = 1, binding = 3) uniform texture2D WorldDistance;
+
+// In the world's units.
+const float WORLD_SPLASH = 1.5f;
+
+float world_mist(float alpha)
+{
+	// By its depth, as what is behind it: the game often gives a corner the Q of the one before, and a sheet that is a little off
+	// would seem to dip into the ground along every line where the two meet.
+	vec3 ray = vec3((gl_FragCoord.xy - WorldFrame.xy) * WorldFrame.zw, 1.0f);
+	vec3 place = ray / ((gl_FragCoord.z - WorldLine.x) * WorldLine.y);
+	float far = texelFetch(WorldDistance, ivec2(gl_FragCoord.xy), 0).r;
+	vec3 there = ray * far;
+	vec3 across = dFdx(place);
+	vec3 down = dFdy(place);
+	vec3 there_across = dFdx(there);
+	vec3 there_down = dFdy(there);
+	vec2 picture = vsIn.t.xy / vsIn.t.w;
+	vec2 picture_across = dFdx(picture);
+	vec2 picture_down = dFdy(picture);
+	float behind = far - place.z;
+	// Most of a sheet is far in front of all else.
+	if (behind >= WorldMist.x)
+		return 1.0f;
+	vec3 facing = cross(down, across);
+	vec3 normal = normalize(facing);
+	// A splash that lies on the ground is part of it. Its whole picture is small; a sheet of mist is many times that, and fades
+	// however flat it meets the ground.
+	float picture_size = sqrt(length(facing) / max(abs(picture_across.x * picture_down.y - picture_across.y * picture_down.x), 1e-12f));
+	float layer = (1.0f - smoothstep(WORLD_SPLASH, WORLD_SPLASH * 1.5f, picture_size)) * (1.0f - smoothstep(0.03f, 0.08f, behind)) *
+		smoothstep(0.95f, 0.99f, abs(dot(normal, normalize(cross(there_down, there_across)))));
+	// Water ends where the game lets it: what lies is dark and flat, and its edge is the shore; what falls is white and thick.
+	float brightest = max(vsIn.c.r, max(vsIn.c.g, vsIn.c.b));
+	float dullest = min(vsIn.c.r, min(vsIn.c.g, vsIn.c.b));
+	float lies = smoothstep(0.92f, 0.97f, abs(dot(normal, WorldMist.yzw))) * (1.0f - smoothstep(16.0f, 32.0f, brightest));
+	float falls = smoothstep(24.0f, 56.0f, vsIn.c.a) * smoothstep(0.7f, 0.9f, dullest / max(brightest, 1.0f));
+	// What hides more, as lava does, ends sooner.
+	float thick = smoothstep(24.0f, 100.0f, alpha);
+	float deep = WorldMist.x * mix(1.0f, 0.2f, thick);
+	// Thin things that lie just under it, bones in the lava, would be cut out of it as stripes: it goes by what is around them.
+	float hides = smoothstep(16.0f, 32.0f, alpha);
+	if (hides > 0.0f)
+	{
+		ivec2 last = textureSize(WorldDistance, 0) - 1;
+		int wide = max(last.y / 90, 1);
+		ivec2 pixel = ivec2(gl_FragCoord.xy);
+		float around = far;
+		for (int i = 0; i < 8; i++)
+		{
+			ivec2 step_to = ivec2(round(vec2(cos(float(i) * 0.7853982f), sin(float(i) * 0.7853982f)) * float(wide)));
+			float beside = texelFetch(WorldDistance, clamp(pixel + step_to, ivec2(0), last), 0).r;
+			// Past the edge of the game's picture there is nothing, which is 1000 away.
+			around = beside < 999.0f ? max(around, beside) : around;
+		}
+		behind = mix(behind, around - place.z, hides);
+	}
+	return max(smoothstep(0.0f, deep, behind), max(layer, max(lies, falls)));
+}
+#endif
+
 vec4 ps_color()
 {
 #if PS_FST == 0
@@ -1439,6 +1545,12 @@ vec4 ps_color()
 	#endif
 
 	vec4 C = tfx(T, vsIn.c);
+	#if PS_WORLD_RELIEF && PS_FST == 0
+		C.rgb = world_relief(C.rgb, st);
+	#endif
+	#if PS_WORLD_MIST
+		C.a *= world_mist(C.a);
+	#endif
 
 	C = fog(C, vsIn.t.z);
 
@@ -1822,6 +1934,11 @@ void main()
 #elif PS_FIXED_ONE_A
 	// AA (Fixed one) will output a coverage of 1.0 as alpha
 	C.a = 128.0f;
+#endif
+
+#if PS_LEAF_EDGES
+	// AVPE: from clear to solid within one pixel, about the half the game tests against.
+	C.a = clamp(64.0f + (C.a - 64.0f) * clamp(128.0f / max(fwidth(C.a), 1.0f), 1.0f, 8.0f), 0.0f, 128.0f);
 #endif
 
 	bool atst_pass = atst(C);

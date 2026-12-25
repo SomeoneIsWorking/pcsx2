@@ -5,6 +5,8 @@
 #include "AVPE/GameIdentity.h"
 #include "AVPE/LoadPace.h"
 #include "AVPE/NativeWideView.h"
+#include "AVPE/SharpText.h"
+#include "AVPE/MenuPanels.h"
 
 #include "AVPE/GuestSymbols.h"
 
@@ -198,6 +200,8 @@ namespace AVPE::NativeMovieInput
 		{
 			LoadPace::Process().Beat();
 			NativeWideView::Process().SetFilm(true);
+			MenuPanels::Process().Clear();
+			SharpText::Process().Clear();
 			s_cancellation.ObserveLoop(cpuRegs.GPR.n.s2.UL[0]);
 		}
 		else if (pc == MovieFlushPc)

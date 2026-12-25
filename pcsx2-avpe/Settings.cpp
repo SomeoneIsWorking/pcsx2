@@ -13,6 +13,8 @@
 #include "pcsx2/AVPE/PlayerDataFolder.h"
 #include "pcsx2/AVPE/PlayerSettings.h"
 #include "pcsx2/AVPE/QuickSave.h"
+#include "pcsx2/AVPE/WorldLight.h"
+#include "pcsx2/AVPE/WorldTextures.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/ImGui/ImGuiManager.h"
@@ -88,10 +90,22 @@ namespace AVPE::Settings
 				return Host::GetBaseBoolSettingValue("UI", "StartFullscreen", fallback != 0) ? 1 : 0;
 			case PlayerSetting::Resolution:
 				return Host::GetBaseUIntSettingValue(PlayerSection, "Resolution", fallback);
+			case PlayerSetting::Look:
+				return Host::GetBaseUIntSettingValue(PlayerSection, "Look", fallback);
+			case PlayerSetting::FinerTextures:
+				return Host::GetBaseUIntSettingValue(PlayerSection, "FinerTextures", fallback);
+			case PlayerSetting::Light:
+				return Host::GetBaseUIntSettingValue(PlayerSection, "Light", fallback);
+			case PlayerSetting::SoftMist:
+				return Host::GetBaseUIntSettingValue(PlayerSection, "SoftMist", fallback);
 			case PlayerSetting::TextureFilter:
-				return static_cast<u32>(std::bit_width(static_cast<u32>(std::max(Host::GetBaseIntSettingValue(DrawingSection, "MaxAnisotropy", 0), 0)) / 2));
+			{
+				// 0.1.0 kept a choice only with the core's own settings, where 0 was also what nobody had chosen.
+				const int kept = std::max(Host::GetBaseIntSettingValue(DrawingSection, "MaxAnisotropy", 0), 0);
+				return Host::GetBaseUIntSettingValue(PlayerSection, "TextureFilter", kept > 1 ? static_cast<u32>(std::bit_width(static_cast<u32>(kept)) - 1) : fallback);
+			}
 			case PlayerSetting::SmoothEdges:
-				return Host::GetBaseBoolSettingValue(DrawingSection, "fxaa", fallback != 0) ? 1 : 0;
+				return Host::GetBaseUIntSettingValue(PlayerSection, "SmoothEdges", fallback);
 			case PlayerSetting::VerticalSync:
 				return Host::GetBaseBoolSettingValue(DrawingSection, "VsyncEnable", fallback != 0) ? 1 : 0;
 			case PlayerSetting::FrameRate:
@@ -100,6 +114,17 @@ namespace AVPE::Settings
 				return Host::GetBaseBoolSettingValue(PlayerSection, "Autosaves", fallback != 0) ? 1 : 0;
 		}
 		return fallback;
+	}
+
+	// What the choices for the look of the world come to.
+	static void ApplyLook()
+	{
+		const PlayerSettings& settings = PlayerSettings::Process();
+		const u32 filter = settings.InForce(PlayerSetting::TextureFilter);
+		Host::SetBaseIntSettingValue(DrawingSection, "MaxAnisotropy", filter == 0 ? 0 : 1 << filter);
+		Host::SetBaseBoolSettingValue(DrawingSection, "fxaa", settings.InForce(PlayerSetting::SmoothEdges) != 0);
+		WorldTextures::Process().TurnOn(settings.InForce(PlayerSetting::FinerTextures) != 0);
+		WorldLight::Process().TurnOn(settings.InForce(PlayerSetting::Light) != 0, settings.InForce(PlayerSetting::SoftMist) != 0);
 	}
 
 	// Emulation thread.
@@ -116,11 +141,29 @@ namespace AVPE::Settings
 				Host::SetBaseUIntSettingValue(PlayerSection, "Resolution", value);
 				FitResolution(s_surface_height);
 				break;
+			case PlayerSetting::Look:
+				Host::SetBaseUIntSettingValue(PlayerSection, "Look", value);
+				ApplyLook();
+				break;
+			case PlayerSetting::FinerTextures:
+				Host::SetBaseUIntSettingValue(PlayerSection, "FinerTextures", value);
+				ApplyLook();
+				break;
+			case PlayerSetting::Light:
+				Host::SetBaseUIntSettingValue(PlayerSection, "Light", value);
+				ApplyLook();
+				break;
+			case PlayerSetting::SoftMist:
+				Host::SetBaseUIntSettingValue(PlayerSection, "SoftMist", value);
+				ApplyLook();
+				break;
 			case PlayerSetting::TextureFilter:
-				Host::SetBaseIntSettingValue(DrawingSection, "MaxAnisotropy", value == 0 ? 0 : 1 << value);
+				Host::SetBaseUIntSettingValue(PlayerSection, "TextureFilter", value);
+				ApplyLook();
 				break;
 			case PlayerSetting::SmoothEdges:
-				Host::SetBaseBoolSettingValue(DrawingSection, "fxaa", value != 0);
+				Host::SetBaseUIntSettingValue(PlayerSection, "SmoothEdges", value);
+				ApplyLook();
 				break;
 			case PlayerSetting::VerticalSync:
 				Host::SetBaseBoolSettingValue(DrawingSection, "VsyncEnable", value != 0);
@@ -135,7 +178,7 @@ namespace AVPE::Settings
 				break;
 		}
 		Save();
-		const bool draws = setting == PlayerSetting::TextureFilter || setting == PlayerSetting::SmoothEdges || setting == PlayerSetting::VerticalSync;
+		const bool draws = setting == PlayerSetting::Look || PlayerSettings::BelongsToLook(setting) || setting == PlayerSetting::VerticalSync;
 		if (draws && VMManager::HasValidVM())
 			VMManager::ApplySettings();
 	}
@@ -144,6 +187,8 @@ namespace AVPE::Settings
 	{
 		PlayerSettings& settings = PlayerSettings::Process();
 		settings.Load(ReadPlayerSetting);
+		WorldTextures::Process().Use(Path::Combine(EmuFolders::DataRoot, "world-textures"), Path::Combine(EmuFolders::Resources, "avpe/picture-network.dat"));
+		ApplyLook();
 		QuickSave::Process().EnableAutosaves(settings.IsOn(PlayerSetting::Autosaves));
 		FramePace::Process().RunAtSixty(settings.IsOn(PlayerSetting::FrameRate));
 		// Never in the middle of the guest's own code, where a controller's choice comes from.
@@ -283,6 +328,7 @@ namespace AVPE::Settings
 
 	void Shutdown()
 	{
+		WorldTextures::Process().Stop();
 		Save();
 	}
 } // namespace AVPE::Settings

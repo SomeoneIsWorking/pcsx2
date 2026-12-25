@@ -10,7 +10,10 @@
 #include <atomic>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
+
+struct ImDrawList;
 
 namespace AVPE
 {
@@ -26,7 +29,7 @@ namespace AVPE
 		float bottom = 0.0f;
 		// A label stands beside the cap, which therefore grows no wider for a long key name.
 		bool beside_label = false;
-		// The original button, whose name a controller player sees on the cap.
+		// The original button, for which a controller player sees that of the controller in use.
 		PromptButton button = PromptButton::Cross;
 	};
 
@@ -45,14 +48,14 @@ namespace AVPE
 		std::optional<PromptRect> PromptAt(float normalized_x, float normalized_y) const;
 	};
 
-	// Covers each guest prompt glyph with an opaque cap naming its PC key, or the
-	// button of the controller in use.
+	// Draws, where the guest's prompt glyphs would be, caps naming their PC keys, or the
+	// buttons of the controller in use.
 	// Frames arrive on the GS thread in guest order; the confirm and back labels come
 	// from NativeKeyLabels.
 	class NativePromptOverlay final
 	{
 	public:
-		// The guest glyph disc has a dark rim one framebuffer pixel outside its quad.
+		// The guest's glyph disc had a dark rim outside its quad.
 		static inline constexpr float CoverMargin = 2.0f;
 
 		void Publish(PromptFrame frame);
@@ -63,10 +66,13 @@ namespace AVPE
 		static DisplayRect MapToDisplay(const PromptRect& prompt, const PromptFrame& frame, const DisplayRect& display);
 		// How wide the confirm key's cap was last drawn, in guest framebuffer pixels; any thread.
 		float ConfirmCapWidth() const { return m_confirm_cap_width.load(std::memory_order_relaxed); }
+		// The label is made smaller when it is wider than the cap has room for.
+		static void DrawKeyCap(ImDrawList* draw, const DisplayRect& cap, std::string_view label, float text_size, float alpha = 1.0f);
+
 		static NativePromptOverlay& Process();
 
 	private:
-		static std::string LabelFor(const PromptRect& prompt, bool controller);
+		static std::string LabelFor(const PromptRect& prompt);
 
 		mutable std::atomic<float> m_confirm_cap_width{0.0f};
 

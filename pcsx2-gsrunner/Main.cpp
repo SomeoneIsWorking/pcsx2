@@ -28,6 +28,8 @@
 
 #include "pcsx2/PrecompiledHeader.h"
 
+#include "pcsx2/AVPE/WorldLight.h"
+#include "pcsx2/AVPE/WorldTextures.h"
 #include "pcsx2/Achievements.h"
 #include "pcsx2/CDVD/CDVD.h"
 #include "pcsx2/GS.h"
@@ -795,6 +797,20 @@ bool GSRunner::ParseCommandLineArgs(int argc, char* argv[], VMBootParameters& pa
 			{
 				Console.WriteLn("Running surfaceless");
 				s_use_window = false;
+				continue;
+			}
+			else if (CHECK_ARG_PARAM("-finer-textures"))
+			{
+				AVPE::WorldTextures::Process().Use(argv[++i], Path::Combine(EmuFolders::Resources, "avpe/picture-network.dat"));
+				AVPE::WorldTextures::Process().TurnOn(true);
+				continue;
+			}
+			else if (CHECK_ARG("-world-light") || CHECK_ARG("-soft-mist"))
+			{
+				static bool s_light = false;
+				static bool s_mist = false;
+				(CHECK_ARG("-soft-mist") ? s_mist : s_light) = true;
+				AVPE::WorldLight::Process().TurnOn(s_light, s_mist);
 				continue;
 			}
 			else if (CHECK_ARG("-perf"))

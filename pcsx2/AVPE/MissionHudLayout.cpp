@@ -2,6 +2,8 @@
 
 #include "AVPE/MissionHudLayout.h"
 
+#include "AVPE/MissionHudTheme.h"
+
 #include <algorithm>
 #include <cmath>
 #include <string_view>
@@ -128,10 +130,22 @@ namespace AVPE
 		constexpr float ResourcesWidth = 92.0f;
 		constexpr float TabWidth = 74.0f;
 		constexpr float TabHeight = 24.0f;
-		constexpr float HeaderHeight = 28.0f;
-		constexpr float TileAspect = 1.12f;
-		constexpr float TileGap = 5.0f;
-		constexpr float LargestTile = 84.0f;
+		constexpr float HeaderHeight = 26.0f;
+		constexpr float TileAspect = 1.2f;
+		// In units: a tile with its name below the picture, and one with it beside.
+		constexpr float NarrowestTall = 72.0f;
+		constexpr float NarrowestWide = 88.0f;
+		constexpr float WidestWide = 150.0f;
+		constexpr u32 MostWideRows = 3;
+		// Where there is height left.
+		constexpr float TallestAspect = 1.5f;
+		constexpr float TileGap = 6.0f;
+		constexpr float LargestTile = 95.0f;
+		// Of the well from the minimap and from the grid, and of what is in it from its edges.
+		constexpr float WellLeft = 16.0f;
+		constexpr float WellRight = 14.0f;
+		constexpr float WellInset = 8.0f;
+		constexpr float WellTop = 6.0f;
 
 		MissionHudLayout layout;
 		const float s = layout.scale = (display.bottom - display.top) / DesignHeight;
@@ -151,15 +165,38 @@ namespace AVPE
 			const float cell_top = top + static_cast<float>(cell / Columns) * (cell_size + CellGap) * s;
 			layout.cells[cell] = {left, cell_top, left + cell_size * s, cell_top + cell_size * s};
 		}
-		layout.selection = {layout.map_room.right + Margin * s, top, grid_left - Margin * s, top + MapSize * s};
+		layout.well = {layout.map_room.right + WellLeft * s, top, grid_left - WellRight * s, top + MapSize * s};
+		layout.selection = {layout.well.left + WellInset * s, top + WellTop * s, layout.well.right - WellInset * s, top + (MapSize - WellTop) * s};
+		const MissionHudTheme& theme = MissionHudTheme::Of(model.faction);
+		layout.faction = model.faction;
+		layout.left_foot = display.left + theme.left_foot * s;
+		layout.right_foot = grid_left - theme.right_foot * s;
 
 		const float width = layout.selection.right - layout.selection.left;
 		const float height = layout.selection.bottom - layout.selection.top - HeaderHeight * s;
 		const u32 count = shop.open ? 0 : static_cast<u32>(model.units.size());
 		if (count > 1 && width > 0.0f)
 		{
-			// The fewest rows whose tiles all fit.
-			for (u32 rows = 1; rows <= count; rows++)
+			const auto place = [&](const u32 columns, const float tile_width, const float tile_height) {
+				for (u32 unit = 0; unit < count; unit++)
+				{
+					const float left = layout.selection.left + static_cast<float>(unit % columns) * (tile_width + TileGap * s);
+					const float tile_top = layout.selection.top + HeaderHeight * s + static_cast<float>(unit / columns) * (tile_height + TileGap * s);
+					layout.units.push_back({left, tile_top, left + tile_width, tile_top + tile_height});
+				}
+			};
+			const auto width_of = [&](const u32 columns) { return (width - static_cast<float>(columns - 1) * TileGap * s) / static_cast<float>(columns); };
+			// When one row leaves no room for the names, they stand beside the pictures.
+			for (u32 rows = 2; rows <= MostWideRows && width_of(count) < NarrowestTall * s; rows++)
+			{
+				const u32 columns = (count + rows - 1) / rows;
+				if (width_of(columns) < NarrowestWide * s)
+					continue;
+				place(columns, std::min(width_of(columns), WidestWide * s), (height - static_cast<float>(rows - 1) * TileGap * s) / static_cast<float>(rows));
+				break;
+			}
+			// Else the fewest rows whose tiles all fit.
+			for (u32 rows = 1; layout.units.empty() && rows <= count; rows++)
 			{
 				const u32 columns = (count + rows - 1) / rows;
 				const float tile_width = std::min({LargestTile * s,
@@ -170,13 +207,9 @@ namespace AVPE
 					(height - static_cast<float>(rows) * TileGap * s) / static_cast<float>(rows + 1) / TileAspect});
 				if (next > tile_width)
 					continue;
-				for (u32 unit = 0; unit < count; unit++)
-				{
-					const float left = layout.selection.left + static_cast<float>(unit % columns) * (tile_width + TileGap * s);
-					const float tile_top = layout.selection.top + HeaderHeight * s +
-					                       static_cast<float>(unit / columns) * (tile_width * TileAspect + TileGap * s);
-					layout.units.push_back({left, tile_top, left + tile_width, tile_top + tile_width * TileAspect});
-				}
+				const float tile_height = std::min(tile_width * TallestAspect,
+					(height - static_cast<float>(rows - 1) * TileGap * s) / static_cast<float>(rows));
+				place(columns, tile_width, tile_height);
 				break;
 			}
 		}
@@ -184,15 +217,24 @@ namespace AVPE
 		if (shop.open)
 			layout.PlaceShop(shop);
 
-		float tab = layout.selection.left;
+		float tab = layout.left_foot + WellInset * s;
+		const float tab_bottom = layout.bar.top - theme.ridge * s;
 		for (size_t group = 0; group < model.groups.size(); group++)
 		{
 			if (model.groups[group].empty())
 				continue;
-			layout.groups[group] = {tab, layout.bar.top - TabHeight * s, tab + TabWidth * s, layout.bar.top};
+			layout.groups[group] = {tab, tab_bottom - TabHeight * s, tab + TabWidth * s, tab_bottom};
 			tab += (TabWidth + CellGap) * s;
 		}
 		return layout;
+	}
+
+	float MissionHudLayout::RiseAt(const float x) const
+	{
+		if (x < bar.left || x >= bar.right)
+			return 0.0f;
+		const MissionHudTheme& theme = MissionHudTheme::Of(faction);
+		return std::max({theme.ridge, theme.CapRise((left_foot - x) / scale), theme.CapRise((x - right_foot) / scale)}) * scale;
 	}
 
 	std::vector<DisplayRect> MissionHudLayout::GroupMarks(const DisplayRect& tile, const size_t count, const float scale)
@@ -266,7 +308,7 @@ namespace AVPE
 				return {HudTarget::Kind::Group, group};
 		}
 		if (!Contains(bar, x, y))
-			return {};
+			return {y < bar.top && y >= bar.top - RiseAt(x) ? HudTarget::Kind::Bar : HudTarget::Kind::None, 0};
 		if (Contains(minimap, x, y))
 			return {HudTarget::Kind::Minimap, 0};
 		if (!offers.empty())
@@ -284,7 +326,7 @@ namespace AVPE
 					return {HudTarget::Kind::Chosen, place};
 			}
 			return {Contains(send, x, y) ? HudTarget::Kind::Send : Contains(close, x, y) ? HudTarget::Kind::Close :
-																							HudTarget::Kind::Bar,
+																						   HudTarget::Kind::Bar,
 				0};
 		}
 		for (u32 unit = 0; unit < units.size(); unit++)

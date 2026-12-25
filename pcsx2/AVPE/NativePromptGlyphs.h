@@ -47,6 +47,11 @@ namespace AVPE
 		static inline constexpr u32 MaxBucketEntries = 4096;
 		static inline constexpr u32 CRendPS2MeshVtable = Symbol::__vt__12CRendPS2Mesh;
 
+		// Its submeshes: their count (s16), a pointer to them, the size of one.
+		static inline constexpr u32 MeshPartCount = 0x48;
+		static inline constexpr u32 MeshParts = 0x4C;
+		static inline constexpr u32 PartSize = 0x14;
+
 		using GuestReader = bool (*)(u32 address, void* destination, u32 size);
 
 		// The symbol value for `key`, as CHashTableElement::Find (0x001731A0) resolves it.
@@ -56,8 +61,17 @@ namespace AVPE
 		// CRendPS2Mesh resolves to nothing.
 		void Resolve(GuestReader read);
 		std::optional<PromptButton> ButtonFor(u32 resource) const;
+		// Whether a submesh is a part of one of them.
+		bool HasPart(u32 submesh) const;
 
 	private:
+		struct Parts
+		{
+			u32 begin = 0;
+			u32 end = 0;
+		};
+
 		std::array<u32, Glyphs.size()> m_resources{};
+		std::array<Parts, Glyphs.size()> m_parts{};
 	};
 } // namespace AVPE

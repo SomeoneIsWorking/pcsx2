@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/WorldTextureCache.h"
+#include "AVPE/WorldTextures.h"
 #include "GSTextureCache.h"
 #include "GSTextureReplacements.h"
 #include "GSRendererHW.h"
@@ -1116,6 +1118,10 @@ __ri static GSTextureCache::Source* FindSourceInMap(const GIFRegTEX0& TEX0, cons
 			// Same base mip texture, but we need to check that MXL was the same as well.
 			// When mipmapping is off, this will be 0,0 vs 0,0.
 			if (s->m_lod != compare_lod)
+				continue;
+
+			// AVPE: a finer texture is made for one way of using it.
+			if (s->m_from_hash_cache && s->m_world_use != AVPE::WorldTextureCache::UseOf(TEX0, region, &compare_lod))
 				continue;
 		}
 
@@ -6628,6 +6634,7 @@ GSTextureCache::Source* GSTextureCache::CreateSource(const GIFRegTEX0& TEX0, con
 		// try the hash cache
 		if ((src->m_from_hash_cache = LookupHashCache(TEX0, TEXA, paltex, clut, lod, region)) != nullptr)
 		{
+			src->m_world_use = AVPE::WorldTextureCache::UseOf(TEX0, region, lod);
 			src->m_texture = src->m_from_hash_cache->texture;
 			src->m_alpha_minmax = src->m_from_hash_cache->alpha_minmax;
 			src->m_valid_alpha_minmax = src->m_from_hash_cache->valid_alpha_minmax;
@@ -7018,6 +7025,9 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
 	// if dumping/replacing is on, we compute the clut hash regardless, since replacements aren't indexed
 	HashCacheKey key{HashCacheKey::Create(TEX0, TEXA, (dump || replace || !paltex) ? clut : nullptr, lod, region)};
 
+	key.world_use = AVPE::WorldTextureCache::UseOf(TEX0, region, lod);
+	const std::optional<std::string> finer = AVPE::WorldTextureCache::NameOf(key);
+
 	// handle dumping first, this is mostly isolated.
 	if (dump)
 	{
@@ -7051,6 +7061,8 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
 		// super easy, cache hit. remove paltex if it's a replacement texture.
 		GL_CACHE("TC: HC Hit: %" PRIx64 " %" PRIx64 " R-%ux%u", key.TEX0Hash, key.CLUTHash, key.region_width, key.region_height);
 		HashCacheEntry* entry = &it->second;
+		if (finer && !entry->is_replacement)
+			AVPE::WorldTextureCache::Ask(*finer, key, TEX0, TEXA);
 		paltex &= (entry->texture->GetFormat() == GSTexture::Format::UNorm8);
 		entry->refcount++;
 		return entry;
@@ -7091,6 +7103,21 @@ GSTextureCache::HashCacheEntry* GSTextureCache::LookupHashCache(const GIFRegTEX0
 			// so that when the replacement comes back, there's something for it to swap with.
 			can_cache = true;
 		}
+	}
+
+	if (finer)
+	{
+		std::pair<u8, u8> alpha_minmax;
+		if (GSTexture* const texture = AVPE::WorldTextureCache::Find(*finer, &alpha_minmax))
+		{
+			paltex = false;
+			const HashCacheEntry entry{texture, 1u, 0u, alpha_minmax, true, true};
+			m_hash_cache_replacement_memory_usage += entry.texture->GetMemUsage();
+			return &m_hash_cache.emplace(key, entry).first->second;
+		}
+		AVPE::WorldTextureCache::Ask(*finer, key, TEX0, TEXA);
+		// Its place in the cache is where the finer one goes.
+		can_cache = true;
 	}
 
 	// Using paltex without full preloading is a disaster case here. basically, unless *all* textures are
@@ -7186,7 +7213,7 @@ void GSTextureCache::AgeHashCache()
 	for (auto it = m_hash_cache.begin(); it != m_hash_cache.end();)
 	{
 		HashCacheEntry& e = it->second;
-		if (e.refcount > 0)
+		if (e.refcount > 0 || (e.is_replacement && AVPE::WorldTextures::Process().IsOn() && AVPE::WorldTextures::Keeps(m_hash_cache_replacement_memory_usage)))
 		{
 			++it;
 			continue;
@@ -9139,6 +9166,7 @@ GSTextureCache::HashCacheKey::HashCacheKey()
 	, CLUTHash(0)
 	, region_width(0)
 	, region_height(0)
+	, world_use(0)
 {
 	TEX0.U64 = 0;
 	TEXA.U64 = 0;
@@ -9194,6 +9222,6 @@ u64 GSTextureCache::HashCacheKeyHash::operator()(const HashCacheKey& key) const
 {
 	std::size_t h = 0;
 	HashCombine(h, key.TEX0Hash, key.CLUTHash, key.TEX0.U64, key.TEXA.U64,
-		static_cast<u64>(key.region_width) | (static_cast<u64>(key.region_height) << 16));
+		static_cast<u64>(key.region_width) | (static_cast<u64>(key.region_height) << 16), key.world_use);
 	return h;
 }

@@ -83,23 +83,33 @@ namespace AVPE
 		return fields == 1 ? 0.0f : std::max(game, TimeForFields[fields]);
 	}
 
-	void FramePace::Host::EndTurn(const float game_seconds, const int fewest_fields)
+	void FramePace::Host::EndTurn(const float game_seconds, const int fewest_fields, const Card& card)
 	{
 		// A stall, such as a save, makes one turn late, a slow PC most of them.
 		constexpr int TurnsTogether = 30;
 		constexpr double Late = 1.1;
 		constexpr int MostFields = 4;
+		// Above the first the graphics card is what is slow; a look comes back below the second, or it would go at once.
+		constexpr float BusyCard = 0.8f;
+		constexpr float IdleCard = 0.6f;
 
 		m_fields = std::max(m_fields, fewest_fields);
 		const double seconds = std::exchange(m_turn_seconds, 0.0);
 		m_since_change += seconds;
 		m_turns++;
-		m_late_turns += seconds > game_seconds * Late ? 1 : 0;
+		m_late = seconds > game_seconds * Late;
+		m_late_turns += m_late ? 1 : 0;
+		m_looks_left_out = std::min(m_looks_left_out, card.looks);
 		if (m_turns < TurnsTogether)
 			return;
 		const bool late = m_late_turns > TurnsTogether / 2;
 		m_turns = m_late_turns = 0;
-		if (late && m_fields < MostFields)
+		if (late && card.load > BusyCard && m_looks_left_out < card.looks)
+		{
+			m_looks_left_out++;
+			m_since_change = 0.0;
+		}
+		else if (late && m_fields < MostFields)
 		{
 			m_fields++;
 			m_since_change = 0.0;
@@ -110,13 +120,19 @@ namespace AVPE
 			m_since_change = 0.0;
 			m_rest = std::min(m_rest * 4.0, LongestRest);
 		}
-		else if (m_fields == fewest_fields && m_since_change > LongestRest)
+		else if (!late && m_looks_left_out > 0 && card.load < IdleCard && m_since_change >= m_rest)
+		{
+			m_looks_left_out--;
+			m_since_change = 0.0;
+			m_rest = std::min(m_rest * 4.0, LongestRest);
+		}
+		else if (m_fields == fewest_fields && m_looks_left_out == 0 && m_since_change > LongestRest)
 		{
 			m_rest = ShortestRest;
 		}
 	}
 
-	void FramePace::BeginFrame(const Clock& passed, const double host_seconds)
+	void FramePace::BeginFrame(const Clock& passed, const double host_seconds, const Card& card)
 	{
 		m_frame = passed;
 		m_host.AddFrame(m_ignores_host.load(std::memory_order_relaxed) ? 0.0 : host_seconds);
@@ -127,7 +143,7 @@ namespace AVPE
 		// The pause's clock goes on through play too.
 		m_turn = !IsSixty() || m_since_turn.pause >= TurnSeconds - Slack;
 		if (m_turn)
-			m_host.EndTurn(m_since_turn.pause, FewestFields());
+			m_host.EndTurn(m_since_turn.pause, FewestFields(), card);
 	}
 
 	float FramePace::PartOfTurn() const

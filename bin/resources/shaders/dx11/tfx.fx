@@ -1375,6 +1375,11 @@ void ps_main(PS_INPUT input)
 	C.a = 128.0f;
 #endif
 
+#if PS_LEAF_EDGES
+	// AVPE: from clear to solid within one pixel, about the half the game tests against.
+	C.a = clamp(64.0f + (C.a - 64.0f) * clamp(128.0f / max(fwidth(C.a), 1.0f), 1.0f, 8.0f), 0.0f, 128.0f);
+#endif
+
 	bool atst_pass = atst(C);
 
 #if PS_ATST != PS_ATST_NONE && PS_AFAIL == AFAIL_KEEP

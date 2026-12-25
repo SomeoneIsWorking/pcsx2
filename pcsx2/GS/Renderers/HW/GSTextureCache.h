@@ -106,6 +106,8 @@ public:
 		GIFRegTEXA TEXA;
 		u32 region_width;
 		u32 region_height;
+		// AVPE: how the 3D world uses it, for its finer texture; 0 for none.
+		u64 world_use;
 
 		HashCacheKey();
 
@@ -118,7 +120,7 @@ public:
 		__fi bool operator!=(const HashCacheKey& e) const { return std::memcmp(this, &e, sizeof(*this)) != 0; }
 		__fi bool operator<(const HashCacheKey& e) const { return std::memcmp(this, &e, sizeof(*this)) < 0; }
 	};
-	static_assert(sizeof(HashCacheKey) == 40, "HashCacheKey has no padding");
+	static_assert(sizeof(HashCacheKey) == 48, "HashCacheKey has no padding");
 
 	struct HashCacheKeyHash
 	{
@@ -304,6 +306,7 @@ public:
 
 	public:
 		HashCacheEntry* m_from_hash_cache = nullptr;
+		u32 m_world_use = 0;
 		std::shared_ptr<Palette> m_palette_obj;
 		std::unique_ptr<u32[]> m_valid; // each u32 bits map to the 32 blocks of that page
 		GSTexture* m_palette = nullptr;

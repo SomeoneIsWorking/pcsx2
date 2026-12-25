@@ -50,8 +50,20 @@ namespace AVPE
 		// EE thread. At WaitPc: what to wait for in place of the game's time.
 		float TimeToReach(float game) const;
 
+		// The graphics card, and what of the picture could be left out for it.
+		struct Card
+		{
+			// The part of the time it works.
+			float load = 0.0f;
+			int looks = 0;
+		};
+
 		// At ObjectPc, the first object after the game's clock, which has gone on by this, the PC's by host_seconds.
-		void BeginFrame(const Clock& passed, double host_seconds);
+		void BeginFrame(const Clock& passed, double host_seconds, const Card& card);
+		// Whether the last turn came late.
+		bool IsLate() const { return m_host.IsLate(); }
+		// How many looks to leave out.
+		int LooksLeftOut() const { return m_host.LooksLeftOut(); }
 		// Whether the rules have their turn in this frame.
 		bool IsTurn() const { return m_turn; }
 		// How far the way from the last turn to the next has gone, from 0 to 1.
@@ -63,14 +75,17 @@ namespace AVPE
 
 	private:
 		// Whether this PC keeps up. While it does not, the game takes more fields for a frame, as it does on a busy console, and
-		// so does not slow down. A shorter frame is tried again after a while, a longer one each time that fails.
+		// so does not slow down. Where the graphics card is what is slow, extra looks go before any frame does.
+		// A shorter frame, then a look, is tried again after a while, a longer one each time that fails.
 		class Host
 		{
 		public:
 			void AddFrame(double seconds) { m_turn_seconds += seconds; }
 			// The turn that the frames since the last call were for took this long in the game.
-			void EndTurn(float game_seconds, int fewest_fields);
+			void EndTurn(float game_seconds, int fewest_fields, const Card& card);
 			int Fields() const { return m_fields; }
+			bool IsLate() const { return m_late; }
+			int LooksLeftOut() const { return m_looks_left_out; }
 
 		private:
 			static inline constexpr double ShortestRest = 20.0;
@@ -80,7 +95,9 @@ namespace AVPE
 			// Of the turns looked at together.
 			int m_turns = 0;
 			int m_late_turns = 0;
+			bool m_late = false;
 			int m_fields = 1;
+			int m_looks_left_out = 0;
 			double m_rest = ShortestRest;
 			double m_since_change = 0.0;
 		};

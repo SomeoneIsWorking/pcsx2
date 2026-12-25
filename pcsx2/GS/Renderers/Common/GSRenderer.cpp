@@ -2,14 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "AVPE/ControlsPage.h"
+#include "AVPE/PadControlsPage.h"
 #include "AVPE/SettingsPage.h"
+#include "AVPE/SvgArt.h"
 #include "AVPE/LoadPace.h"
+#include "AVPE/MenuPanels.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativePromptOverlay.h"
 #include "AVPE/NativeWideView.h"
 #include "AVPE/PresentedDisplay.h"
 #include "AVPE/QuickSave.h"
+#include "AVPE/SharpText.h"
 #include "ImGui/FullscreenUI.h"
 #include "ImGui/ImGuiManager.h"
 #include "GS/Renderers/Common/GSRenderer.h"
@@ -83,6 +87,8 @@ void GSRenderer::Destroy()
 {
 	GSCapture::EndCapture();
 	AVPE::MissionPortraits::Process().ReleasePictures();
+	AVPE::SvgArt::Process().Release();
+	AVPE::SharpText::Process().Release();
 }
 
 void GSRenderer::UpdateRenderFixes()
@@ -586,9 +592,12 @@ void GSRenderer::EndPresentFrame()
 	if (const std::optional<AVPE::DisplayRect> display = AVPE::PresentedDisplay::Process().Load())
 	{
 		AVPE::NativeWideView::Process().CoverSides(*display);
+		AVPE::MenuPanels::Process().Render(*display);
+		AVPE::SharpText::Process().Render(*display);
 		AVPE::NativePromptOverlay::Process().Render(AVPE::PresentedDisplay::Flat(*display));
 		AVPE::MissionHud::Process().Render(*display);
 		AVPE::ControlsPage::Process().Render(*display);
+		AVPE::PadControlsPage::Process().Render(*display);
 		AVPE::SettingsPage::Process().Render(*display);
 		AVPE::QuickSave::Process().Render(*display);
 	}
@@ -723,11 +732,12 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
 			}
 
 			EndPresentFrame();
-
-			const float gpu_time = g_gs_device->GetAndResetAccumulatedGPUTime();
-			GPUPipelineStatistics gpu_stats = g_gs_device->GetAndResetAccumulatedGPUPipelineStatistics();
-			PerformanceMetrics::OnGPUPresent(gpu_time, gpu_stats.vs_invocations, gpu_stats.ps_invocations);
 		}
+
+		// Also without a window, so that a replay can tell what the drawing costs.
+		const float gpu_time = g_gs_device->GetAndResetAccumulatedGPUTime();
+		GPUPipelineStatistics gpu_stats = g_gs_device->GetAndResetAccumulatedGPUPipelineStatistics();
+		PerformanceMetrics::OnGPUPresent(gpu_time, gpu_stats.vs_invocations, gpu_stats.ps_invocations);
 
 		PerformanceMetrics::Update(registers_written, fb_sprite_frame, false);
 	}

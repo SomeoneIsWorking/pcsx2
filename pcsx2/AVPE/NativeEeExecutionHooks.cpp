@@ -6,11 +6,13 @@
 #include "AVPE/GuestObjects.h"
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/ControlsPage.h"
+#include "AVPE/PadControlsPage.h"
 #include "AVPE/DrawListWait.h"
 #include "AVPE/DrawnPlaces.h"
 #include "AVPE/FramePace.h"
 #include "AVPE/InputLayout.h"
 #include "AVPE/LoadPace.h"
+#include "AVPE/MenuPanels.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/NativeBiosTrace.h"
@@ -32,17 +34,23 @@
 #include "AVPE/NativeDragSelect.h"
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativePromptTrace.h"
+#include "AVPE/MissionSave.h"
 #include "AVPE/NativeSaveCalls.h"
-#include "AVPE/NativeSaveSearch.h"
 #include "AVPE/NativeTbdText.h"
 #include "AVPE/NativeTitleTransition.h"
 #include "AVPE/NativeWideView.h"
 #include "AVPE/QuickSave.h"
+#include "AVPE/SharpText.h"
 #include "AVPE/SaveSlots.h"
 #include "AVPE/SettingsPage.h"
+#include "AVPE/TextKeys.h"
 #include "AVPE/TextureGate.h"
+#include "AVPE/NativeCameraInput.h"
+#include "AVPE/WorldLight.h"
+#include "AVPE/WorldTextures.h"
 #include "AVPE/NativeCameraOrbit.h"
 #include "AVPE/NativeProfileName.h"
+#include "PerformanceMetrics.h"
 #include "R5900.h"
 #include "common/Timer.h"
 #include "vtlb.h"
@@ -99,6 +107,8 @@ namespace AVPE::NativeEeExecutionHooks
 		bool s_rules_at_work = false;
 		// The game's clock went on, and no object had its turn since.
 		bool s_frame_begins = false;
+		// What the text being drawn says of keys.
+		NativeTbdText::Words s_keyed_text;
 
 		void KeepFramePace(const u32 pc)
 		{
@@ -129,8 +139,13 @@ namespace AVPE::NativeEeExecutionHooks
 			{
 				s_frame_begins = false;
 				static Common::Timer s_frame_timer;
+				WorldLight& light = WorldLight::Process();
+				const float card_load = PerformanceMetrics::GetGPUUsage() / 100.0f;
 				pace.BeginFrame({GuestFloat(Symbol::tFrameTime__10CGameTimer), GuestFloat(Symbol::tPauseFrameTime__10CGameTimer)},
-					s_frame_timer.GetTimeSecondsAndReset());
+					s_frame_timer.GetTimeSecondsAndReset(), {.load = card_load, .looks = light.Looks()});
+				light.GiveWay(pace.LooksLeftOut());
+				if (pace.IsLate() || card_load > WorldTextures::FullCard)
+					WorldTextures::Process().Rest(WorldTextures::RestWhenLate);
 				if (pace.IsTurn())
 					DrawnPlaces::Process().BeginTurn(DrawnPlaces::Guest::Live());
 				else
@@ -171,14 +186,30 @@ namespace AVPE::NativeEeExecutionHooks
 			}
 		}
 
+		void KeepMission()
+		{
+			const std::span<const u8> memory(eeMem->Main, Ps2MemSize::MainRam);
+			for (const MissionSave::Word& given : MissionSave::MissingIdentities(memory))
+				vtlb_memSafeWriteBytes(given.address, &given.value, sizeof(given.value));
+			// CLoadSaveBuffer: its bytes, and the end of what it holds.
+			std::array<u32, 2> buffer{};
+			vtlb_memSafeReadBytes(cpuRegs.GPR.n.a0.UL[0], buffer.data(), sizeof(buffer));
+			std::vector<u8> begun(std::min(buffer[1] - buffer[0], 0x10000u));
+			vtlb_memSafeReadBytes(buffer[0], begun.data(), static_cast<u32>(begun.size()));
+			NativeSaveCalls::Process().KeepMission(begun, memory);
+		}
+
 		void AnswerSaveCall(const u32 pc)
 		{
 			if (pc == NativeSaveCalls::StartPc)
 			{
 				NativeSaveCalls::Install(NativeSaveCalls::Guest::Live());
-				NativeSaveSearch::Install();
 				NativeClock::Install();
 				const auto write_word = [](const u32 address, const u32 word) { vtlb_memSafeWriteBytes(address, &word, sizeof(word)); };
+				// jr $ra; daddu $v0, $zero, $zero: the PC writes the mission.
+				write_word(MissionSave::SavePc, 0x03E00008);
+				write_word(MissionSave::SavePc + 4, 0x0000102D);
+				NativeSaveCalls::Process().MakeRoom(Ps2MemSize::MainRam);
 				TextureGate::Install(write_word);
 				if (GuestClock::IsDeviceSpeed())
 					DrawListWait::Install(write_word);
@@ -221,9 +252,9 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
 		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
-		       NativeSaveSearch::ShouldInstrumentEePc(pc) || pc == NativeClock::LocalTimePc ||
+		       pc == MissionSave::SavePc || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
-		       pc == NativeTbdText::SetupPublicsExit || pc == NativeUnitCommands::InputProcessPc ||
+		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
 	}
@@ -244,7 +275,9 @@ namespace AVPE::NativeEeExecutionHooks
 		if (DrawnPlaces::ShouldInstrumentEePc(pc))
 		{
 			PlaceObjects(pc);
-			return;
+			// A save holds the objects where they are, not where they are drawn, so it is made after this.
+			if (pc != MissionSave::SavePc)
+				return;
 		}
 		if (LoadPace::ShouldInstrumentEePc(pc))
 			LoadPace::Process().ObserveEeExecution(pc);
@@ -257,9 +290,9 @@ namespace AVPE::NativeEeExecutionHooks
 			AnswerSaveCall(pc);
 			return;
 		}
-		if (NativeSaveSearch::ShouldInstrumentEePc(pc))
+		if (pc == MissionSave::SavePc)
 		{
-			NativeSaveSearch::Answer(pc);
+			KeepMission();
 			return;
 		}
 		if (pc == NativeClock::LocalTimePc)
@@ -294,13 +327,19 @@ namespace AVPE::NativeEeExecutionHooks
 		if (pc == MissionHud::FramePc)
 			NativeCameraOrbit::Process().Step(NativeCameraOrbit::Guest::Live());
 		if (pc == MissionHud::FramePc)
+			NativeCameraInput::KeepMoving();
+		if (pc == MissionHud::FramePc)
 			QuickSave::Process().ObserveFrame(MissionHud::Guest::Live().read);
 		if (pc == MissionHud::FramePc)
 			NativeProfileName::Process().Step(NativeProfileName::Guest::Live(), !InputLayout::Process().IsController());
 		if (pc == MissionHud::FramePc)
 			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
 		if (pc == MissionHud::FramePc)
+			PadControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), InputLayout::Process().IsController());
+		if (pc == MissionHud::FramePc)
 			SettingsPage::Process().Step(NativeProfileName::Guest::Live(), NativeMenuInput::ActiveMenuObject());
+		if (pc == MissionHud::FramePc)
+			NativeTbdText::Process().ObserveFrame();
 		if (pc == SettingsPage::InputPc)
 			cpuRegs.GPR.n.a1.SD[0] = static_cast<s32>(SettingsPage::Process().Input(cpuRegs.GPR.n.a0.UL[0], cpuRegs.GPR.n.a1.UL[0], cpuRegs.GPR.n.ra.UL[0] == SettingsPage::StickReturn));
 		if (pc == SaveSlots::RowPc)
@@ -347,7 +386,7 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		if (pc == MissionHud::RenderNodePc)
 			NativeWideView::Process().BeginNode(cpuRegs.GPR.n.s0.UL[0], NativeWideView::Guest::Live());
-		if (pc == MissionHud::RenderNodePc && (MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()) || ControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0]) || SettingsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0])))
+		if (pc == MissionHud::RenderNodePc && (MissionHud::Process().Replaces(cpuRegs.GPR.n.s0.UL[0], MissionHud::Guest::Live()) || ControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0]) || PadControlsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0]) || SettingsPage::Process().Replaces(cpuRegs.GPR.n.s0.UL[0])))
 		{
 			cpuRegs.GPR.n.t9.UD[0] = MissionHud::RenderNothing;
 		}
@@ -371,7 +410,17 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		if (pc == NativeTbdText::SetupPublicsExit)
 		{
-			NativeTbdText::ObserveSetupPublicsExit();
+			NativeTbdText::Process().ObserveSetupPublicsExit();
+		}
+		if (pc == NativeTbdText::DrawnTextPc)
+		{
+			if (const std::optional<u32> now = NativeTbdText::Process().InPlaceOf(cpuRegs.GPR.n.t6.UL[0], NativeTbdText::Access::Guest()))
+				cpuRegs.GPR.n.t6.UD[0] = *now;
+			// Where the next letter goes, and the next line.
+			const float shift = NativeTbdText::Process().CentreShift(cpuRegs.GPR.n.t6.UL[0], cpuRegs.GPR.n.v1.UL[0], NativeTbdText::Access::Guest());
+			fpuRegs.fpr[2].f += shift;
+			fpuRegs.fpr[3].f += shift;
+			s_keyed_text = NativeTbdText::Process().KeysIn(cpuRegs.GPR.n.t6.UL[0], NativeTbdText::Access::Guest());
 		}
 		if (pc == NativeDrawnItems::TextLettersPc)
 		{
@@ -387,6 +436,9 @@ namespace AVPE::NativeEeExecutionHooks
 					NativePromptOverlay::Process().ConfirmCapWidth(), NativePromptGap::Access::Guest());
 			}
 			NativeDrawnItems::Process().ObserveLabel(cpuRegs.GPR.n.a1.UL[0], text, GuestObjects::ReadBytes);
+			const SharpText::Guest guest = SharpText::Guest::Live();
+			SharpText::Process().BeginText(text.letters, text.letters_end, text.font, guest,
+				TextKeys::Place(s_keyed_text.text, s_keyed_text.keys, text.letters, text.letters_end, text.font, guest));
 		}
 		if (pc == NativePromptPlacement::GetMatrixRectReturnPc)
 		{
@@ -399,12 +451,18 @@ namespace AVPE::NativeEeExecutionHooks
 			// They read the window slots as the guest wrote them, so before the wide view.
 			NativeDrawnItems::Process().FinishFrame(GuestObjects::ReadBytes);
 			NativePromptPlacement::Process().ObserveFrameKick(GuestObjects::ReadBytes);
+			// The frame just made was narrowed by this; the next may not be.
+			const float narrowing = NativeWideView::Process().Narrowing();
 			NativeWideView::Process().EndFrame(NativeWideView::Guest::Live());
+			MenuPanels::Process().EndFrame(MenuPanels::Guest::Live());
+			SharpText::Process().EndFrame(SharpText::Guest::Live(), narrowing);
 		}
 		else if (pc == NativeWideView::SpritePacketPc)
 		{
 			NativeWideView::Process().NarrowSprites(
 				cpuRegs.GPR.n.s2.UL[0], cpuRegs.GPR.n.s4.UL[0], NativeWideView::Guest::Live());
+			SharpText::Process().TakeLetters(
+				cpuRegs.GPR.n.s2.UL[0], cpuRegs.GPR.n.s4.UL[0], cpuRegs.GPR.n.s5.UL[0], cpuRegs.GPR.n.s7.UL[0], SharpText::Guest::Live());
 		}
 		else if (pc == NativeWideView::ShapePc)
 		{
@@ -413,6 +471,10 @@ namespace AVPE::NativeEeExecutionHooks
 		else if (pc == NativeWideView::MeshPc)
 		{
 			NativeWideView::Process().NarrowMesh(cpuRegs.GPR.n.s4.UL[0], cpuRegs.GPR.n.sp.UL[0], NativeWideView::Guest::Live());
+			MissionPortraits::Process().Light(MissionPortraits::Guest::Live(), cpuRegs.GPR.n.s4.UL[0]);
+			if (NativePromptPlacement::Process().Replaces(cpuRegs.GPR.n.s4.UL[0]))
+				MenuPanels::Hide(cpuRegs.GPR.n.sp.UL[0], MenuPanels::Guest::Live());
+			MenuPanels::Process().Take(cpuRegs.GPR.n.s4.UL[0], fpuRegs.fpr[MenuPanels::PoseRegister].f, cpuRegs.GPR.n.sp.UL[0], MenuPanels::Guest::Live());
 		}
 		else if (pc == NativeWideView::BriefingPicturePc || pc == NativeWideView::BriefingPictureEndPc)
 		{

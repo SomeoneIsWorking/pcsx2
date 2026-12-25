@@ -53,6 +53,7 @@ namespace
 		std::vector<Edge> edges;
 		std::vector<std::pair<float, float>> pointer_moves;
 		std::vector<std::pair<float, float>> camera_moves;
+		int camera_stops = 0;
 		HostPointerInput input{Guest()};
 
 		HostPointerInput::Guest Guest()
@@ -82,6 +83,7 @@ namespace
 					if (on_hud)
 						hud_presses.emplace_back(primary, mode);
 					return on_hud; },
+				.release_mission_hud = [] {},
 				.on_mission_hud = [this] { return on_hud; },
 				.move_pointer = [this](const float x, const float y) {
 					pointer_moves.emplace_back(x, y);
@@ -106,6 +108,7 @@ namespace
 						result.status = on_minimap ? NativeCameraInput::Status::Success : NativeCameraInput::Status::OffMinimap;
 					}
 					return result; },
+				.let_go_camera = [this] { camera_stops++; },
 				.zoom = [this](const float steps) { zoomed += steps; },
 				.turn = [this](const float left, const float up) { turns.emplace_back(left, up); },
 				.straighten = [this] { straightened++; },
@@ -205,8 +208,10 @@ namespace
 		input.Tick();
 		input.Move(0.5f, 0.5f);
 		input.Tick();
+		input.Tick();
 		const std::vector<std::pair<float, float>> expected{{1.0f, 0.0f}, {-1.0f, -1.0f}};
 		EXPECT_EQ(camera_moves, expected);
+		EXPECT_EQ(camera_stops, 1);
 	}
 
 	TEST_F(HostPointerInputTest, EdgeScrollStopsOutsideTheWindowAndInMenus)
@@ -355,6 +360,15 @@ namespace
 		input.Press(HostPointerInput::Button::Primary);
 		EXPECT_EQ(pointer_moves, (std::vector<std::pair<float, float>>{{0.3f, 0.4f}}));
 		EXPECT_EQ(edges.size(), 1u);
+	}
+
+	TEST_F(HostPointerInputTest, TheFirstClickAfterALoadLandsUnderTheCursor)
+	{
+		input.Move(0.3f, 0.4f);
+		// The load gives the guest another pointer; this one stays where it is.
+		pointer_moves.clear();
+		input.Press(HostPointerInput::Button::Secondary);
+		EXPECT_EQ(pointer_moves, (std::vector<std::pair<float, float>>{{0.3f, 0.4f}}));
 	}
 
 	TEST_F(HostPointerInputTest, RightClickInAMenuGoesBack)

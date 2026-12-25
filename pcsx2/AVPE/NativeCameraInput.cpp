@@ -9,6 +9,7 @@
 #include "AVPE/NativeInputData.h"
 #include "AVPE/NativeMinimap.h"
 #include "AVPE/NativePointerMotion.h"
+#include "vtlb.h"
 
 #include <array>
 #include <cstring>
@@ -43,6 +44,9 @@ namespace AVPE::NativeCameraInput
 	static constexpr u32 MINIMAP_CURSOR_Z_OFFSET = 0xBC8;
 	static constexpr u32 MINIMAP_CAMERA_X_OFFSET = 0x250;
 	static constexpr u32 MINIMAP_CAMERA_Y_OFFSET = 0x254;
+
+	// EE thread only, where the program's calls are made too.
+	static HeldMove s_held_move;
 
 	static bool ReadFloat(const u32 address, float* value)
 	{
@@ -190,8 +194,54 @@ namespace AVPE::NativeCameraInput
 			std::memcpy(place.data(), world_point.data(), sizeof(place));
 			MissionRecords::CameraJumped(MissionRecords::Guest::Live(), place);
 		}
+		if (action == Action::Move)
+			s_held_move.Keep(camera, result.after.camera_move_x, result.after.camera_move_y);
 		result.status = Status::Success;
 		return result;
+	}
+
+	void HeldMove::Keep(const u32 camera, const float x, const float y)
+	{
+		m_camera = camera;
+		m_x = x;
+		m_y = y;
+		m_let_go.store(false, std::memory_order_release);
+		m_frames = x == 0.0f && y == 0.0f ? 0 : LongestWait;
+	}
+
+	void HeldMove::Step(const Guest& guest)
+	{
+		if (m_let_go.exchange(false, std::memory_order_acq_rel))
+			m_frames = 0;
+		if (m_frames == 0)
+			return;
+		m_frames--;
+		u32 camera = 0;
+		u32 x = 0;
+		u32 y = 0;
+		if (!guest.read(CAMERA_SINGLETON, &camera) || camera != m_camera || !guest.read(camera + CAMERA_MOVE_X_OFFSET, &x) ||
+			!guest.read(camera + CAMERA_MOVE_Y_OFFSET, &y))
+		{
+			m_frames = 0;
+			return;
+		}
+		if (x != 0 || y != 0)
+			return;
+		guest.write(camera + CAMERA_MOVE_X_OFFSET, std::bit_cast<u32>(m_x));
+		guest.write(camera + CAMERA_MOVE_Y_OFFSET, std::bit_cast<u32>(m_y));
+	}
+
+	void KeepMoving()
+	{
+		s_held_move.Step({
+			.read = [](const u32 address, u32* const value) { return GuestObjects::ReadWord(address, value); },
+			.write = [](const u32 address, const u32 value) { return vtlb_memSafeWriteBytes(address, &value, sizeof(value)); },
+		});
+	}
+
+	void LetGo()
+	{
+		s_held_move.LetGo();
 	}
 
 	Result Apply(const Action action, const float x, const float y)

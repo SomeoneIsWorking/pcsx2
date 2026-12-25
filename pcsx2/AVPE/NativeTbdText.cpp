@@ -4,7 +4,10 @@
 
 #include "AVPE/GuestObjects.h"
 #include "AVPE/InputLayout.h"
+#include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativeKeyLabels.h"
+#include "AVPE/PadButtons.h"
+#include "AVPE/TextKeys.h"
 
 #include "vtlb.h"
 
@@ -12,7 +15,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace AVPE
@@ -23,6 +28,25 @@ namespace AVPE
 		constexpr u32 MaxBucketEntries = 4096;
 		// Enough of a string to tell that it is none of the originals.
 		constexpr size_t PrefixSize = 8;
+		// Of a text that is drawn, to know it by.
+		constexpr size_t MaxLength = 255;
+
+		// GScrollingTextManager: its texts, the first one's height, that of a line.
+		constexpr u32 ScrollingTexts = 0x34;
+		constexpr u32 ScrollingTop = 0x48;
+		constexpr u32 ScrollingLine = 0x54;
+		constexpr s32 MaxScrollingTexts = 32;
+
+		// CzFont: how wide a space is and what is between letters, the glyph of every byte, a glyph's width.
+		constexpr u32 FontSpaceWidth = 0x04;
+		constexpr u32 FontGlyphOf = 0x24;
+		constexpr u8 NoGlyph = 0xFF;
+		constexpr u32 GlyphSize = 0x10;
+		constexpr u32 GlyphWidth = 0x04;
+		constexpr float GlyphUnit = 16.0f;
+		// One of them: its height, the text it was made of.
+		constexpr u32 ScrollingTextTop = 0x70;
+		constexpr u32 ScrollingTextWords = 0x7C;
 
 		struct Bucket
 		{
@@ -42,11 +66,11 @@ namespace AVPE
 		constexpr std::array WordingTable = std::to_array<NativeTbdText::Wording>({
 			// In this font 0xAC is the Cross button.
 			{"Press  \xac  to Skip Intro",
-				"Press {key} to Skip"},
+				"Press {key} to Skip", false, true},
 			{"Create Profile?",
 				"Profile Name:"},
 			{"Press START button",
-				"Press {key}"},
+				"Press {key}", false, true},
 			{"    The controller in controller port 1\n      has been removed. Reinsert the\n    controller into controller port 1\n        and press the START button\n         to continue with the game.",
 				"The controller is gone.\nConnect it again and press {key}\nto continue with the game."},
 			{"Error Loading Level\nPress START button to continue",
@@ -181,8 +205,7 @@ namespace AVPE
 				"This closes the game!\nAre you sure?"},
 			{"Your Xbox doesn't have enough free blocks to save games.\n You need to free %d more blocks.",
 				"There is no room for more saved games.\nYou need to free %d more blocks."},
-			// The tutorials teach the controls. These bytes are the Triangle, Circle, Square, Cross, R1, R2, L1, L2 and d-pad buttons,
-			// in this order from 0xA9.
+			// The tutorials teach the controls. The bytes from 0xA9 are the buttons, as PadButton has them.
 			{"BASIC TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
 				"BASIC TUTORIAL\n\nThis tutorial uses the mouse and the keyboard.", true},
 			{"ADVANCED TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
@@ -210,7 +233,7 @@ namespace AVPE
 			{"Place your cursor over an Alien Drone and double-tap \xac",
 				"Double-click an Alien Drone to select every one.", true},
 			{"Hover over the Alien Warrior, hold down\n\n\xaf and press \xac to add it.",
-				"Hold Shift and click the Alien Warrior\n\nto add it.", true},
+				"Hold {Shift} and click the Alien Warrior\n\nto add it.", true},
 			{"Attack-move to the highlighted square by\n\nholding down \xaf and pressing \xaa",
 				"Press {A}, then click the highlighted square\n\nto attack on the way.", true},
 			{"Hold down \xae to access the commands menu.",
@@ -230,13 +253,13 @@ namespace AVPE
 			{"Use \xa9 to jump to your 'base' unit",
 				"Press {Backspace} to see your base.", true},
 			{"While \xb0 is pressed, press any directional button.",
-				"Press Ctrl and 1, 2, 3 or 4 to make a group.", true},
+				"Press {Ctrl} and {1}, {2}, {3} or {4} to make a group.", true},
 			{"Press \xac anywhere on the background\n\nto deselect, and then select your group\n\nwith the directional button.",
 				"Click the ground to deselect,\n\nthen press the number of your group\n\nto select it.", true},
 			{"Press \xad\n\nto activate the Dropship menu.",
 				"Press {R} to open the Dropship menu.", true},
 			{"Order some Infantry units and press \xa9 to confirm the order.",
-				"Click Infantry units, then press Enter to order them.", true},
+				"Click Infantry units, then press {Enter} to order them.", true},
 			{"Note the dropship timer in the lower center of the screen.",
 				"Note the dropship timer in the lower right corner.", true},
 			{"Upgrade the Infantry Marine",
@@ -244,7 +267,7 @@ namespace AVPE
 			{"Upgrade the Predator Brawler",
 				"Click the Brawler's arrow.", true},
 			{"Exit the Dropship menu by pressing \xad.",
-				"Press Esc to close the Dropship menu.", true},
+				"Press {Esc} to close the Dropship menu.", true},
 			{"Select your CommTech and press \xaa on this Atmo.",
 				"Select the CommTech and right-click this Atmo.", true},
 			{"Hover over the Sentry Gun and press \xaa to pick it up.",
@@ -266,7 +289,7 @@ namespace AVPE
 			{"Select the Queen and activate the\n\nupgrade menu by pressing \xad.",
 				"Select the Queen and press {R}\n\nto open the upgrade menu.", true},
 			{"Exit the upgrade menu by pressing \xad.",
-				"Press Esc to close the upgrade menu.", true},
+				"Press {Esc} to close the upgrade menu.", true},
 			{"Press \xad to create Hive Nodes.\n\nCreate three nodes to continue.",
 				"Press {Q} to create Hive Nodes.\n\nCreate three to continue.", true},
 			{"Press and hold \xae,\n\nthen Press \xab here and near the Queen\n\nto gather these corpses and move them there.",
@@ -274,9 +297,9 @@ namespace AVPE
 			{"Press \xad\n\nto activate the Shrine menu.",
 				"Press {R} to open the Shrine menu.", true},
 			{"Order some Predators and press \xa9 to confirm the order.",
-				"Click some Predators, then press Enter to order them.", true},
+				"Click some Predators, then press {Enter} to order them.", true},
 			{"Exit the Shrine menu by pressing \xad.",
-				"Press Esc to close the Shrine menu.", true},
+				"Press {Esc} to close the Shrine menu.", true},
 			{"Deploy the Predator Gun by pressing \xad.",
 				"Press {Q} to deploy the Gun.", true},
 			{"Place your cursor over the Marine\n\nand press \xaa to attack it.",
@@ -299,70 +322,133 @@ namespace AVPE
 			Symbol::CProfile_DescribeTarget_Slot2, Symbol::CProfile_DescribeTarget_Pocketstation1, Symbol::CProfile_DescribeTarget_Pocketstation2};
 
 		static_assert(std::ranges::all_of(WordingTable, [](const NativeTbdText::Wording& wording) {
-			return wording.original.size() >= PrefixSize && wording.replacement.size() - 2 * std::ranges::count(wording.replacement, '{') <= wording.original.size();
+			return wording.original.size() >= PrefixSize && wording.original.size() <= MaxLength && wording.replacement.size() - 2 * std::ranges::count(wording.replacement, '{') <= wording.original.size();
 		}));
 
-		void Put(std::string& text, const std::string_view token, const std::string& value)
+		// Nothing when a key is not known.
+		std::optional<NativeTbdText::Words> Compose(std::string_view wording, const NativeTbdText::Controls& controls, std::string (*label)(u32))
 		{
-			if (const size_t at = text.find(token); at != std::string::npos)
-				text.replace(at, token.size(), value);
+			constexpr std::array Scroll{GameKey::ScrollUp, GameKey::ScrollLeft, GameKey::ScrollDown, GameKey::ScrollRight};
+			const auto key_of = [&controls](const GameKey key) { return controls.keys[static_cast<size_t>(key)]; };
+			NativeTbdText::Words words;
+			const auto name = [&words](const std::string_view key) {
+				words.keys.push_back({words.text.size(), key.size()});
+				words.text += key;
+			};
+			while (!wording.empty())
+			{
+				const size_t open = wording.find('{');
+				words.text += wording.substr(0, open);
+				if (open == std::string_view::npos)
+					break;
+				const size_t close = wording.find('}', open);
+				const std::string_view token = wording.substr(open, close + 1 - open);
+				wording.remove_prefix(close + 1);
+				if (token == NativeTbdText::ConfirmToken)
+				{
+					if (controls.confirm.empty())
+						return std::nullopt;
+					name(controls.confirm);
+				}
+				else if (token == NativeTbdText::ScrollToken)
+				{
+					if (std::ranges::all_of(Scroll, [&key_of](const GameKey key) { return key_of(key) == KeyBindings::Default(key); }))
+					{
+						words.text += "the arrow keys";
+						continue;
+					}
+					for (const GameKey key : Scroll)
+					{
+						if (key != Scroll.front())
+							words.text += ' ';
+						name(label(key_of(key)));
+					}
+				}
+				else
+				{
+					const std::string_view key = token.substr(1, token.size() - 2);
+					size_t action = 0;
+					while (action < KeyBindings::Count && KeyBindings::Label(KeyBindings::Default(static_cast<GameKey>(action))) != key)
+						action++;
+					name(action < KeyBindings::Count ? label(controls.keys[action]) : std::string(key));
+				}
+			}
+			return words;
 		}
 
-		std::string WithKeys(std::string text, const KeyBindings& keys, std::string (*label)(u32))
+		// Nothing when no key is known for it or it has no room.
+		std::optional<NativeTbdText::Words> WordsFor(const NativeTbdText::Wording& wording, const NativeTbdText::Controls& controls)
 		{
-			constexpr std::array scroll{GameKey::ScrollUp, GameKey::ScrollLeft, GameKey::ScrollDown, GameKey::ScrollRight};
-			const bool arrows = std::ranges::all_of(scroll, [&keys](const GameKey key) { return keys.KeyOf(key) == KeyBindings::Default(key); });
-			std::string scroll_keys = arrows ? "the arrow keys" : "";
-			for (size_t index = 0; !arrows && index < scroll.size(); index++)
-				scroll_keys += (index == 0 ? "" : " ") + label(keys.KeyOf(scroll[index]));
-			// What follows a token is found as it was, whatever keys went in before it: a wording has one at most.
-			for (size_t action = 0; action < KeyBindings::Count; action++)
+			if (wording.keyboard_only && !controls.keyboard)
+				return NativeTbdText::Words{std::string(wording.original), {}};
+			for (std::string (*const label)(u32) : {KeyBindings::Label, KeyBindings::ShortLabel})
 			{
-				const GameKey key = static_cast<GameKey>(action);
-				const std::string token = "{" + KeyBindings::Label(KeyBindings::Default(key)) + "}";
-				if (text.find(token) == std::string::npos)
-					continue;
-				Put(text, token, label(keys.KeyOf(key)));
-				break;
+				std::optional<NativeTbdText::Words> words = Compose(wording.replacement, controls, label);
+				if (!words.has_value() || words->text.size() <= wording.original.size())
+					return words;
 			}
-			Put(text, NativeTbdText::ScrollToken, scroll_keys);
-			return text;
+			return std::nullopt;
 		}
 
-		bool RewriteText(const u32 text, const std::string_view confirm_label, const NativeTbdText::Access& access, const bool keyboard, const KeyBindings& keys)
+		bool Write(const u32 text, const NativeTbdText::Wording& wording, std::string words, const NativeTbdText::Access& access)
 		{
-			std::array<char, PrefixSize> prefix{};
-			if (!GuestObjects::IsPlausibleAddress(text) || !access.read(text, prefix.data(), PrefixSize))
-				return false;
-			for (const NativeTbdText::Wording& wording : WordingTable)
+			words.resize(wording.original.size() + 1, '\0');
+			return access.write(text, words.data(), static_cast<u32>(words.size()));
+		}
+
+		std::string ReadText(const u32 text, const NativeTbdText::Access& access)
+		{
+			std::array<char, MaxLength + 1> held{};
+			if (!access.read(text, held.data(), static_cast<u32>(held.size())))
+				return {};
+			return {held.data(), strnlen(held.data(), held.size())};
+		}
+
+		// As CzFont::GetCharacterWidth does it.
+		float WidthOf(const std::string_view words, const u32 font, const NativeTbdText::Access& access)
+		{
+			std::array<s32, 2> widths{};
+			u32 glyphs = 0;
+			if (!access.read(font + FontSpaceWidth, widths.data(), sizeof(widths)) || !access.read(font + NativeDrawnItems::FontGlyphsOffset, &glyphs, sizeof(glyphs)))
+				return 0.0f;
+			float width = 0.0f;
+			for (const char letter : words)
 			{
-				if (wording.keyboard_only && !keyboard)
-					continue;
-				if (!wording.original.starts_with(std::string_view(prefix.data(), PrefixSize)))
-					continue;
-				std::vector<char> held(wording.original.size() + 1);
-				if (!access.read(text, held.data(), static_cast<u32>(held.size())) || held.back() != '\0' ||
-					std::string_view(held.data(), held.size() - 1) != wording.original)
-				{
-					continue;
-				}
-				std::string replacement(wording.replacement);
-				if (const size_t key = replacement.find(NativeTbdText::ConfirmToken); key != std::string::npos)
-				{
-					if (confirm_label.empty())
-						return false;
-					replacement.replace(key, NativeTbdText::ConfirmToken.size(), confirm_label);
-				}
-				const std::string named = WithKeys(replacement, keys, KeyBindings::Label);
-				replacement = named.size() < held.size() ? named : WithKeys(replacement, keys, KeyBindings::ShortLabel);
-				if (replacement.size() >= held.size())
-					return false;
-				replacement.resize(held.size(), '\0');
-				return access.write(text, replacement.data(), static_cast<u32>(replacement.size()));
+				u8 glyph = 0;
+				s16 across = 0;
+				if (letter == ' ')
+					width += static_cast<float>(widths[0]);
+				else if (access.read(font + FontGlyphOf + static_cast<u8>(letter), &glyph, sizeof(glyph)) && glyph != NoGlyph &&
+						 access.read(glyphs + (glyph + 1u) * GlyphSize + GlyphWidth, &across, sizeof(across)))
+					width += static_cast<float>(widths[1]) + static_cast<float>(across) / GlyphUnit;
 			}
-			return false;
+			return width;
+		}
+
+		bool Holds(const u32 text, const std::string_view words, const NativeTbdText::Access& access)
+		{
+			std::vector<char> held(words.size() + 1);
+			return access.read(text, held.data(), static_cast<u32>(held.size())) && held.back() == '\0' &&
+			       std::string_view(held.data(), words.size()) == words;
 		}
 	} // namespace
+
+	bool NativeTbdText::RewriteText(const u32 text, const Controls& controls, const Access& access)
+	{
+		std::array<char, PrefixSize> prefix{};
+		if (!GuestObjects::IsPlausibleAddress(text) || !access.read(text, prefix.data(), PrefixSize))
+			return false;
+		for (const Wording& wording : WordingTable)
+		{
+			if (!wording.original.starts_with(std::string_view(prefix.data(), PrefixSize)) || !Holds(text, wording.original, access))
+				continue;
+			const Words words = WordsFor(wording, controls).value_or(Words{std::string(wording.original), {}});
+			if (wording.keyboard_only || wording.replacement.find(ConfirmToken) != std::string_view::npos)
+				m_told.insert_or_assign(text, Told{&wording, words, {}});
+			return words.text != wording.original && Write(text, wording, words.text, access);
+		}
+		return false;
+	}
 
 	constinit const std::span<const NativeTbdText::Wording> NativeTbdText::Wordings = WordingTable;
 
@@ -374,7 +460,22 @@ namespace AVPE
 		};
 	}
 
-	std::optional<u32> NativeTbdText::Rewrite(const std::string_view confirm_label, const Access& access, const bool keyboard, const KeyBindings& keys)
+	NativeTbdText::Controls NativeTbdText::Controls::Of(std::string confirm, const bool keyboard, const KeyBindings& keys)
+	{
+		Controls controls{.confirm = std::move(confirm), .keyboard = keyboard};
+		for (size_t action = 0; action < controls.keys.size(); action++)
+			controls.keys[action] = keys.KeyOf(static_cast<GameKey>(action));
+		return controls;
+	}
+
+	NativeTbdText::Controls NativeTbdText::Controls::Live()
+	{
+		if (InputLayout::Process().IsController())
+			return Of(std::string(PadButtons::StartName(PadButtons::Family())), false);
+		return Of(NativeKeyLabels::Process().Get(NativeMenuInput::Action::Activate));
+	}
+
+	std::optional<u32> NativeTbdText::Rewrite(const Controls& controls, const Access& access)
 	{
 		u32 table = 0;
 		std::array<u32, 2> header{};
@@ -385,7 +486,7 @@ namespace AVPE
 		}
 		u32 rewritten = 0;
 		for (const u32 program_text : ProgramTexts)
-			rewritten += RewriteText(program_text, confirm_label, access, keyboard, keys);
+			rewritten += RewriteText(program_text, controls, access);
 		std::vector<Entry> entries;
 		for (u32 index = 0; index <= header[0]; ++index)
 		{
@@ -401,19 +502,136 @@ namespace AVPE
 				return std::nullopt;
 			}
 			for (const Entry& entry : entries)
-				rewritten += RewriteText(entry.value, confirm_label, access, keyboard, keys);
+				rewritten += RewriteText(entry.value, controls, access);
 		}
+		return rewritten;
+	}
+
+	bool NativeTbdText::Follow(const Controls& controls, const Access& access)
+	{
+		if (controls == m_controls)
+			return false;
+		m_controls = controls;
+		// A file may have gone since, and something else be where its texts were.
+		std::erase_if(m_told, [&access](const auto& entry) { return !Holds(entry.first, entry.second.shown.text, access); });
+		for (auto& [text, told] : m_told)
+		{
+			std::optional<Words> words = WordsFor(*told.wording, controls);
+			if (!words.has_value() || words->text == told.shown.text || !Write(text, *told.wording, words->text, access))
+				continue;
+			told.before.insert(std::exchange(told.shown, *std::move(words)).text);
+			told.before.erase(told.shown.text);
+		}
+		ListShown();
+		return true;
+	}
+
+	void NativeTbdText::ListShown()
+	{
+		m_replaced.clear();
+		m_centred.clear();
+		m_keys.clear();
+		for (const auto& [text, told] : m_told)
+		{
+			if (told.wording->centred)
+				m_centred.insert_or_assign(told.shown.text, told.wording->original);
+			if (!told.shown.keys.empty())
+				m_keys.insert_or_assign(told.shown.text, told.shown.keys);
+			for (const std::string& words : told.before)
+				m_replaced.insert_or_assign(words, text);
+		}
+	}
+
+	std::optional<u32> NativeTbdText::InPlaceOf(const u32 text, const Access& access) const
+	{
+		if (m_replaced.empty())
+			return std::nullopt;
+		const auto found = m_replaced.find(ReadText(text, access));
+		if (found == m_replaced.end() || !Holds(found->second, m_told.at(found->second).shown.text, access))
+			return std::nullopt;
+		return found->second;
+	}
+
+	float NativeTbdText::CentreShift(const u32 text, const u32 font, const Access& access) const
+	{
+		if (m_centred.empty())
+			return 0.0f;
+		const std::string words = ReadText(text, access);
+		const auto found = m_centred.find(words);
+		if (found == m_centred.end())
+			return 0.0f;
+		const auto keys = m_keys.find(words);
+		const float caps = keys == m_keys.end() ? 0.0f : static_cast<float>(keys->second.size()) * 2.0f * TextKeys::Padding;
+		return (WidthOf(found->second, font, access) - WidthOf(words, font, access) - caps) * 0.5f;
+	}
+
+	NativeTbdText::Words NativeTbdText::KeysIn(const u32 text, const Access& access) const
+	{
+		if (m_keys.empty())
+			return {};
+		const auto found = m_keys.find(ReadText(text, access));
+		return found == m_keys.end() ? Words{} : Words{found->first, found->second};
+	}
+
+	std::optional<u32> NativeTbdText::ObserveTexts(const Controls& controls, const Access& access)
+	{
+		Follow(controls, access);
+		const std::optional<u32> rewritten = Rewrite(controls, access);
+		ListShown();
 		return rewritten;
 	}
 
 	void NativeTbdText::ObserveSetupPublicsExit()
 	{
-		const bool controller = InputLayout::Process().IsController();
-		const std::string confirm = controller ? std::string(ControllerConfirm) : NativeKeyLabels::Process().Get(NativeMenuInput::Action::Activate);
-		const std::optional<u32> rewritten = Rewrite(confirm, Access::Guest(), !controller);
+		const std::optional<u32> rewritten = ObserveTexts(Controls::Live(), Access::Guest());
 		if (!rewritten.has_value())
 			lucent::warn("avpe-text", "the game's symbol table is unreadable; its PS2 texts stay");
 		else if (*rewritten != 0)
 			lucent::info("avpe-text", "gave {} PS2 texts their PC wording", *rewritten);
+	}
+
+	void NativeTbdText::AlignTutorialTexts(const Access& access)
+	{
+		struct Texts
+		{
+			u32 entries;
+			s32 count;
+		} texts{};
+		u32 manager = 0;
+		float top = 0.0f;
+		float line = 0.0f;
+		if (!access.read(Symbol::pThe__21GScrollingTextManager, &manager, sizeof(manager)) || !GuestObjects::IsPlausibleAddress(manager) ||
+			!access.read(manager + ScrollingTexts, &texts, sizeof(texts)) || !access.read(manager + ScrollingTop, &top, sizeof(top)) ||
+			!access.read(manager + ScrollingLine, &line, sizeof(line)))
+		{
+			return;
+		}
+		int lines = 0;
+		for (s32 index = 0; index < std::min(texts.count, MaxScrollingTexts); index++)
+		{
+			u32 entry = 0;
+			u32 text = 0;
+			if (!access.read(texts.entries + static_cast<u32>(index) * sizeof(u32), &entry, sizeof(entry)) || !GuestObjects::IsPlausibleAddress(entry) ||
+				!access.read(entry + ScrollingTextWords, &text, sizeof(text)))
+			{
+				return;
+			}
+			const float place = top + line * static_cast<float>(index + lines);
+			access.write(entry + ScrollingTextTop, &place, sizeof(place));
+			lines += static_cast<int>(std::ranges::count(ReadText(text, access), '\n'));
+		}
+	}
+
+	void NativeTbdText::ObserveFrame()
+	{
+		const Access guest = Access::Guest();
+		if (Follow(Controls::Live(), guest))
+			AlignTutorialTexts(guest);
+	}
+
+	NativeTbdText& NativeTbdText::Process()
+	{
+		static NativeTbdText s_process_text;
+		return s_process_text;
 	}
 } // namespace AVPE

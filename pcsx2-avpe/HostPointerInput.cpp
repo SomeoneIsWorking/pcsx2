@@ -98,10 +98,12 @@ namespace AVPE
 				return display.has_value() && (ControlsPage::Process().Press(point, *display) || SettingsPage::Process().Press(point, *display)); },
 			.point_mission_hud = [](const std::optional<NormalizedPoint> point) { MissionHud::Process().Point(point); },
 			.press_mission_hud = [](const bool primary, const NativeInput::SelectionMode mode) { return MissionHud::Process().Press(primary, mode); },
+			.release_mission_hud = [] { MissionHud::Process().Release(); },
 			.on_mission_hud = [] { return MissionHud::Process().IsUnderPointer(); },
 			.move_pointer = [](const float x, const float y) { return NativeInput::MoveAbsolute(x, y); },
 			.button_edge = [](const NativeInput::MouseButton button, const NativeInput::ButtonEdge edge, const NativeInput::SelectionMode selection) { return NativeInput::ApplyButtonEdge(button, edge, selection); },
 			.camera = [](const NativeCameraInput::Action action, const float x, const float y) { return NativeCameraInput::Apply(action, x, y); },
+			.let_go_camera = [] { NativeCameraInput::LetGo(); },
 			.zoom = [](const float steps) { NativeCameraOrbit::Process().Wheel(steps); },
 			.turn = [](const float left, const float up) { NativeCameraOrbit::Process().Turn(left, up); },
 			.straighten = [] { NativeCameraOrbit::Process().Straighten(); },
@@ -194,8 +196,8 @@ namespace AVPE
 			return true;
 		}
 
-		// The guest took no pointer during the intro, so it does not know yet where this one is.
-		if (!m_mission_position.has_value() && m_position.has_value())
+		// The guest has a new pointer after the intro and after a load, and does not know yet where this one is.
+		if (m_position.has_value())
 		{
 			const Position position = *m_position;
 			Move(position.x, position.y);
@@ -298,6 +300,8 @@ namespace AVPE
 
 	bool HostPointerInput::Release(const Button button, const NativeInput::SelectionMode selection)
 	{
+		if (button == Button::Primary)
+			m_guest.release_mission_hud();
 		if (m_suppressed_double_click_releases.erase(button) != 0)
 		{
 			return true;
@@ -449,6 +453,7 @@ namespace AVPE
 		}
 		if (!m_mission_position.has_value())
 		{
+			EndScroll();
 			return;
 		}
 		const float band = m_guest.on_mission_hud() ? HudEdgeBand : EdgeBand;
@@ -461,13 +466,21 @@ namespace AVPE
 		if ((x == 0.0f && y == 0.0f) ||
 			m_guest.inspect_menu().status != NativeMenuInput::Status::MenuUnavailable)
 		{
+			EndScroll();
 			return;
 		}
+		m_scrolls = true;
 		const NativeCameraInput::Result result = m_guest.camera(NativeCameraInput::Action::Move, x, y);
 		if (!result.Succeeded() && result.status != NativeCameraInput::Status::CameraUnavailable)
 		{
 			lucent::warn("avpe-host-input", "edge scroll refused: {}", result.error);
 		}
+	}
+
+	void HostPointerInput::EndScroll()
+	{
+		if (std::exchange(m_scrolls, false))
+			m_guest.let_go_camera();
 	}
 
 	bool HostPointerInput::JumpToMinimapPointer()

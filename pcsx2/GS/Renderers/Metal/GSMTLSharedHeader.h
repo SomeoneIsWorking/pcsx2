@@ -142,9 +142,10 @@ struct GSMTLMainPSUniform
 	vector_float4 scale_factor;
 
 	float line_cov_scale;
-	float _pad0;
-	float _pad1;
-	float _pad2;
+	float _pad_world[3];
+	vector_float4 world_light;
+	vector_float4 world_mist;
+	vector_float4 world_frame;
 };
 
 enum GSMTLAttributes

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+<defs>
+<radialGradient id="shade" cx="0.5" cy="0.42" r="0.72"><stop offset="0" stop-color="#28110a" stop-opacity="0"/><stop offset="0.45" stop-color="#28110a" stop-opacity="0.12"/><stop offset="1" stop-color="#28110a" stop-opacity="0.95"/></radialGradient>
+</defs>
+<path d="M0 0H48 V48 H0Z" fill="url(#shade)"/>
+</svg>

@@ -58,11 +58,24 @@ namespace
 		s_memory[MissionPortraits::HeadPointName] = Head;
 		PutBone(Instance + MissionPortraits::InstanceBonesOffset, 0x2000, 1, 0x3000);
 		PutBone(0x3000, 0x4000, Head, 0);
-		EXPECT_EQ(MissionPortraits::ReadHead(guest, Instance), (MissionPortraits::Vector{10.0f, 11.0f, 12.0f}));
+		EXPECT_EQ(MissionPortraits::ReadReach(guest, Instance).value().head, (MissionPortraits::Vector{10.0f, 11.0f, 12.0f}));
 		// A building has none, and bones that go in a circle end.
 		s_memory[0x400C] = 2;
 		s_memory[0x4010] = 0x3000;
-		EXPECT_FALSE(MissionPortraits::ReadHead(guest, Instance).has_value());
+		EXPECT_FALSE(MissionPortraits::ReadReach(guest, Instance).value().head.has_value());
+	}
+
+	TEST(MissionPortraitsTest, TheReachHoldsEveryAttachmentPoint)
+	{
+		constexpr u32 Instance = 0x1000;
+		const MissionPortraits::Guest guest = FakeGuest();
+		s_memory[MissionPortraits::HeadPointName] = 0x1234;
+		PutBone(Instance + MissionPortraits::InstanceBonesOffset, 0x2000, 1, 0x3000);
+		PutBone(0x3000, 0x4000, 2, 0);
+		Put(0x3000 + MissionPortraits::BoneMatrixOffset + 14 * 4, 25.0f);
+		const auto reach = MissionPortraits::ReadReach(guest, Instance).value();
+		EXPECT_EQ(reach.min, (MissionPortraits::Vector{10.0f, 11.0f, 12.0f}));
+		EXPECT_EQ(reach.max, (MissionPortraits::Vector{10.0f, 11.0f, 27.0f}));
 	}
 
 	TEST(MissionPortraitsTest, ABiggerSubjectStandsFartherAway)
@@ -88,5 +101,30 @@ namespace
 			EXPECT_TRUE(AVPE::EECallShuttle::CanInstallDeferredContext(Symbol::VSync, 0x01FFFFF0, false, call));
 			EXPECT_FALSE(AVPE::EECallShuttle::CanInstallDeferredContext(Symbol::Process__9CRendererFv, 0x01FFFFF0, false, call));
 		}
+	}
+
+	TEST(MissionPortraitsTest, ADisplayMadeAfterTheSelectionIsGoneLeavesNoSquareBehind)
+	{
+		const MissionPortraits::Guest guest = FakeGuest();
+		constexpr u32 Display = 0x10000;
+		constexpr u32 Api = 0x20000;
+		constexpr u32 Layers = 0x30000;
+		constexpr u32 Flags = Layers + MissionPortraits::Layer * MissionPortraits::LayerStride + MissionPortraits::LayerFlagsOffset;
+		s_memory[Symbol::pRendAPI] = Api;
+		s_memory[Api + MissionPortraits::LayersOffset] = Layers;
+		s_memory[MissionPortraits::DisplayInstance] = Display;
+		s_memory[Display] = Symbol::__vt__18GOrdering3dDisplay;
+		s_memory[Flags] = MissionPortraits::LayerEnabled | MissionPortraits::LayerClearsDepth;
+		// The ordering menu's own display, then ours.
+		Put(Display + MissionPortraits::ViewBoxLeftOffset, 0.0f);
+		MissionPortraits portraits;
+		portraits.Step(guest, true, {}, {}, {});
+		EXPECT_NE(s_memory[Flags] & MissionPortraits::LayerEnabled, 0u);
+		s_memory[MissionPortraits::DisplayInstance] = 0;
+		portraits.Step(guest, true, {}, {}, {});
+		s_memory[MissionPortraits::DisplayInstance] = Display;
+		Put(Display + MissionPortraits::ViewBoxLeftOffset, 101.0f);
+		portraits.Step(guest, true, {}, {}, {});
+		EXPECT_EQ(s_memory[Flags], MissionPortraits::LayerClearsDepth);
 	}
 } // namespace

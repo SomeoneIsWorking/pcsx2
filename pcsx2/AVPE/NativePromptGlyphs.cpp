@@ -4,6 +4,7 @@
 
 #include "AVPE/GuestObjects.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace AVPE
@@ -72,14 +73,24 @@ namespace AVPE
 		for (size_t index = 0; index < Glyphs.size(); index++)
 		{
 			m_resources[index] = 0;
+			m_parts[index] = {};
 			const std::optional<u32> mesh = FindSymbol(Glyphs[index].name_crc, read);
 			u32 vtable = 0;
 			if (mesh && GuestObjects::IsPlausibleAddress(*mesh) && ReadU32(read, *mesh, &vtable) &&
 				vtable == CRendPS2MeshVtable)
 			{
 				m_resources[index] = *mesh;
+				u32 count = 0;
+				u32 parts = 0;
+				if (ReadU32(read, *mesh + MeshPartCount, &count) && ReadU32(read, *mesh + MeshParts, &parts))
+					m_parts[index] = {parts, parts + (count & 0xFFFF) * PartSize};
 			}
 		}
+	}
+
+	bool NativePromptGlyphs::HasPart(const u32 submesh) const
+	{
+		return std::ranges::any_of(m_parts, [submesh](const Parts& parts) { return submesh >= parts.begin && submesh < parts.end; });
 	}
 
 	std::optional<PromptButton> NativePromptGlyphs::ButtonFor(const u32 resource) const

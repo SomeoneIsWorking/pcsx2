@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/PadButtons.h"
 #include "Config.h"
 #include "Input/SDLInputSource.h"
 #include "Input/InputManager.h"
@@ -1419,6 +1420,8 @@ bool SDLInputSource::OpenDevice(SDL_JoystickID index, bool is_gamepad)
 	cd.haptic_left_right_effect = -1;
 	cd.gamepad = gamepad;
 	cd.joystick = joystick;
+	if (gamepad)
+		AVPE::PadButtons::See(SDL_GetGamepadType(gamepad));
 
 	if (gamepad)
 	{
@@ -1580,6 +1583,9 @@ bool SDLInputSource::HandleGamepadAxisEvent(const SDL_GamepadAxisEvent* ev)
 
 	const InputBindingKey key(MakeGenericControllerAxisKey(InputSourceType::SDL, it->player_id, ev->axis));
 	const float value = NormalizeS16(ev->value);
+	// Not a stick that rests a little off its middle.
+	if (it->gamepad && std::abs(value) > 0.5f)
+		AVPE::PadButtons::See(SDL_GetGamepadType(it->gamepad));
 
 	if (ev->axis < std::size(s_sdl_generic_binding_axis_mapping))
 	{
@@ -1601,6 +1607,8 @@ bool SDLInputSource::HandleGamepadButtonEvent(const SDL_GamepadButtonEvent* ev)
 	if (it == m_controllers.end())
 		return false;
 
+	if (it->gamepad)
+		AVPE::PadButtons::See(SDL_GetGamepadType(it->gamepad));
 	const InputBindingKey key(MakeGenericControllerButtonKey(InputSourceType::SDL, it->player_id, ev->button));
 	const GenericInputBinding generic_key = (ev->button < std::size(s_sdl_generic_binding_button_mapping)) ?
 	                                            s_sdl_generic_binding_button_mapping[ev->button] :

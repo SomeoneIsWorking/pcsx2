@@ -98,25 +98,29 @@ namespace AVPE
 		return static_cast<s32>(free - m_open.begin());
 	}
 
-	s32 NativeSaveFolder::Close(const s32 file)
+	std::function<s32()> NativeSaveFolder::Release(const s32 file, Change change)
 	{
 		OpenFile* const open = Find(file);
 		if (open == nullptr)
-			return Denied;
-		const OpenFile done = std::move(*open);
+			return [] { return s32{Denied}; };
+		OpenFile done = std::move(*open);
 		m_open[file].reset();
 		if (!done.writable)
+			return [] { return 0; };
+		return [done = std::move(done), change = std::move(change)]() mutable -> s32 {
+			if (change)
+				change(done.bytes);
+			const std::string path = done.path.string();
+			const std::string unfinished = path + ".new";
+			Error error;
+			if (!FileSystem::WriteBinaryFile(unfinished.c_str(), done.bytes.data(), done.bytes.size()) ||
+				!FileSystem::RenamePath(unfinished.c_str(), path.c_str(), &error))
+			{
+				lucent::error("avpe-saves", "could not write {}: {}", path, error.GetDescription());
+				return Denied;
+			}
 			return 0;
-		const std::string path = done.path.string();
-		const std::string unfinished = path + ".new";
-		Error error;
-		if (!FileSystem::WriteBinaryFile(unfinished.c_str(), done.bytes.data(), done.bytes.size()) ||
-			!FileSystem::RenamePath(unfinished.c_str(), path.c_str(), &error))
-		{
-			lucent::error("avpe-saves", "could not write {}: {}", path, error.GetDescription());
-			return Denied;
-		}
-		return 0;
+		};
 	}
 
 	s32 NativeSaveFolder::Read(const s32 file, const std::span<u8> bytes)

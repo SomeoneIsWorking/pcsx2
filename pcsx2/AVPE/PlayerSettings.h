@@ -17,6 +17,11 @@ namespace AVPE
 		FullScreen,
 		// 0 fits the window, else a multiple of the PS2's.
 		Resolution,
+		// 0 for the PS2's: then none of those down to SmoothEdges counts.
+		Look,
+		FinerTextures,
+		Light,
+		SoftMist,
 		// 0 for none, else its level is 2 to the power of this.
 		TextureFilter,
 		SmoothEdges,
@@ -35,18 +40,28 @@ namespace AVPE
 		PlayerSettings();
 
 		static std::string_view Title(PlayerSetting setting);
-		static std::string_view Advice(PlayerSetting setting);
+		std::string_view Advice(PlayerSetting setting) const;
 		static u32 Default(PlayerSetting setting);
 		// Choices are the numbers from 0 to one below this.
 		static u32 Choices(PlayerSetting setting);
 		static std::string Label(PlayerSetting setting, u32 choice);
+		// What its row says: the choice, or what the PC lacks for it.
+		std::string Shown(PlayerSetting setting) const;
 
 		u32 ValueOf(const PlayerSetting setting) const { return m_values[static_cast<size_t>(setting)].load(std::memory_order_relaxed); }
 		bool IsOn(const PlayerSetting setting) const { return ValueOf(setting) != 0; }
 
+		// The choice, or 0 for one that the PS2's look sets aside.
+		u32 InForce(PlayerSetting setting) const;
+		static bool BelongsToLook(const PlayerSetting setting) { return setting > PlayerSetting::Look && setting <= PlayerSetting::SmoothEdges; }
+
+		// Any thread. Whether the graphics system in use can put light and mist on the world: Vulkan does.
+		void CanLight(const bool can) { m_can_light.store(can, std::memory_order_relaxed); }
+		bool IsPossible(PlayerSetting setting) const;
+
 		// Any thread. A choice there is not changes nothing.
 		void Choose(PlayerSetting setting, u32 choice);
-		// The next choice or the one before, and around at the ends.
+		// The next choice or the one before, and around at the ends. One that is not possible stays as it is.
 		void Turn(PlayerSetting setting, bool forward);
 		void Reset();
 
@@ -59,6 +74,7 @@ namespace AVPE
 
 	private:
 		std::array<std::atomic<u32>, Count> m_values;
+		std::atomic<bool> m_can_light{true};
 		std::function<void(PlayerSetting setting)> m_apply;
 	};
 } // namespace AVPE
