@@ -146,6 +146,7 @@ struct GSMTLMainPSUniform
 	vector_float4 world_light;
 	vector_float4 world_mist;
 	vector_float4 world_frame;
+	vector_float4 world_line;
 };
 
 enum GSMTLAttributes
