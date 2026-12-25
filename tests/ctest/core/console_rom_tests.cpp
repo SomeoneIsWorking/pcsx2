@@ -6,12 +6,15 @@
 
 #include "WholeConsole.h"
 
+#include "pcsx2/AVPE/FinishedPicture.h"
+#include "pcsx2/AVPE/RomCover.h"
 #include "pcsx2/GS/Renderers/Common/GSRenderer.h"
 #include "pcsx2/MTGS.h"
 #include "pcsx2/R5900.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <set>
 
 namespace
@@ -28,6 +31,38 @@ namespace
 		return count;
 	}
 } // namespace
+
+TEST(CoveredRom, APlayerNeverSeesItsPicture)
+{
+	if (!WholeConsole::Resources())
+		GTEST_SKIP() << "AVPE_TEST_RESOURCES names no folder";
+
+	const std::filesystem::path folder = std::filesystem::absolute(AVPE_TEST_SCRATCH_ROOT) / "console-rom-covered";
+	size_t bright = 0;
+	size_t shown = 0;
+	size_t colours = 0;
+	u32 no_game = 0;
+	WholeConsole::Run run;
+	run.folder = folder;
+	run.prepare = [&] { AVPE::RomCover::Process().Use([&] { no_game++; }); };
+	run.on_frame = [&](const u32 frame) {
+		MTGS::RunOnGSThread([&] {
+			AVPE::FinishedPicture::Process().Ask([&](const AVPE::FinishedPicture::Picture& picture) {
+				shown++;
+				bright += std::ranges::count_if(picture.pixels, [](const u32 pixel) { return (pixel & 0xFFFFFF) != 0; });
+			});
+		});
+		return frame < 600;
+	};
+	run.at_end = [&] { colours = ColoursInPictureMemory(); };
+	ASSERT_EQ(WholeConsole::Play(run), "");
+
+	EXPECT_EQ(no_game, 1u);
+	EXPECT_TRUE(WholeConsole::Said("found no game to start: [openbios:osd] drive")); // which the checks of the packages look for
+	EXPECT_GT(colours, 2u) << "the ROM drew nothing, so nothing was hidden";
+	EXPECT_GT(shown, 100u);
+	EXPECT_EQ(bright, 0u);
+}
 
 TEST(ConsoleRom, StartsUpToItsPicture)
 {

@@ -45,11 +45,11 @@ namespace AVPE::SetupScreen
 			return std::string(name.begin(), name.end());
 		}
 
-		setup_ui::Config Describe(const std::string& message)
+		setup_ui::Config Describe()
 		{
 			setup_ui::Config config;
 			config.title = "Aliens Versus Predator: Extinction";
-			config.message = message;
+			config.message = "Choose your copy of the game disc, or drop it here.";
 			config.placement = setup_ui::Placement::Adopt;
 			config.accepted_message = "Starting the game.";
 			config.footer = "Use a copy of your own disc. It stays on this computer.";
@@ -95,12 +95,14 @@ namespace AVPE::SetupScreen
 		}
 	} // namespace
 
-	Outcome Ask(QApplication& application, const std::string& message, std::string* const disc)
+	Outcome Ask(QApplication& application, const std::string& refusal, std::string* const disc)
 	{
-		setup_ui::Session session(Describe(message), {}, [disc](const std::vector<setup_ui::StagedFile>& chosen) {
+		setup_ui::Session session(Describe(), {}, [disc](const std::vector<setup_ui::StagedFile>& chosen) {
 			*disc = Utf8Of(chosen.front().path);
 			return std::string();
 		});
+		if (!refusal.empty())
+			session.refuse(refusal);
 		setup_ui::ViewOptions options;
 		options.window_title = "AVP: Extinction";
 		options.font_path = EmuFolders::GetOverridableResourcePath("fonts" FS_OSPATH_SEPARATOR_STR "Roboto-Regular.ttf");

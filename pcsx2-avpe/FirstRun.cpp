@@ -4,44 +4,42 @@
 #include "pcsx2-avpe/Settings.h"
 #include "pcsx2-avpe/SetupScreen.h"
 
+#include "pcsx2/AVPE/DiscToStart.h"
 #include "pcsx2/AVPE/GameDisc.h"
 
 #include "common/FileSystem.h"
+#include "common/Timer.h"
 
 #include <lucent/log.h>
 
-#include <fmt/format.h>
-
 namespace AVPE::FirstRun
 {
-	std::optional<Ready> Prepare(QApplication& application, const Named& named)
+	static std::string WhyNotTheDisc(const std::string& disc)
 	{
-		if (!named.unjudged_disc.empty())
-			return Ready{.disc = named.unjudged_disc};
+		const Common::Timer timer;
+		std::string refusal = GameDisc::WhyNotTheDisc(disc);
+		lucent::info("avpe-setup", "looked at {} for {:.0f} ms: {}", disc, timer.GetTimeMilliseconds(), refusal.empty() ? "the game" : refusal);
+		return refusal;
+	}
 
-		std::string message = "Choose your copy of the game disc, or drop it here.";
+	std::optional<Ready> Prepare(QApplication& application, const std::string& named)
+	{
+		const DiscToStart found = DiscToStart::Find(
+			named, Settings::Disc(), [](const std::string& disc) { return FileSystem::FileExists(disc.c_str()); }, &WhyNotTheDisc);
+		if (found.disc.empty())
+			return Ask(application, found.refusal);
+		Settings::KeepDisc(found.disc);
+		return Ready{.disc = found.disc};
+	}
+
+	std::optional<Ready> Ask(QApplication& application, const std::string& refusal)
+	{
 		std::string disc;
-		if (!named.disc.empty())
-		{
-			const std::string refusal = GameDisc::WhyNotTheDisc(named.disc);
-			if (refusal.empty())
-				disc = named.disc;
-			else
-				message = refusal;
-		}
-		else if (const std::string kept = Settings::Disc(); FileSystem::FileExists(kept.c_str()))
-			disc = kept;
-		else if (!kept.empty())
-			message = fmt::format("The game disc is no longer at {}.", kept);
-
-		if (disc.empty())
-		{
-			const SetupScreen::Outcome outcome = SetupScreen::Ask(application, message, &disc);
-			if (outcome == SetupScreen::Outcome::Dismissed)
-				return Ready{};
-			if (outcome != SetupScreen::Outcome::Chosen)
-				return std::nullopt;
-		}
+		const SetupScreen::Outcome outcome = SetupScreen::Ask(application, refusal, &disc);
+		if (outcome == SetupScreen::Outcome::Dismissed)
+			return Ready{};
+		if (outcome != SetupScreen::Outcome::Chosen)
+			return std::nullopt;
 		Settings::KeepDisc(disc);
 		return Ready{.disc = disc};
 	}

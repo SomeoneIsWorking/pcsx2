@@ -185,6 +185,7 @@ set(pcsx2Sources
 	AVPE/DiscDrive.cpp
 	AVPE/GameDisc.cpp
 	AVPE/GameDiscFiles.cpp
+	AVPE/RomCover.cpp
 	AVPE/PlayerSettings.cpp
 	AVPE/PictureNetwork.cpp
 	AVPE/BlockCompression.cpp

@@ -36,6 +36,8 @@ namespace
 		std::string log_path;
 		std::string import_card;
 		std::string game;
+		// For tests: started as it is.
+		std::string unjudged_game;
 		std::string bios;
 		bool test_config = false;
 	};
@@ -43,8 +45,9 @@ namespace
 	void PrintUsage(const char* program)
 	{
 		std::fprintf(stderr,
-			"Usage: %s [-datapath PATH] [-logfile PATH] [-fastboot|-slowboot] "
+			"Usage: %s [-datapath PATH] [-logfile PATH] "
 			"[-fullscreen|-nofullscreen] [--test-config] [--game=DISC] [--bios=BIOS] [[--] DISC]\n"
+			"       (for tests: --unjudged-game=FILE starts any file as the disc)\n"
 			"       %s [-datapath PATH] -import-card CARD.ps2\n",
 			program, program);
 	}
@@ -81,16 +84,14 @@ namespace
 				command.log_path = argv[++index];
 			else if (options && argument == "-import-card" && index + 1 < argc)
 				command.import_card = argv[++index];
-			else if (options && argument == "-fastboot")
-				command.boot.fast_boot = true;
-			else if (options && argument == "-slowboot")
-				command.boot.fast_boot = false;
 			else if (options && argument == "-fullscreen")
 				command.boot.fullscreen = true;
 			else if (options && argument == "-nofullscreen")
 				command.boot.fullscreen = false;
 			else if (options && argument.starts_with("--game="))
 				command.game = Path::ToNativePath(argument.substr(std::string_view("--game=").size()));
+			else if (options && argument.starts_with("--unjudged-game="))
+				command.unjudged_game = Path::ToNativePath(argument.substr(std::string_view("--unjudged-game=").size()));
 			else if (options && argument.starts_with("--bios="))
 				command.bios = argument.substr(std::string_view("--bios=").size());
 			else if (options && argument == "--test-config")
@@ -105,8 +106,9 @@ namespace
 				lucent::error("avpe", "unknown option: {}", argument);
 				return std::nullopt;
 			}
-			else if (command.boot.filename.empty())
-				command.boot.filename = Path::ToNativePath(argument);
+			// As a file dropped on the program's icon comes.
+			else if (command.game.empty())
+				command.game = Path::ToNativePath(argument);
 			else
 			{
 				lucent::error("avpe", "multiple game paths were supplied");
@@ -165,22 +167,28 @@ int main(int argc, char* argv[])
 		return Refuse(fmt::format("This computer's processor cannot run the game: {}", hardware_error ? hardware_error : "unknown reason"));
 	}
 
-	const std::optional<AVPE::FirstRun::Ready> ready = AVPE::FirstRun::Prepare(application,
-		{.disc = command->game, .unjudged_disc = command->boot.filename});
-	if (!ready.has_value() || ready->disc.empty())
+	std::optional<AVPE::FirstRun::Ready> ready = command->unjudged_game.empty() ?
+	                                                 AVPE::FirstRun::Prepare(application, command->game) :
+	                                                 AVPE::FirstRun::Ready{.disc = command->unjudged_game};
+	int result = EXIT_SUCCESS;
+	while (ready.has_value() && !ready->disc.empty())
 	{
-		AVPE::Settings::Shutdown();
-		return ready.has_value() ? EXIT_SUCCESS : EXIT_FAILURE;
-	}
-	command->boot.filename = ready->disc;
-
-	int result;
-	{
-		AVPE::Runtime runtime(application);
-		runtime.Start(command->boot);
-		result = application.exec();
-		runtime.Stop();
+		command->boot.filename = ready->disc;
+		bool found_no_game;
+		{
+			AVPE::Runtime runtime(application);
+			runtime.Start(command->boot);
+			result = application.exec();
+			runtime.Stop();
+			found_no_game = runtime.FoundNoGame();
+		}
+		if (!found_no_game)
+			break;
+		ready = AVPE::FirstRun::Ask(application,
+			fmt::format("{} could not be started. It may be damaged. Choose another copy of the disc.", Path::GetFileName(ready->disc)));
 	}
 	AVPE::Settings::Shutdown();
+	if (!ready.has_value())
+		return EXIT_FAILURE;
 	return result == EXIT_SUCCESS ? result : Refuse("The game stopped before it started. A newer graphics driver may help.");
 }

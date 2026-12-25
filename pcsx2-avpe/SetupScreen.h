@@ -15,6 +15,6 @@ namespace AVPE::SetupScreen
 		Unavailable,
 	};
 
-	// Before the game's own window opens. The message stands under the title.
-	Outcome Ask(QApplication& application, const std::string& message, std::string* disc);
+	// Before the game's own window opens. The refusal says why the last disc was not taken; empty where there was none.
+	Outcome Ask(QApplication& application, const std::string& refusal, std::string* disc);
 } // namespace AVPE::SetupScreen
