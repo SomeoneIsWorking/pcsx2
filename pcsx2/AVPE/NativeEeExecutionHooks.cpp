@@ -91,6 +91,10 @@ namespace AVPE::NativeEeExecutionHooks
 			return value;
 		}
 
+		// A film has more finished pictures than the TV has shown. Its three threads then hand the turn round through the console's
+		// own program, which kept a whole processor busy, and only the end of a field gives them something to do.
+		constexpr u32 FilmWaitPc = Symbol::decBs0_wait_for_picture;
+
 		// The game asks for the time over and over: nothing changes before the console's next event.
 		void PassTimeUntilNextEvent()
 		{
@@ -251,7 +255,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
-		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
+		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || pc == FilmWaitPc || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
 		       pc == MissionSave::SavePc || pc == NativeClock::LocalTimePc ||
 		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
@@ -261,7 +265,7 @@ namespace AVPE::NativeEeExecutionHooks
 
 	void ObserveEeExecution(const u32 pc)
 	{
-		if (DrawListWait::IsWaitLoop(pc))
+		if (DrawListWait::IsWaitLoop(pc) || pc == FilmWaitPc)
 		{
 			if (GuestClock::IsDeviceSpeed())
 				PassTimeUntilNextEvent();

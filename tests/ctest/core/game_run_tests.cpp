@@ -18,6 +18,7 @@
 // by the PS2's clock, the same each time.
 // AVPE_TEST_SCALE=3 draws on the graphics card at that many times the PS2's resolution; else in software.
 // AVPE_TEST_RENDERER=vulkan draws through MoltenVK on a Mac, not by Metal.
+// AVPE_TEST_LOOK=1 puts light and soft mist on the world, which only Vulkan can.
 // AVPE_TEST_SPEED=1 keeps to the game's own speed; else ten times that, where the computer can.
 // What it makes goes to the working directory.
 
@@ -28,6 +29,7 @@
 #include "pcsx2/AVPE/LoadPace.h"
 #include "pcsx2/AVPE/NativeSaveCalls.h"
 #include "pcsx2/AVPE/QuickSave.h"
+#include "pcsx2/AVPE/WorldLight.h"
 #include "pcsx2/GS/Renderers/Common/GSDevice.h"
 #include "pcsx2/MTGS.h"
 #include "pcsx2/Memory.h"
@@ -243,6 +245,7 @@ TEST(GameRun, Steps)
 		AVPE::NativeSaveCalls::Process().Use((run.folder / "saves").string());
 		AVPE::QuickSave::Process().EnableAutosaves(false);
 		AVPE::LoadPace::Process().Enable();
+		AVPE::WorldLight::Process().TurnOn(Is("AVPE_TEST_LOOK", "1"), Is("AVPE_TEST_LOOK", "1"));
 		if (Is("AVPE_TEST_CLOCK", "device"))
 		{
 			AVPE::GuestClock::RunAtDeviceSpeed();
