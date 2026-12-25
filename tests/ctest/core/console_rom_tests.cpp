@@ -10,6 +10,7 @@
 #include "StubHost.h"
 
 #include "pcsx2/AVPE/Firmware.h"
+#include "pcsx2/CDVD/CDVDcommon.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/GS/GS.h"
 #include "pcsx2/GS/Renderers/Common/GSRenderer.h"
@@ -69,7 +70,7 @@ namespace
 		return count;
 	}
 
-	void SetUp(MemorySettingsInterface& settings, const std::string& resources, const std::string& scratch)
+	void Choose(MemorySettingsInterface& settings, const std::string& resources, const std::string& scratch)
 	{
 		EmuFolders::SetAppRoot();
 		EmuFolders::Resources = resources;
@@ -111,7 +112,7 @@ TEST(ConsoleRom, StartsUpToItsPicture)
 
 	Log::SetHostOutputLevel(LOGLEVEL_INFO, &Listen);
 	static MemorySettingsInterface settings;
-	SetUp(settings, resources, scratch.string());
+	Choose(settings, resources, scratch.string());
 	AVPE::Firmware::Use(Path::Combine(resources, AVPE::Firmware::BuiltIn), (scratch / "console").string());
 
 	ASSERT_TRUE(VMManager::Internal::CPUThreadInitialize());
