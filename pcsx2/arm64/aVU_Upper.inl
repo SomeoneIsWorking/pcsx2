@@ -116,7 +116,8 @@ static void mVUupdateFlags(mV, const a64::VRegister& reg, const a64::VRegister& 
 		mvuLdrQ(RQSCRATCH, &mVU_sse4_compvals[1][0]);
 		armAsm->And(regT1.V16B(), regT2.V16B(), RQSCRATCH.V16B()); // Remove sign flags (we don't care)
 		mvuLdrQ(RQSCRATCH, &mVU_sse4_compvals[0][0]);
-		armAsm->Fcmge(regT1.V4S(), regT1.V4S(), RQSCRATCH.V4S());  // Compare if T1 >= FLT_MAX
+		armAsm->Fcmgt(regT1.V4S(), RQSCRATCH.V4S(), regT1.V4S());  // Not less than FLT_MAX, which a NaN is not either
+		armAsm->Mvn(regT1.V16B(), regT1.V16B());
 		mVUmovemask(gprT2, regT1);                                 // Grab sign bits for equal results
 		armAsm->And(gprT2, gprT2, AND_XYZW); // Grab "Is FLT_MAX" bits from the previous calculation
 		armAsm->Cbz(gprT2, &oJMP);
