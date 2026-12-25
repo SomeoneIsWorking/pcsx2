@@ -157,6 +157,7 @@ namespace
 			config.cb_ps.WorldLight = GSVector4(shading.light[0], shading.light[1], shading.light[2], shading.relief);
 			config.cb_ps.WorldMist = GSVector4(shading.mist, shading.up[0], shading.up[1], shading.up[2]);
 			config.cb_ps.WorldFrame = GSVector4(shading.centre[0], shading.centre[1], 1.0f / shading.focal[0], 1.0f / shading.focal[1]);
+			config.cb_ps.WorldLine = GSVector4(shading.line.offset, shading.line.factor, 0.0f, 0.0f);
 			config.ps.world_relief = shading.relief > 0.0f && draw.writes_depth;
 			if (!draw.writes_depth && light.Distance())
 			{
