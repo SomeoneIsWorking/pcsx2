@@ -58,11 +58,24 @@ namespace
 		s_memory[MissionPortraits::HeadPointName] = Head;
 		PutBone(Instance + MissionPortraits::InstanceBonesOffset, 0x2000, 1, 0x3000);
 		PutBone(0x3000, 0x4000, Head, 0);
-		EXPECT_EQ(MissionPortraits::ReadHead(guest, Instance), (MissionPortraits::Vector{10.0f, 11.0f, 12.0f}));
+		EXPECT_EQ(MissionPortraits::ReadReach(guest, Instance).value().head, (MissionPortraits::Vector{10.0f, 11.0f, 12.0f}));
 		// A building has none, and bones that go in a circle end.
 		s_memory[0x400C] = 2;
 		s_memory[0x4010] = 0x3000;
-		EXPECT_FALSE(MissionPortraits::ReadHead(guest, Instance).has_value());
+		EXPECT_FALSE(MissionPortraits::ReadReach(guest, Instance).value().head.has_value());
+	}
+
+	TEST(MissionPortraitsTest, TheReachHoldsEveryAttachmentPoint)
+	{
+		constexpr u32 Instance = 0x1000;
+		const MissionPortraits::Guest guest = FakeGuest();
+		s_memory[MissionPortraits::HeadPointName] = 0x1234;
+		PutBone(Instance + MissionPortraits::InstanceBonesOffset, 0x2000, 1, 0x3000);
+		PutBone(0x3000, 0x4000, 2, 0);
+		Put(0x3000 + MissionPortraits::BoneMatrixOffset + 14 * 4, 25.0f);
+		const auto reach = MissionPortraits::ReadReach(guest, Instance).value();
+		EXPECT_EQ(reach.min, (MissionPortraits::Vector{10.0f, 11.0f, 12.0f}));
+		EXPECT_EQ(reach.max, (MissionPortraits::Vector{10.0f, 11.0f, 27.0f}));
 	}
 
 	TEST(MissionPortraitsTest, ABiggerSubjectStandsFartherAway)

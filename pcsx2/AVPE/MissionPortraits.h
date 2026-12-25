@@ -102,8 +102,14 @@ namespace AVPE
 		static Vector StandingPlace(const Vector& head, float seen);
 		// The same for a building or a gun, seen whole.
 		static Vector StandingPlace(const Vector& box_min, const Vector& box_max);
-		// The place of the head in a CRendDynamicSkeleton whose matrices are worked out.
-		static std::optional<Vector> ReadHead(const Guest& guest, u32 instance);
+		// How far the attachment points of a CRendDynamicSkeleton go, whose matrices are worked out, and where its head is.
+		struct Reach
+		{
+			Vector min{};
+			Vector max{};
+			std::optional<Vector> head;
+		};
+		static std::optional<Reach> ReadReach(const Guest& guest, u32 instance);
 		// The guest calls that make the display, and that show this model in it.
 		static EECallShuttle::Request CreateCall();
 		static std::vector<EECallShuttle::Request> ShowCalls(u32 display, u32 parent, u32 model);
@@ -167,7 +173,7 @@ namespace AVPE
 		bool m_posed = false;
 		bool m_lit = false;
 		// Relative to the display's place.
-		std::optional<Vector> m_head;
+		std::optional<Reach> m_reach;
 		// The unit's node as it was, while it is drawn for the display.
 		std::optional<Drawn> m_drawn;
 		std::array<u32, 2> m_drawn_place{};
