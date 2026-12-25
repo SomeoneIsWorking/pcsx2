@@ -1169,12 +1169,14 @@ set(pcsx2arm64Sources
 	arm64/aR5900MMI.cpp
 	arm64/aR5900FPU.cpp
 	arm64/aR5900Analysis.cpp
+	arm64/aR3000A.cpp
 	)
 
 set(pcsx2arm64Headers
 	arm64/AsmHelpers.h
 	arm64/aR5900.h
 	arm64/aR5900Analysis.h
+	arm64/aR3000A.h
 )
 
 # These ones benefit a lot from LTO
