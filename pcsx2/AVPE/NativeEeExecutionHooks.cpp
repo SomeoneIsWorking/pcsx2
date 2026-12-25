@@ -41,6 +41,7 @@
 #include "AVPE/SaveSlots.h"
 #include "AVPE/SettingsPage.h"
 #include "AVPE/TextureGate.h"
+#include "AVPE/NativeCameraInput.h"
 #include "AVPE/NativeCameraOrbit.h"
 #include "AVPE/NativeProfileName.h"
 #include "R5900.h"
@@ -293,6 +294,8 @@ namespace AVPE::NativeEeExecutionHooks
 			MissionPortraits::Process().BeginFrame(MissionPortraits::Guest::Live());
 		if (pc == MissionHud::FramePc)
 			NativeCameraOrbit::Process().Step(NativeCameraOrbit::Guest::Live());
+		if (pc == MissionHud::FramePc)
+			NativeCameraInput::KeepMoving();
 		if (pc == MissionHud::FramePc)
 			QuickSave::Process().ObserveFrame(MissionHud::Guest::Live().read);
 		if (pc == MissionHud::FramePc)

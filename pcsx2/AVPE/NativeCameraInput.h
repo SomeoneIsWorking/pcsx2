@@ -64,4 +64,31 @@ namespace AVPE::NativeCameraInput
 	};
 
 	Result Apply(Action action, float x, float y = 0.0f);
+
+	// The camera forgets its speed after each frame and slows down in one without a move. The program's moves do not come
+	// once a frame, so the last one goes on until the next is due.
+	class HeldMove
+	{
+	public:
+		static constexpr u32 LongestWait = 4;
+
+		struct Guest
+		{
+			bool (*read)(u32 address, u32* value);
+			bool (*write)(u32 address, u32 value);
+		};
+
+		// The speed that the camera was just given.
+		void Keep(u32 camera, float x, float y);
+		// Once a frame.
+		void Step(const Guest& guest);
+
+	private:
+		u32 m_camera = 0;
+		float m_x = 0.0f;
+		float m_y = 0.0f;
+		u32 m_frames = 0;
+	};
+	// EE thread, once a frame.
+	void KeepMoving();
 } // namespace AVPE::NativeCameraInput
