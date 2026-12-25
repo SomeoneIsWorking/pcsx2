@@ -238,7 +238,9 @@ void ps_main()
 	}
 	// The picture shows what shines paler than the light it gives.
 	vec3 colour = sum / max(max(sum.r, max(sum.g, sum.b)), 1e-6f);
-	o_color = vec4(sum / weights * colour * colour, seen > 0.0f ? far / seen : 0.0f);
+	// White water is bright, but no light.
+	float burns = mix(0.15f, 1.0f, smoothstep(0.08f, 0.3f, 1.0f - min(colour.r, min(colour.g, colour.b))));
+	o_color = vec4(sum / weights * colour * colour * burns, seen > 0.0f ? far / seen : 0.0f);
 }
 #endif
 
@@ -315,12 +317,15 @@ void ps_main()
 	vec3 colour = texelFetch(First, ivec2(gl_FragCoord.xy), 0).rgb;
 	// It multiplies: what the game keeps black stays black, and what is bright needs none.
 	float brightest = max(colour.r, max(colour.g, colour.b));
-	colour *= 1.0f + lamp_light(at) * (1.0f - brightest) * smoothstep(0.01f, 0.08f, brightest);
+	// In the middle of what shines, as white water, the darker streaks stay as dark as they are.
+	vec3 around = texture(Second, at).rgb;
+	float outside = 1.0f - smoothstep(0.3f, 0.6f, max(around.r, max(around.g, around.b))) * smoothstep(0.3f, 0.6f, brightest);
+	colour *= 1.0f + outside * lamp_light(at) * (1.0f - brightest) * smoothstep(0.01f, 0.08f, brightest);
 	// More between dark and bright, and what is black stays so.
 	float light_there = dot(colour, vec3(0.3f, 0.59f, 0.11f));
 	float range = smoothstep(0.10f, 0.55f, light_there) - 0.30f;
 	// It falls on what lies around; what shines is bright enough.
-	vec3 glow = max(texture(Second, at).rgb - shining(colour), 0.0f) * glow_strength;
+	vec3 glow = max(around - shining(colour), 0.0f) * outside * glow_strength;
 	colour *= 1.0f + range_strength * range * (range > 0.0f ? 1.0f - light_there : 1.0f);
 	o_color = vec4(1.0f - (1.0f - min(colour, 1.0f)) * (1.0f - min(glow, 1.0f)), 1.0f);
 }

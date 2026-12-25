@@ -14,6 +14,9 @@ namespace AVPE::WorldLightDraws
 {
 	namespace
 	{
+		constexpr s32 PictureWidth = 640;
+		constexpr s32 PictureHeight = 448;
+
 		bool WritesDepth(const GSDrawingContext& context)
 		{
 			const bool colour_only = context.TEST.ATE != 0 && context.TEST.ATST == ATST_NEVER && context.TEST.AFAIL == AFAIL_FB_ONLY;
@@ -55,8 +58,11 @@ namespace AVPE::WorldLightDraws
 			std::vector<WorldLight::Corner> seen;
 			for (const GSVertex& vertex : corners)
 			{
-				// What stands behind the camera has no place in the picture.
-				if (vertex.RGBAQ.Q > 0.0f && vertex.RGBAQ.Q < 1.0f)
+				// What stands behind the camera has no place in the picture. Corners outside of the picture may come from the game's
+				// cutting, and those are not quite where they should be.
+				const s32 across = (static_cast<s32>(vertex.XYZ.X) - static_cast<s32>(context.XYOFFSET.OFX)) / 16;
+				const s32 down = (static_cast<s32>(vertex.XYZ.Y) - static_cast<s32>(context.XYOFFSET.OFY)) / 16;
+				if (vertex.RGBAQ.Q > 0.0f && vertex.RGBAQ.Q < 1.0f && across > 0 && across < PictureWidth && down > 0 && down < PictureHeight)
 					seen.push_back({.depth = std::ldexp(static_cast<float>(vertex.XYZ.Z), -32), .nearness = vertex.RGBAQ.Q});
 			}
 			light.See(seen);
@@ -65,7 +71,7 @@ namespace AVPE::WorldLightDraws
 			return;
 		const WorldLight::Shading shading = light.For(draw);
 		config->cb_ps.WorldLight = GSVector4(shading.light[0], shading.light[1], shading.light[2], shading.relief);
-		config->cb_ps.WorldMist = GSVector4(shading.mist, 0.0f, 0.0f, 0.0f);
+		config->cb_ps.WorldMist = GSVector4(shading.mist, shading.up[0], shading.up[1], shading.up[2]);
 		config->cb_ps.WorldFrame = GSVector4(shading.centre[0], shading.centre[1], 1.0f / shading.focal[0], 1.0f / shading.focal[1]);
 		config->ps.world_relief = shading.relief > 0.0f && draw.writes_depth && config->tex && !config->pal && !config->ps.tex_is_fb;
 		if (shading.mist > 0.0f && !draw.writes_depth && light.Distance())

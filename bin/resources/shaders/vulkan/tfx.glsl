@@ -1451,9 +1451,32 @@ float world_mist(float alpha)
 	vec3 there = place / place.z * far;
 	vec3 ground = normalize(cross(dFdy(there), dFdx(there)));
 	float layer = smoothstep(0.95f, 0.99f, abs(dot(normal, ground))) * (1.0f - smoothstep(0.03f, 0.08f, behind));
+	// Water ends where the game lets it: what lies is dark and flat, and its edge is the shore; what falls is white and thick.
+	float brightest = max(vsIn.c.r, max(vsIn.c.g, vsIn.c.b));
+	float dullest = min(vsIn.c.r, min(vsIn.c.g, vsIn.c.b));
+	float lies = smoothstep(0.92f, 0.97f, abs(dot(normal, WorldMist.yzw))) * (1.0f - smoothstep(16.0f, 32.0f, brightest));
+	float falls = smoothstep(24.0f, 56.0f, vsIn.c.a) * smoothstep(0.7f, 0.9f, dullest / max(brightest, 1.0f));
 	// What hides more, as lava does, ends sooner.
-	float deep = WorldMist.x * mix(1.0f, 0.2f, smoothstep(24.0f, 100.0f, alpha));
-	return max(smoothstep(0.0f, deep, behind), layer);
+	float thick = smoothstep(24.0f, 100.0f, alpha);
+	float deep = WorldMist.x * mix(1.0f, 0.2f, thick);
+	// Thin things that lie just under it, bones in the lava, would be cut out of it as stripes: it goes by what is around them.
+	float hides = smoothstep(16.0f, 32.0f, alpha);
+	if (hides > 0.0f)
+	{
+		ivec2 last = textureSize(WorldDistance, 0) - 1;
+		int wide = max(last.y / 90, 1);
+		ivec2 pixel = ivec2(gl_FragCoord.xy);
+		float around = far;
+		for (int i = 0; i < 8; i++)
+		{
+			ivec2 step_to = ivec2(round(vec2(cos(float(i) * 0.7853982f), sin(float(i) * 0.7853982f)) * float(wide)));
+			float beside = texelFetch(WorldDistance, clamp(pixel + step_to, ivec2(0), last), 0).r;
+			// Past the edge of the game's picture there is nothing, which is 1000 away.
+			around = beside < 999.0f ? max(around, beside) : around;
+		}
+		behind = mix(behind, around - place.z, hides);
+	}
+	return max(smoothstep(0.0f, deep, behind), max(layer, max(lies, falls)));
 }
 #endif
 

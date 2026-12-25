@@ -362,6 +362,15 @@ namespace
 		EXPECT_EQ(edges.size(), 1u);
 	}
 
+	TEST_F(HostPointerInputTest, TheFirstClickAfterALoadLandsUnderTheCursor)
+	{
+		input.Move(0.3f, 0.4f);
+		// The load gives the guest another pointer; this one stays where it is.
+		pointer_moves.clear();
+		input.Press(HostPointerInput::Button::Secondary);
+		EXPECT_EQ(pointer_moves, (std::vector<std::pair<float, float>>{{0.3f, 0.4f}}));
+	}
+
 	TEST_F(HostPointerInputTest, RightClickInAMenuGoesBack)
 	{
 		menu_open = true;

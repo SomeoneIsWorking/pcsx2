@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "AVPE/DepthLine.h"
 #include "AVPE/WorldCamera.h"
 #include "AVPE/WorldPasses.h"
 
@@ -59,6 +60,7 @@ namespace AVPE
 		struct Shading
 		{
 			WorldCamera::Direction light{};
+			WorldCamera::Direction up{};
 			std::array<float, 2> centre{};
 			std::array<float, 2> focal{};
 			// 0 for none.
@@ -121,7 +123,6 @@ namespace AVPE
 		// What shone before the mist and flames, with its distance.
 		GSTexture* m_before = nullptr;
 		u32 m_corner_draws = 0;
-		Corner m_nearest;
-		Corner m_farthest;
+		DepthLine m_depth_line;
 	};
 } // namespace AVPE
