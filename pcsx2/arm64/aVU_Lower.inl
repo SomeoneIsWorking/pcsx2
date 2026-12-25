@@ -1222,13 +1222,11 @@ mVUop(mVU_MFIR)
 		const a64::VRegister Ft = mVU.regAlloc->allocReg(-1, _Ft_, _X_Y_Z_W);
 		if (_Is_ != 0)
 		{
-			const a64::Register regS = mVU.regAlloc->allocGPR(_Is_, -1);
-			armAsm->Sxth(regS.W(), regS.W());
+			mVU.regAlloc->moveVIToGPR(gprT1, _Is_, true);
 			// TODO: Broadcast instead
-			armAsm->Fmov(Ft.S(), regS.W());
+			armAsm->Fmov(Ft.S(), gprT1.W());
 			if (!_XYZW_SS)
 				mVUunpack_xyzw(Ft, Ft, 0);
-			mVU.regAlloc->clearNeeded(regS);
 		}
 		else
 		{
