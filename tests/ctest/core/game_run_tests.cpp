@@ -128,7 +128,9 @@ namespace
 			const Clock::time_point now = Clock::now();
 			const double took = std::chrono::duration<double, std::milli>(now - std::exchange(m_last, now)).count();
 			m_longest = std::max(m_longest, took);
-			m_late += took > 1000.0 / 60.0 * 1.5;
+			const bool late = took > 1000.0 / 60.0 * 1.5;
+			m_late += late;
+			Explain(late ? took : 0.0);
 		}
 		std::string Second()
 		{
@@ -141,16 +143,44 @@ namespace
 	private:
 		using Clock = std::chrono::steady_clock;
 
+#ifdef __APPLE__
+		static rusage_info_v4 Usage()
+		{
+			rusage_info_v4 usage{};
+			proc_pid_rusage(getpid(), RUSAGE_INFO_V4, reinterpret_cast<rusage_info_t*>(&usage));
+			return usage;
+		}
+		static double Milliseconds(const u64 ticks)
+		{
+			mach_timebase_info_data_t unit{};
+			mach_timebase_info(&unit);
+			return static_cast<double>(ticks) * unit.numer / unit.denom / 1e6;
+		}
+#endif
+
+		// Where a late frame's time went: its threads' work, or their wait for a processor that other programs had. The rest is sleep.
+		void Explain([[maybe_unused]] const double took)
+		{
+#ifdef __APPLE__
+			const rusage_info_v4 now = Usage();
+			const rusage_info_v4 last = std::exchange(m_usage, now);
+			if (took > 0.0)
+			{
+				const u64 busy = now.ri_user_time + now.ri_system_time - last.ri_user_time - last.ri_system_time;
+				std::printf("late: %.1f ms, all threads busy for %.1f, waiting for a processor for %.1f, %llu KB read, %llu page faults\n", took,
+					Milliseconds(busy), Milliseconds(now.ri_runnable_time - last.ri_runnable_time) - Milliseconds(busy),
+					static_cast<unsigned long long>((now.ri_diskio_bytesread - last.ri_diskio_bytesread) >> 10),
+					static_cast<unsigned long long>(now.ri_pageins - last.ri_pageins));
+			}
+#endif
+		}
+
 		// Of the whole process so far. Other programs change the time and the cycles, never the instructions.
 		static std::string Work()
 		{
 #ifdef __APPLE__
-			rusage_info_v4 usage{};
-			if (proc_pid_rusage(getpid(), RUSAGE_INFO_V4, reinterpret_cast<rusage_info_t*>(&usage)) != 0)
-				return {};
-			mach_timebase_info_data_t unit{};
-			mach_timebase_info(&unit);
-			const double busy = static_cast<double>(usage.ri_user_time + usage.ri_system_time) * unit.numer / unit.denom / 1e9;
+			const rusage_info_v4 usage = Usage();
+			const double busy = Milliseconds(usage.ri_user_time + usage.ri_system_time) / 1000.0;
 			char text[160];
 			std::snprintf(text, sizeof(text), ", busy %.1f s, %llu instructions, %llu cycles, at most %llu MB", busy,
 				static_cast<unsigned long long>(usage.ri_instructions), static_cast<unsigned long long>(usage.ri_cycles),
@@ -165,6 +195,9 @@ namespace
 		Clock::time_point m_last = m_start;
 		double m_longest = 0.0;
 		u32 m_late = 0;
+#ifdef __APPLE__
+		rusage_info_v4 m_usage = Usage();
+#endif
 	};
 
 	u64 Checksum(const u8* const bytes, const size_t size)
