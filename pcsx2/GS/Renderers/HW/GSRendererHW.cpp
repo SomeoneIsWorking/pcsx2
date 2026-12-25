@@ -5639,8 +5639,10 @@ void GSRendererHW::EmulateZbuffer(const GSTextureCache::Target* ds)
 
 	// Even when Z is read-only, Z floor must be enabled with ZTST_GREATER since otherwise there
 	// can be false passing if the incoming Z is not floored when the buffer value is floored.
+	// Where the shader's Z is a rounding step off the tested one, a GEQUAL draw on the same triangles would miss pixels too.
 	m_conf.ps.zfloor = !flat_z &&
-		(m_cached_ctx.DepthWrite() || (m_cached_ctx.DepthRead() && m_cached_ctx.TEST.ZTST == ZTST_GREATER));
+		(m_cached_ctx.DepthWrite() || (m_cached_ctx.DepthRead() &&
+			(m_cached_ctx.TEST.ZTST == ZTST_GREATER || g_gs_device->Features().shader_depth_apart)));
 
 	if (m_cached_ctx.DepthWrite() && large_z)
 	{

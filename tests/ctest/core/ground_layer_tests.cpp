@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 // The game draws its ground in layers, one sheet of triangles on another, and the upper ones only test the depth that the lowest wrote.
-// The lowest layer's depth is rounded down by the shader, as the GS has whole numbers. Two sheets on a graphics card: no pixel of the
-// upper one may be missing.
+// The lowest layer's depth is rounded down by the shader, as the GS has whole numbers. Apple's chips give the shader a depth that can be
+// a rounding step off the one they test, so there the upper layers round theirs too (GSDevice's shader_depth_apart), or pixels of them
+// are missing wherever the depth passes a whole number. Two sheets on a graphics card, as the core has them drawn.
 //
 // AVPE_TEST_RENDERER=vulkan or metal. Writes ground-layers.png.
 
@@ -25,12 +26,6 @@ namespace
 {
 	constexpr int Width = 1920, Height = 1344;
 	constexpr u32 Below = 0x80000040, Above = 0x80004000; // red, green
-
-	enum class Upper
-	{
-		AsTheCardHasIt,
-		RoundedToo
-	};
 
 	void DrawSheet(GSTexture* const colour, GSTexture* const depth, const u32 far, const u32 near, const bool lowest, const bool rounded)
 	{
@@ -68,14 +63,14 @@ namespace
 		g_gs_device->RenderHW(config);
 	}
 
-	int Missing(const u32 far, const u32 near, const Upper upper, const char* const picture)
+	int Missing(const u32 far, const u32 near, const bool rounded, const char* const picture)
 	{
 		GSTexture* const colour = g_gs_device->CreateRenderTarget(Width, Height, GSTexture::Format::Color);
 		GSTexture* const depth = g_gs_device->CreateDepthStencil(Width, Height);
 		g_gs_device->ClearRenderTarget(colour, 0xFF000000);
 		g_gs_device->ClearDepth(depth, 0.0f);
 		DrawSheet(colour, depth, far, near, true, true);
-		DrawSheet(colour, depth, far, near, false, upper == Upper::RoundedToo);
+		DrawSheet(colour, depth, far, near, false, rounded);
 
 		int missing = 0;
 		const GSVector4i all(0, 0, Width, Height);
@@ -104,10 +99,11 @@ namespace
 		for (const u32 far : {20'000u, 300'000u, 3'000'000u, 12'000'000u, 1'000'000'000u})
 		{
 			const u32 near = far + far / 4;
-			const int plain = Missing(far, near, Upper::AsTheCardHasIt, far == 300'000u ? picture.c_str() : nullptr);
-			const int rounded = Missing(far, near, Upper::RoundedToo, nullptr);
-			std::printf("ground layers, depth %u to %u: %d pixels of the upper one missing, %d with its depth rounded too\n", far, near, plain, rounded);
-			EXPECT_EQ(rounded, 0);
+			const bool apart = g_gs_device->Features().shader_depth_apart;
+			const int plain = Missing(far, near, false, far == 300'000u ? picture.c_str() : nullptr), rounded = Missing(far, near, true, nullptr);
+			std::printf("ground layers, depth %u to %u: %d pixels of the upper one missing, %d with its depth rounded too; the core %s it\n", far, near, plain, rounded,
+				apart ? "rounds" : "does not round");
+			EXPECT_EQ(apart ? rounded : plain, 0);
 		}
 	}
 } // namespace

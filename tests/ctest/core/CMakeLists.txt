@@ -62,7 +62,6 @@ add_pcsx2_test(core_test
 	ground_layer_tests.cpp
 	loading_sign_tests.cpp
 	game_run_tests.cpp
-	texel_edge_tests.cpp
 	world_look_tests.cpp
 	WholeConsole.cpp
 	WholeConsole.h

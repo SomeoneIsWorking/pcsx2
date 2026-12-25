@@ -68,7 +68,7 @@ u64 GSDeviceVK::PreparedLayout()
 	return mark;
 }
 
-std::vector<PreparedPipelines::Key> GSDeviceVK::KeysToPrepare(const std::vector<PreparedPipelines::Key>& seen, const u32 anisotropy)
+std::vector<PreparedPipelines::Key> GSDeviceVK::KeysToPrepare(const std::vector<PreparedPipelines::Key>& seen, const u32 anisotropy, const bool shader_depth_apart)
 {
 	std::vector<PreparedPipelines::Key> keys;
 	std::set<PreparedPipelines::Key> known;
@@ -90,6 +90,17 @@ std::vector<PreparedPipelines::Key> GSDeviceVK::KeysToPrepare(const std::vector<
 		{
 			PipelineSelector p = SelectorOf(key);
 			p.ps.automatic_lod = 0;
+			add(p);
+		}
+	}
+	if (shader_depth_apart)
+	{
+		// Draws that only test the depth round theirs here, but for flat ones, which the key does not tell apart. The list was recorded elsewhere.
+		for (const PreparedPipelines::Key& key : std::vector(keys))
+		{
+			PipelineSelector p = SelectorOf(key);
+			if (p.dss.ztst == ZTST_GEQUAL && !p.dss.zwe)
+				p.ps.zfloor = 1;
 			add(p);
 		}
 	}
@@ -119,7 +130,7 @@ void GSDeviceVK::StartPreparedPipelines()
 	std::vector<PreparedPipelines::Key> keys = PreparedPipelines::Read(list ? *list : std::string(), PreparedLayout());
 	if (keys.empty())
 		lucent::warn("avpe-pipelines", "no list of pipelines for layout {:016x}: each is built when it is first drawn", PreparedLayout());
-	keys = KeysToPrepare(keys, GSConfig.MaxAnisotropy);
+	keys = KeysToPrepare(keys, GSConfig.MaxAnisotropy, m_features.shader_depth_apart);
 	std::erase_if(keys, [this](const PreparedPipelines::Key& key) {
 		const PipelineSelector p = SelectorOf(key);
 		return !CanPrepare(p) || m_tfx_pipelines.contains(p);
