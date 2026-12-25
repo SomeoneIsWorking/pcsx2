@@ -31,14 +31,14 @@ namespace AVPE
 	std::optional<WorldCamera> WorldCamera::FromMatrix(const std::array<float, 16>& matrix)
 	{
 		const auto column = [&matrix](const u32 index) { return Direction{matrix[index], matrix[4 + index], matrix[8 + index]}; };
-		WorldCamera camera{.right = column(0), .up = column(1), .forward = column(3)};
+		WorldCamera camera{.right = column(0), .down = column(1), .forward = column(3)};
 		const float away = Normalize(&camera.forward);
-		camera.across = Normalize(&camera.right);
-		camera.down = Normalize(&camera.up);
+		camera.zoom_across = Normalize(&camera.right);
+		camera.zoom_down = Normalize(&camera.down);
 		// Written so that a number that is none fails too.
-		const bool square = std::abs(Dot(camera.right, camera.up)) < Close && std::abs(Dot(camera.right, camera.forward)) < Close &&
-		                    std::abs(Dot(camera.up, camera.forward)) < Close;
-		if (!square || !(std::abs(away - 1.0f) < Close) || !(camera.across > 0.1f && camera.across < 20.0f) || !(camera.down > 0.1f && camera.down < 20.0f))
+		const bool square = std::abs(Dot(camera.right, camera.down)) < Close && std::abs(Dot(camera.right, camera.forward)) < Close &&
+		                    std::abs(Dot(camera.down, camera.forward)) < Close;
+		if (!square || !(std::abs(away - 1.0f) < Close) || !(camera.zoom_across > 0.1f && camera.zoom_across < 20.0f) || !(camera.zoom_down > 0.1f && camera.zoom_down < 20.0f))
 			return std::nullopt;
 		return camera;
 	}
@@ -46,7 +46,7 @@ namespace AVPE
 	WorldCamera WorldCamera::Now()
 	{
 		// As a mission begins.
-		static WorldCamera s_last{.right = {1.0f, 0.0f, 0.0f}, .up = {0.0f, 0.781f, -0.625f}, .forward = {0.0f, -0.625f, -0.781f}, .across = 2.93f, .down = 5.208f};
+		static WorldCamera s_last{.right = {1.0f, 0.0f, 0.0f}, .down = {0.0f, 0.781f, -0.625f}, .forward = {0.0f, -0.625f, -0.781f}, .zoom_across = 2.93f, .zoom_down = 5.208f};
 		if (!eeMem)
 			return s_last;
 		std::array<float, 16> matrix;
@@ -58,6 +58,6 @@ namespace AVPE
 
 	WorldCamera::Direction WorldCamera::Seen(const Direction& world) const
 	{
-		return {Dot(world, right), -Dot(world, up), Dot(world, forward)};
+		return {Dot(world, right), Dot(world, down), Dot(world, forward)};
 	}
 } // namespace AVPE

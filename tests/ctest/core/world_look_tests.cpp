@@ -35,12 +35,12 @@ namespace
 	constexpr int Width = 640 * Scale, Height = 448 * Scale;
 	constexpr int TextureSize = 256;
 
-	// As WorldCamera has it where there is no game, 20 above the ground.
+	// As WorldCamera has it where there is no game, 20 above the ground. A place is across, up and towards the camera.
 	GSVertex Corner(const Place& world, const float s, const float t, const u32 colour)
 	{
-		const float up = world[1] - 20.0f, along = world[2];
-		const float away = -0.625f * up - 0.781f * along;
-		const float across = world[0], high = 0.781f * up - 0.625f * along;
+		const float up = world[1] - 20.0f, along = world[2] + 9.0f;
+		const float away = -0.781f * up - 0.625f * along;
+		const float across = world[0], high = 0.625f * up - 0.781f * along;
 		GSVertex vertex{};
 		vertex.RGBAQ.Q = 1.0f / away;
 		vertex.ST.S = s / away;
@@ -57,7 +57,12 @@ namespace
 		std::array<Place, 4> corners; // left and right above, left and right below
 		float repeats;
 		u32 colour;
-		enum : u8 { Solid, Mist, Flame } kind;
+		enum : u8
+		{
+			Solid,
+			Mist,
+			Flame
+		} kind;
 	};
 
 	std::vector<Sheet> World()

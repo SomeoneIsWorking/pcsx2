@@ -38,9 +38,6 @@ namespace AVPE
 		constexpr int LitHeight = 112;
 		// So that a look that gives way, or comes back, does not jump.
 		constexpr float FadeInAFrame = 1.0f / 20.0f;
-		// The same way all over a mission: from above, and the left and behind as it begins, so that shadows fall to the front.
-		constexpr WorldCamera::Direction Light{-0.451f, 0.751f, -0.481f};
-		constexpr WorldCamera::Direction Up{0.0f, 1.0f, 0.0f};
 	} // namespace
 
 	WorldLight::Step WorldLight::Next(const Stage stage, const Draw& draw)
@@ -84,7 +81,7 @@ namespace AVPE
 
 	WorldLight::Shading WorldLight::For(const Draw& draw) const
 	{
-		return {.light = m_camera.Seen(Light), .up = m_camera.Seen(Up), .centre = {MiddleAcross * draw.scale, MiddleDown * draw.scale}, .focal = {MiddleAcross * draw.scale * m_camera.across, HalfHeight * draw.scale * m_camera.down}, .line = m_distance_line, .relief = ReliefStrength * m_light_now, .mist = MistDepth * m_mist_now};
+		return {.light = m_camera.Seen(Light), .up = m_camera.Seen(Up), .centre = {MiddleAcross * draw.scale, MiddleDown * draw.scale}, .focal = {MiddleAcross * draw.scale * m_camera.zoom_across, HalfHeight * draw.scale * m_camera.zoom_down}, .line = m_distance_line, .relief = ReliefStrength * m_light_now, .mist = MistDepth * m_mist_now};
 	}
 
 	void WorldLight::EndFrame()
