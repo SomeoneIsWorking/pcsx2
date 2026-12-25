@@ -4,6 +4,8 @@
 
 #include "AVPE/EECallShuttle.h"
 
+#include <atomic>
+
 namespace AVPE::NativeCameraInput
 {
 	enum class Action : u8
@@ -66,11 +68,12 @@ namespace AVPE::NativeCameraInput
 	Result Apply(Action action, float x, float y = 0.0f);
 
 	// The camera forgets its speed after each frame and slows down in one without a move. The program's moves do not come
-	// once a frame, so the last one goes on until the next is due.
+	// once a frame, for each waits for the game, so the last one goes on until it is let go.
 	class HeldMove
 	{
 	public:
-		static constexpr u32 LongestWait = 4;
+		// In frames, should nobody let go.
+		static constexpr u32 LongestWait = 12;
 
 		struct Guest
 		{
@@ -80,10 +83,13 @@ namespace AVPE::NativeCameraInput
 
 		// The speed that the camera was just given.
 		void Keep(u32 camera, float x, float y);
+		// Any thread: the key is up or the pointer has left the edge.
+		void LetGo() { m_let_go.store(true, std::memory_order_release); }
 		// Once a frame.
 		void Step(const Guest& guest);
 
 	private:
+		std::atomic<bool> m_let_go{false};
 		u32 m_camera = 0;
 		float m_x = 0.0f;
 		float m_y = 0.0f;
@@ -91,4 +97,6 @@ namespace AVPE::NativeCameraInput
 	};
 	// EE thread, once a frame.
 	void KeepMoving();
+	// Any thread: ends what the last Move began.
+	void LetGo();
 } // namespace AVPE::NativeCameraInput

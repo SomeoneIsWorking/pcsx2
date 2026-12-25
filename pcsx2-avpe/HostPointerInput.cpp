@@ -102,6 +102,7 @@ namespace AVPE
 			.move_pointer = [](const float x, const float y) { return NativeInput::MoveAbsolute(x, y); },
 			.button_edge = [](const NativeInput::MouseButton button, const NativeInput::ButtonEdge edge, const NativeInput::SelectionMode selection) { return NativeInput::ApplyButtonEdge(button, edge, selection); },
 			.camera = [](const NativeCameraInput::Action action, const float x, const float y) { return NativeCameraInput::Apply(action, x, y); },
+			.let_go_camera = [] { NativeCameraInput::LetGo(); },
 			.zoom = [](const float steps) { NativeCameraOrbit::Process().Wheel(steps); },
 			.turn = [](const float left, const float up) { NativeCameraOrbit::Process().Turn(left, up); },
 			.straighten = [] { NativeCameraOrbit::Process().Straighten(); },
@@ -449,6 +450,7 @@ namespace AVPE
 		}
 		if (!m_mission_position.has_value())
 		{
+			EndScroll();
 			return;
 		}
 		const float band = m_guest.on_mission_hud() ? HudEdgeBand : EdgeBand;
@@ -461,13 +463,21 @@ namespace AVPE
 		if ((x == 0.0f && y == 0.0f) ||
 			m_guest.inspect_menu().status != NativeMenuInput::Status::MenuUnavailable)
 		{
+			EndScroll();
 			return;
 		}
+		m_scrolls = true;
 		const NativeCameraInput::Result result = m_guest.camera(NativeCameraInput::Action::Move, x, y);
 		if (!result.Succeeded() && result.status != NativeCameraInput::Status::CameraUnavailable)
 		{
 			lucent::warn("avpe-host-input", "edge scroll refused: {}", result.error);
 		}
+	}
+
+	void HostPointerInput::EndScroll()
+	{
+		if (std::exchange(m_scrolls, false))
+			m_guest.let_go_camera();
 	}
 
 	bool HostPointerInput::JumpToMinimapPointer()

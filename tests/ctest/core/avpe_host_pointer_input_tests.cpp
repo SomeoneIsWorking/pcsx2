@@ -53,6 +53,7 @@ namespace
 		std::vector<Edge> edges;
 		std::vector<std::pair<float, float>> pointer_moves;
 		std::vector<std::pair<float, float>> camera_moves;
+		int camera_stops = 0;
 		HostPointerInput input{Guest()};
 
 		HostPointerInput::Guest Guest()
@@ -106,6 +107,7 @@ namespace
 						result.status = on_minimap ? NativeCameraInput::Status::Success : NativeCameraInput::Status::OffMinimap;
 					}
 					return result; },
+				.let_go_camera = [this] { camera_stops++; },
 				.zoom = [this](const float steps) { zoomed += steps; },
 				.turn = [this](const float left, const float up) { turns.emplace_back(left, up); },
 				.straighten = [this] { straightened++; },
@@ -205,8 +207,10 @@ namespace
 		input.Tick();
 		input.Move(0.5f, 0.5f);
 		input.Tick();
+		input.Tick();
 		const std::vector<std::pair<float, float>> expected{{1.0f, 0.0f}, {-1.0f, -1.0f}};
 		EXPECT_EQ(camera_moves, expected);
+		EXPECT_EQ(camera_stops, 1);
 	}
 
 	TEST_F(HostPointerInputTest, EdgeScrollStopsOutsideTheWindowAndInMenus)
