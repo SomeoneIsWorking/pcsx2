@@ -347,10 +347,10 @@ namespace AVPE
 
 	std::optional<std::vector<TextureMaker::Colour>> TextureMaker::Enlarge(const Texture& texture, const std::function<bool()>& stop) const
 	{
-		const Frame frame{static_cast<s32>(texture.width), static_cast<s32>(texture.height), texture.repeats_across, texture.repeats_down};
+		const Frame frame{static_cast<s32>(texture.width), static_cast<s32>(texture.height), texture.use.repeats_across, texture.use.repeats_down};
 		std::vector<Colour> pixels = texture.pixels;
-		// The game also draws its ground textures whole, whatever alpha they hold.
-		if (IsCutOut(CountAlpha(pixels), pixels.size()))
+		// Ground is drawn whole, whatever alpha its texture holds, so only leaves lose what is under their clear parts.
+		if (texture.use.cut_out)
 			SpreadColours(&pixels, frame);
 		const size_t wide = static_cast<size_t>(texture.width) * Times;
 		std::vector<Colour> made(wide * texture.height * Times, pixels[0]);
@@ -456,7 +456,7 @@ namespace AVPE
 		// Packed, a soft alpha may come out one higher.
 		made.alpha = {(*least)[3], (*least)[3] == (*most)[3] ? (*most)[3] : static_cast<u8>(std::min((*most)[3] + 1, 255))};
 		const AlphaCounts counts = CountAlpha(*pixels);
-		const bool cut_out = IsCutOut(counts, pixels->size());
+		const bool cut_out = texture.use.cut_out && IsCutOut(counts, pixels->size());
 		const float cover = ShareAbove(counts, pixels->size(), LeafAlpha);
 		made.blocks.reserve(SizeOf(texture.width, texture.height));
 		std::vector<Colour> level = std::move(*pixels);

@@ -46,15 +46,21 @@ namespace AVPE::WorldTextureCache
 		return g_gs_renderer->PRIM->TME != 0 && g_gs_renderer->PRIM->FST == 0 && context.TEST.ZTE != 0 && context.TEST.ZTST >= ZTST_GEQUAL;
 	}
 
-	std::optional<std::string> NameOf(const GSTextureCache::HashCacheKey& key, const GSTextureCache::SourceRegion& region, const GSVector2i* const lod)
+	u32 UseOf(const GIFRegTEX0& TEX0, const GSTextureCache::SourceRegion& region, const GSVector2i* const lod)
 	{
 		if (!WorldTextures::Process().IsOn() || !g_gs_device->Features().bptc_textures || !IsWorldDraw())
+			return TextureUse::None;
+		if (region.HasX() || region.HasY() || (lod && lod->x != lod->y) || !TextureMaker::IsWorthIt(1u << TEX0.TW, 1u << TEX0.TH))
+			return TextureUse::None;
+		const GSDrawingContext& context = *g_gs_renderer->m_context;
+		return TextureUse::Of(context.CLAMP, context.TEST).Number();
+	}
+
+	std::optional<std::string> NameOf(const GSTextureCache::HashCacheKey& key)
+	{
+		if (key.world_use == TextureUse::None)
 			return std::nullopt;
-		const u32 width = 1u << key.TEX0.TW;
-		const u32 height = 1u << key.TEX0.TH;
-		if (region.HasX() || region.HasY() || (lod && lod->x != lod->y) || !TextureMaker::IsWorthIt(width, height))
-			return std::nullopt;
-		return fmt::format("{:016x}-{:016x}-{}x{}", key.TEX0Hash, key.CLUTHash, width, height);
+		return fmt::format("{:016x}-{:016x}-{}x{}-{}", key.TEX0Hash, key.CLUTHash, 1u << key.TEX0.TW, 1u << key.TEX0.TH, key.world_use);
 	}
 
 	GSTexture* Find(const std::string& name, std::pair<u8, u8>* const alpha)
@@ -80,8 +86,8 @@ namespace AVPE::WorldTextureCache
 		GSLocalMemory& memory = g_gs_renderer->m_mem;
 		psm.rtx(memory, memory.GetOffset(TEX0.TBP0, TEX0.TBW, TEX0.PSM), blocks, read.get(), static_cast<int>(pitch), TEXA);
 
-		const GIFRegCLAMP& clamp = g_gs_renderer->m_context->CLAMP;
-		TextureMaker::Texture texture{.width = static_cast<u32>(whole.z), .height = static_cast<u32>(whole.w), .pixels = {}, .repeats_across = clamp.WMS == CLAMP_REPEAT, .repeats_down = clamp.WMT == CLAMP_REPEAT};
+		const GSDrawingContext& context = *g_gs_renderer->m_context;
+		TextureMaker::Texture texture{.width = static_cast<u32>(whole.z), .height = static_cast<u32>(whole.w), .pixels = {}, .use = TextureUse::Of(context.CLAMP, context.TEST)};
 		texture.pixels.resize(static_cast<size_t>(texture.width) * texture.height);
 		for (u32 row = 0; row < texture.height; row++)
 			std::memcpy(texture.pixels.data() + static_cast<size_t>(row) * texture.width, read.get() + static_cast<size_t>(row) * pitch, texture.width * sizeof(u32));

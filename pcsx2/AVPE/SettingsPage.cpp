@@ -377,12 +377,12 @@ namespace AVPE
 			const PlayerSetting setting = *targets[index].setting;
 			if (chosen)
 				draw->AddRectFilled({at.left, at.top + 1.0f * s}, {at.right, at.bottom - 1.0f * s}, theme.hot, 4.0f * s);
-			const bool counts = m_settings.IsOn(PlayerSetting::Look) || !PlayerSettings::BelongsToLook(setting);
+			const bool counts = m_settings.IsPossible(setting) && (m_settings.IsOn(PlayerSetting::Look) || !PlayerSettings::BelongsToLook(setting));
 			const float y = at.top + (RowHeight - TextSize) * 0.5f * s;
 			page.Text(draw, font, at.left + Inset * s, y, TextSize, chosen ? theme.lit : counts ? theme.text :
 																								  theme.dim,
 				std::string(PlayerSettings::Title(setting)));
-			const std::string value = PlayerSettings::Label(setting, m_settings.ValueOf(setting));
+			const std::string value = m_settings.Shown(setting);
 			const float left = at.right - ValueWidth * s;
 			page.Text(draw, font, (left + at.right - page.TextWidth(font, TextSize, value)) * 0.5f, y, TextSize, counts ? theme.price : theme.dim, value);
 			const float middle = (at.top + at.bottom) * 0.5f;
@@ -393,7 +393,7 @@ namespace AVPE
 			draw->AddTriangleFilled({back + tall * 0.6f, middle - tall}, {back + tall * 0.6f, middle + tall}, {back - tall * 0.6f, middle}, arrow);
 			draw->AddTriangleFilled({on - tall * 0.6f, middle - tall}, {on + tall * 0.6f, middle}, {on - tall * 0.6f, middle + tall}, arrow);
 		}
-		const std::string advice(choice < PlayerSettings::Count ? PlayerSettings::Advice(static_cast<PlayerSetting>(choice)) : "Gives every setting here its first value.");
+		const std::string advice(choice < PlayerSettings::Count ? m_settings.Advice(static_cast<PlayerSetting>(choice)) : "Gives every setting here its first value.");
 		page.Text(draw, font, page.area.left + (Inset + Inset) * s, targets.back().area.top + (ButtonHeight - AdviceSize) * 0.5f * s, AdviceSize, theme.dim, advice);
 	}
 

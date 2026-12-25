@@ -14,11 +14,13 @@
 #include <iterator>
 #include <numbers>
 #include <numeric>
+#include <set>
 
 namespace
 {
 	using AVPE::PictureNetwork;
 	using AVPE::TextureMaker;
+	using AVPE::TextureUse;
 	using AVPE::WorldTextures;
 	using AVPE::BlockCompression::Colour;
 
@@ -141,12 +143,80 @@ namespace
 		TextureMaker::Texture texture{.width = 16, .height = 16, .pixels = {}};
 		for (u32 at = 0; at < 256; at++)
 			texture.pixels.push_back(at % 16 < 8 ? Colour{20, 90, 20, 128} : Colour{255, 0, 255, 0});
+		texture.use.cut_out = true;
 		const std::vector<Colour> made = Maker().Enlarge(texture, Never).value();
 		for (const Colour& pixel : made)
 		{
 			if (pixel[3] != 0)
 				EXPECT_LE(pixel[0], 24);
 		}
+	}
+
+	TEST(TextureMaker, GroundKeepsWhatIsUnderItsClearParts)
+	{
+		// A patch, solid in the middle and clear around. The game also draws it whole.
+		constexpr u32 Side = 64;
+		TextureMaker::Texture patch = Waves(Side);
+		TextureMaker::Texture whole = patch;
+		for (u32 at = 0; at < patch.pixels.size(); at++)
+		{
+			const bool inside = at % Side >= 16 && at % Side < 48 && at / Side >= 16 && at / Side < 48;
+			patch.pixels[at][3] = inside ? 128 : 0;
+		}
+		const std::vector<Colour> made = Maker().Enlarge(patch, Never).value();
+		const std::vector<Colour> as_whole = Maker().Enlarge(whole, Never).value();
+		for (size_t at = 0; at < made.size(); at++)
+			ASSERT_TRUE(std::equal(made[at].begin(), made[at].begin() + 3, as_whole[at].begin())) << at;
+	}
+
+	TEST(TextureUse, OneTextureUsedInTwoWaysIsTwo)
+	{
+		GIFRegCLAMP repeats{};
+		GIFRegCLAMP ends{};
+		ends.WMS = CLAMP_CLAMP;
+		ends.WMT = CLAMP_CLAMP;
+		GIFRegTEST leaves{};
+		leaves.ATE = 1;
+		leaves.ATST = ATST_GREATER;
+		leaves.AREF = AVPE::LeafEdges::Half;
+		leaves.AFAIL = AFAIL_FB_ONLY;
+		std::set<u32> numbers{TextureUse::None};
+		for (const GIFRegCLAMP& clamp : {repeats, ends})
+			for (const GIFRegTEST& test : {GIFRegTEST{}, leaves})
+				numbers.insert(TextureUse::Of(clamp, test).Number());
+		EXPECT_EQ(numbers.size(), 5u);
+	}
+
+	TEST(TextureMaker, OnlyWhatRepeatsTakesFromTheOtherSide)
+	{
+		// Dark on the left, bright on the right.
+		TextureMaker::Texture texture{.width = 32, .height = 32, .pixels = {}};
+		for (u32 at = 0; at < 32 * 32; at++)
+			texture.pixels.push_back(at % 32 < 16 ? Colour{20, 20, 20, 128} : Colour{220, 220, 220, 128});
+		const auto left_side = [&texture] {
+			const std::vector<Colour> made = Maker().Enlarge(texture, Never).value();
+			return made[static_cast<size_t>(64) * 128][0];
+		};
+		const int repeating = left_side();
+		texture.use.repeats_across = false;
+		EXPECT_GT(repeating, left_side());
+	}
+
+	TEST(WorldTextures, WhatAnotherVersionKeptGoes)
+	{
+		const std::filesystem::path folder = AVPE_TEST_SCRATCH_ROOT "/world-textures-of-old";
+		std::filesystem::remove_all(folder);
+		const std::string now = std::to_string(WorldTextures::Version);
+		for (const std::string& name : {std::string("3"), now, std::string("the-players")})
+		{
+			std::filesystem::create_directories(folder / name);
+			std::ofstream(folder / name / "a.tex") << "a";
+		}
+		WorldTextures textures;
+		textures.Use(folder.string(), AVPE_TEST_RESOURCES "/avpe/picture-network.dat");
+		EXPECT_FALSE(std::filesystem::exists(folder / "3"));
+		EXPECT_TRUE(std::filesystem::exists(folder / now / "a.tex"));
+		EXPECT_TRUE(std::filesystem::exists(folder / "the-players" / "a.tex"));
 	}
 
 	TEST(WorldTextures, AFileComesBackAsItWasAndADamagedOneDoesNot)

@@ -263,4 +263,19 @@ namespace
 		settings.Choose(PlayerSetting::Look, 1);
 		EXPECT_EQ(settings.InForce(PlayerSetting::TextureFilter), 2u);
 	}
+
+	TEST(PlayerSettings, WithoutVulkanLightAndMistSayWhatTheyNeedAndKeepTheirChoice)
+	{
+		PlayerSettings settings;
+		EXPECT_EQ(settings.Shown(PlayerSetting::Light), "On");
+		settings.CanLight(false);
+		for (const PlayerSetting setting : {PlayerSetting::Light, PlayerSetting::SoftMist})
+		{
+			EXPECT_EQ(settings.Shown(setting), "Needs Vulkan");
+			EXPECT_NE(settings.Advice(setting).find("Vulkan"), std::string_view::npos);
+			settings.Turn(setting, true);
+			EXPECT_TRUE(settings.IsOn(setting));
+		}
+		EXPECT_EQ(settings.Shown(PlayerSetting::FinerTextures), "On");
+	}
 } // namespace

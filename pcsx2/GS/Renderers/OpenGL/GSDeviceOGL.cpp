@@ -1711,6 +1711,7 @@ std::string GSDeviceOGL::GetPSSource(const PSSelector& sel)
 		+ fmt::format("#define PS_AA1 {}\n", static_cast<u32>(sel.aa1))
 		+ fmt::format("#define PS_ABE {}\n", sel.abe)
 		+ fmt::format("#define PS_ANISOTROPIC_FILTERING {}\n", sel.sw_aniso)
+		+ fmt::format("#define PS_LEAF_EDGES {}\n", sel.leaf_edges)
 		+ fmt::format("#define PS_ROV_COLOR {}\n", 0)
 		+ fmt::format("#define PS_ROV_DEPTH {}\n", 0)
 	;

@@ -35,7 +35,9 @@ namespace AVPE
 		static inline constexpr u32 DefProfileOffset = 0x100;
 		static inline constexpr u32 DefRevisionOffset = 0x108;
 		static inline constexpr u32 DefDataSizeOffset = 0x110;
-		// CGameStats: set once the mission is won or lost. What GPauseHandler asks before it pauses.
+		// CGameStats: set once the mission is won.
+		static inline constexpr u32 MissionWonAddress = Symbol::AvPGameStats + 4;
+		// Set once the mission is won or lost. What GPauseHandler asks before it pauses.
 		static inline constexpr u32 MissionOverAddress = Symbol::AvPGameStats + 5;
 		static inline constexpr u32 HudBusyOffset = 0x290;
 
@@ -49,7 +51,7 @@ namespace AVPE
 		// Of the profile in use.
 		static std::vector<SaveSlots::Save> SavesOfProfile(const Read& read);
 		// The menus from which a load leaves nothing half done; the saves' own lists are not among them.
-		static bool LoadsFrom(const NativeMenuInput::Result& menu, bool in_mission);
+		static bool LoadsFrom(const NativeMenuInput::Result& menu, bool in_mission, bool won);
 
 		enum class Outcome : u8
 		{

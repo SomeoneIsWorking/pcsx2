@@ -73,7 +73,9 @@ namespace AVPE
 			m_light.store(light, std::memory_order_relaxed);
 			m_soft_mist.store(soft_mist, std::memory_order_relaxed);
 		}
-		// How many of these looks the player has on.
+		// Whether the graphics system can draw them.
+		void SetPossible(const bool possible) { m_possible.store(possible, std::memory_order_relaxed); }
+		// How many of these looks the player has on, 0 when they cannot be drawn.
 		int Looks() const;
 		bool IsOn() const { return Looks() > 0; }
 		// So many of them go while the graphics card is too slow for them, the dearest first. What the player chose stays.
@@ -102,6 +104,7 @@ namespace AVPE
 		void PutShade();
 		void PutGlow();
 
+		std::atomic<bool> m_possible{true};
 		std::atomic<bool> m_light{false};
 		std::atomic<bool> m_soft_mist{false};
 		std::atomic<bool> m_light_gives_way{false};

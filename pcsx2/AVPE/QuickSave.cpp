@@ -133,13 +133,11 @@ namespace AVPE
 		return m_played >= AutosaveInterval;
 	}
 
-	bool QuickSave::LoadsFrom(const NativeMenuInput::Result& menu, const bool in_mission)
+	bool QuickSave::LoadsFrom(const NativeMenuInput::Result& menu, const bool in_mission, const bool won)
 	{
-		if (menu.status == NativeMenuInput::Status::MenuUnavailable)
-			return in_mission;
-		// Over a mission that is won or lost.
-		if (menu.menu_vtable == NativeMenuInput::ContinueMessageVtable)
-			return in_mission;
+		// The message that a mission is over lies over the mission. The game notes a win only after it.
+		if (menu.status == NativeMenuInput::Status::MenuUnavailable || menu.menu_vtable == NativeMenuInput::ContinueMessageVtable)
+			return in_mission && !won;
 		constexpr std::array Menus{Symbol::__vt__9GMainMenu, Symbol::__vt__10GPauseMenu, Symbol::__vt__15GMissionEndMenu};
 		return menu.Succeeded() && std::ranges::find(Menus, menu.menu_vtable) != Menus.end();
 	}
@@ -252,7 +250,7 @@ namespace AVPE
 			u32 hud = 0;
 			u32 profile = 0;
 			u32 shell = 0;
-			accepted = HasProfile(read) && read.word(HudInstance, &hud) && LoadsFrom(menu, read.is_object(hud)) &&
+			accepted = HasProfile(read) && read.word(HudInstance, &hud) && LoadsFrom(menu, read.is_object(hud), !IsByteClear(read, MissionWonAddress)) &&
 			           read.word(ProfileInstance, &profile) && read.is_address(profile) && read.word(ShellInstance, &shell) && read.is_address(shell) &&
 			           transaction.QueueDeferredInOrder(LoadCalls(profile, SaveSlots::ForQuickSave(SavesOfProfile(read)), shell, &m_outcome, read)).Accepted();
 		});

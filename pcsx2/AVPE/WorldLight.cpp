@@ -217,6 +217,8 @@ namespace AVPE
 
 	int WorldLight::Looks() const
 	{
+		if (!m_possible.load(std::memory_order_relaxed))
+			return 0;
 		return (m_light.load(std::memory_order_relaxed) ? 1 : 0) + (m_soft_mist.load(std::memory_order_relaxed) ? 1 : 0);
 	}
 

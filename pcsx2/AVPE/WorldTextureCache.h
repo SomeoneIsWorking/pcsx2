@@ -15,8 +15,10 @@ namespace AVPE::WorldTextureCache
 	// letters and panels among it, is neither.
 	bool IsWorldDraw();
 
-	// The name of a texture that may be made finer; nothing for all others.
-	std::optional<std::string> NameOf(const GSTextureCache::HashCacheKey& key, const GSTextureCache::SourceRegion& region, const GSVector2i* lod);
+	// The number of the use the draw at hand makes of a texture that may be made finer; TextureUse::None for all others.
+	u32 UseOf(const GIFRegTEX0& TEX0, const GSTextureCache::SourceRegion& region, const GSVector2i* lod);
+	// Its name, by what is in it and how it is used; nothing without a use.
+	std::optional<std::string> NameOf(const GSTextureCache::HashCacheKey& key);
 	// The finer texture an earlier play made.
 	GSTexture* Find(const std::string& name, std::pair<u8, u8>* alpha);
 	// Has it made; the game's own is shown until then.

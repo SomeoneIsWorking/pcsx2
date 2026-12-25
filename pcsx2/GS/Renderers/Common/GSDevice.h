@@ -802,6 +802,8 @@ struct alignas(16) GSHWDrawConfig
 				// AVP:E's world: relief from the texture, and mist that fades where something stands in it.
 				u32 world_relief : 1;
 				u32 world_mist : 1;
+				// Its leaves, whose edges are one pixel wide.
+				u32 leaf_edges : 1;
 			};
 
 			struct
@@ -1506,6 +1508,8 @@ protected:
 	// AVP:E's passes over the 3D world; false on a device without them.
 public:
 	virtual bool PrepareWorldPasses() { return false; }
+	// Whether it has them, without preparing them.
+	virtual bool HasWorldPasses() const { return false; }
 	virtual void RunWorldPass(AVPE::WorldPass pass, std::span<GSTexture* const> pictures, GSTexture* target, const AVPE::WorldConstants& constants) {}
 
 protected:

@@ -29,7 +29,7 @@ namespace AVPE
 
 	public:
 		// A change of what is made, or how it is kept, needs a new number.
-		static inline constexpr u32 Version = 3;
+		static inline constexpr u32 Version = 4;
 		static inline constexpr size_t MostGraphicsMemory = 512u * 1024 * 1024;
 
 		struct Finished
@@ -40,7 +40,7 @@ namespace AVPE
 
 		~WorldTextures();
 
-		// Any thread. The file is the network's.
+		// Any thread. The file is the network's. What another version kept in the folder goes.
 		void Use(const std::string& folder, std::string network_file);
 		void TurnOn(bool on) { m_on.store(on, std::memory_order_relaxed); }
 		bool IsOn() const { return m_on.load(std::memory_order_relaxed) && m_can.load(std::memory_order_relaxed); }
@@ -83,6 +83,8 @@ namespace AVPE
 
 		std::string PathOf(const std::string& name) const;
 		void Work();
+		// Read by the first worker that needs it.
+		std::shared_ptr<const TextureMaker> Maker();
 
 		std::atomic<bool> m_on{false};
 		std::atomic<bool> m_can{false};
@@ -93,6 +95,7 @@ namespace AVPE
 		std::set<std::string> m_asked;
 		bool m_was_on = false;
 
+		// The GS thread takes it in each frame: held for moments only.
 		std::mutex m_mutex;
 		std::condition_variable m_wake;
 		std::deque<Job> m_jobs;
@@ -100,6 +103,8 @@ namespace AVPE
 		Clock::time_point m_first_asked;
 		Clock::time_point m_last_asked;
 		std::vector<Finished> m_finished;
+		// Workers alone. Reading the network takes longer than a frame has.
+		std::mutex m_maker_mutex;
 		std::shared_ptr<const TextureMaker> m_maker;
 		std::vector<std::thread> m_workers;
 		std::atomic<bool> m_stop{false};
