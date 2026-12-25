@@ -2238,6 +2238,9 @@ bool GSDeviceVK::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
 		return false;
 
 	InitializeState();
+	// Their first use is in the middle of the game.
+	PrepareWorldPasses();
+	StartPreparedPipelines();
 	return true;
 }
 
@@ -4776,6 +4779,7 @@ bool GSDeviceVK::DoCAS(
 
 void GSDeviceVK::DestroyResources()
 {
+	StopPreparedPipelines();
 	DestroyWorldPasses();
 	if (m_tfx_ubo_descriptor_set != VK_NULL_HANDLE)
 		FreePersistentDescriptorSet(m_tfx_ubo_descriptor_set);
@@ -4919,6 +4923,16 @@ VkShaderModule GSDeviceVK::GetTFXVertexShader(GSHWDrawConfig::VSSelector sel)
 	if (it != m_tfx_vertex_shaders.end())
 		return it->second;
 
+	VkShaderModule mod = g_vulkan_shader_cache->GetVertexShader(TFXVertexSource(sel));
+	if (mod)
+		Vulkan::SetObjectName(m_device, mod, "TFX Vertex %08X", sel.key);
+
+	m_tfx_vertex_shaders.emplace(sel.key, mod);
+	return mod;
+}
+
+std::string GSDeviceVK::TFXVertexSource(const GSHWDrawConfig::VSSelector sel) const
+{
 	std::stringstream ss;
 	AddShaderHeader(ss);
 	AddShaderStageMacro(ss, true, false, false);
@@ -4929,13 +4943,7 @@ VkShaderModule GSDeviceVK::GetTFXVertexShader(GSHWDrawConfig::VSSelector sel)
 	AddMacro(ss, "VS_EXPAND", static_cast<int>(sel.expand));
 	AddMacro(ss, "VS_PROVOKING_VERTEX_LAST", static_cast<int>(m_features.provoking_vertex_last));
 	ss << m_tfx_source;
-
-	VkShaderModule mod = g_vulkan_shader_cache->GetVertexShader(ss.str());
-	if (mod)
-		Vulkan::SetObjectName(m_device, mod, "TFX Vertex %08X", sel.key);
-
-	m_tfx_vertex_shaders.emplace(sel.key, mod);
-	return mod;
+	return ss.str();
 }
 
 VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector& sel)
@@ -4944,6 +4952,16 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
 	if (it != m_tfx_fragment_shaders.end())
 		return it->second;
 
+	VkShaderModule mod = g_vulkan_shader_cache->GetFragmentShader(TFXFragmentSource(sel));
+	if (mod)
+		Vulkan::SetObjectName(m_device, mod, "TFX Fragment %016" PRIX64 "_%016" PRIX64, sel.key_hi, sel.key_lo);
+
+	m_tfx_fragment_shaders.emplace(sel, mod);
+	return mod;
+}
+
+std::string GSDeviceVK::TFXFragmentSource(const GSHWDrawConfig::PSSelector& sel) const
+{
 	std::stringstream ss;
 	AddShaderHeader(ss);
 	AddShaderStageMacro(ss, false, false, true);
@@ -5013,16 +5031,19 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
 	AddMacro(ss, "PS_ROV_COLOR", sel.rov_color);
 	AddMacro(ss, "PS_ROV_DEPTH", static_cast<u32>(sel.rov_depth));
 	ss << m_tfx_source;
-
-	VkShaderModule mod = g_vulkan_shader_cache->GetFragmentShader(ss.str());
-	if (mod)
-		Vulkan::SetObjectName(m_device, mod, "TFX Fragment %016" PRIX64 "_%016" PRIX64, sel.key_hi, sel.key_lo);
-
-	m_tfx_fragment_shaders.emplace(sel, mod);
-	return mod;
+	return ss.str();
 }
 
-VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
+GSHWDrawConfig::PSSelector GSDeviceVK::FragmentSelector(const PipelineSelector& p)
+{
+	GSHWDrawConfig::PSSelector pps{p.ps};
+	// disable blending when colours are masked
+	if (!p.bs.IsEffective(p.cms))
+		pps.no_color1 = true;
+	return pps;
+}
+
+VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p, const VkShaderModule vs, const VkShaderModule fs) const
 {
 	static constexpr std::array<VkPrimitiveTopology, 3> topology_lookup = {{
 		VK_PRIMITIVE_TOPOLOGY_POINT_LIST, // Point
@@ -5031,16 +5052,9 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
 	}};
 
 	GSHWDrawConfig::BlendState pbs{p.bs};
-	GSHWDrawConfig::PSSelector pps{p.ps};
 	if (!p.bs.IsEffective(p.cms))
-	{
-		// disable blending when colours are masked
 		pbs = {};
-		pps.no_color1 = true;
-	}
 
-	VkShaderModule vs = GetTFXVertexShader(p.vs);
-	VkShaderModule fs = GetTFXFragmentShader(pps);
 	if (vs == VK_NULL_HANDLE || fs == VK_NULL_HANDLE)
 		return VK_NULL_HANDLE;
 
@@ -5155,7 +5169,10 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
 	if (it != m_tfx_pipelines.end())
 		return it->second;
 
-	VkPipeline pipeline = CreateTFXPipeline(p);
+	if (const std::optional<VkPipeline> prepared = FindPreparedPipeline(p))
+		return *prepared;
+
+	VkPipeline pipeline = CreateTFXPipeline(p, GetTFXVertexShader(p.vs), GetTFXFragmentShader(FragmentSelector(p)));
 	m_tfx_pipelines.emplace(p, pipeline);
 	return pipeline;
 }

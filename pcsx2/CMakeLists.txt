@@ -188,6 +188,8 @@ set(pcsx2Sources
 	AVPE/PictureNetwork.cpp
 	AVPE/BlockCompression.cpp
 	AVPE/TextureMaker.cpp
+	AVPE/BackgroundThread.cpp
+	AVPE/PreparedPipelines.cpp
 	AVPE/WorldCamera.cpp
 	AVPE/WorldLight.cpp
 	AVPE/WorldLightDraws.cpp
@@ -755,6 +757,7 @@ if(USE_VULKAN)
 	list(APPEND pcsx2GSSources
 		GS/Renderers/Vulkan/GSDeviceVK.cpp
 		GS/Renderers/Vulkan/GSDeviceVKWorld.cpp
+		GS/Renderers/Vulkan/GSDeviceVKPrepared.cpp
 		GS/Renderers/Vulkan/GSTextureVK.cpp
 		GS/Renderers/Vulkan/vk_mem_alloc.cpp
 		GS/Renderers/Vulkan/VKBuilders.cpp

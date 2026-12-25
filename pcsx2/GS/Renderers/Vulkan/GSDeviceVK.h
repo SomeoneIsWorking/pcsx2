@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "AVPE/PreparedPipelines.h"
 #include "GS/Renderers/Common/GSDevice.h"
 #include "GS/GSVector.h"
 #include "GS/Renderers/Vulkan/GSTextureVK.h"
@@ -19,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -371,6 +373,8 @@ public:
 		__fi bool IsTestingAndSamplingDepth() const { return ((feedback_loop_flags & (FeedbackLoopFlag_ReadDepth | FeedbackLoopFlag_ReadAndWriteDepth)) != 0); }
 	};
 	static_assert(sizeof(PipelineSelector) == 32, "Pipeline selector is 32 bytes");
+	// The mark of this layout in the list of known pipelines.
+	static u64 PreparedLayout();
 
 	struct PipelineSelectorHash
 	{
@@ -491,6 +495,15 @@ private:
 	bool CompileWorldPass(AVPE::WorldPass pass);
 	void DestroyWorldPasses();
 
+	// AVP:E: pipelines built before they are needed.
+	AVPE::PreparedPipelines m_prepared_pipelines;
+	void StartPreparedPipelines();
+	void StopPreparedPipelines();
+	bool CanPrepare(const PipelineSelector& p) const;
+	VkPipeline PreparePipeline(const PipelineSelector& p) const;
+	// The pipeline, or a plainer one while it is built; nothing when it has to be built here and now.
+	std::optional<VkPipeline> FindPreparedPipeline(const PipelineSelector& p);
+
 	GSHWDrawConfig::VSConstantBuffer m_vs_cb_cache;
 	GSHWDrawConfig::PSConstantBuffer m_ps_cb_cache;
 	GSHWDrawConfig::VSPushConstants m_vs_pc_cache;
@@ -515,9 +528,12 @@ private:
 	VkSampler GetSampler(GSHWDrawConfig::SamplerSelector ss);
 	void ClearSamplerCache() final;
 
+	std::string TFXVertexSource(GSHWDrawConfig::VSSelector sel) const;
+	std::string TFXFragmentSource(const GSHWDrawConfig::PSSelector& sel) const;
 	VkShaderModule GetTFXVertexShader(GSHWDrawConfig::VSSelector sel);
 	VkShaderModule GetTFXFragmentShader(const GSHWDrawConfig::PSSelector& sel);
-	VkPipeline CreateTFXPipeline(const PipelineSelector& p);
+	static GSHWDrawConfig::PSSelector FragmentSelector(const PipelineSelector& p);
+	VkPipeline CreateTFXPipeline(const PipelineSelector& p, VkShaderModule vs, VkShaderModule fs) const;
 	VkPipeline GetTFXPipeline(const PipelineSelector& p);
 
 	VkShaderModule GetUtilityVertexShader(const std::string& source, const char* replace_main);
