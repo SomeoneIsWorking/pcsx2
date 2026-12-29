@@ -6,6 +6,8 @@
 #include "AVPE/NativeProfileName.h"
 
 #include <ctime>
+#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,6 +51,16 @@ namespace AVPE
 		static u32 ForQuickSave(const std::vector<Save>& saves);
 		// A free one, until there are as many as there may be; then the oldest of them.
 		static u32 ForAutosave(const std::vector<Save>& saves);
+
+		struct Level
+		{
+			std::string file;
+			std::string short_name; // "M4", "A1", "P2", and "MT1" for a tutorial
+		};
+		// Of the game's own list, the first that is meant.
+		static std::optional<Level> FindLevel(const NativeInputCallbacks::Access& read, const std::function<bool(const Level&)>& is_meant);
+		// The short name of the level that runs; empty in the menus.
+		static std::string RunningLevel(const NativeInputCallbacks::Access& read);
 
 		// "Marine 1" for "M01/background.tbd"; empty for a tutorial. The numbers in the names of the files are not the missions'.
 		static std::string MissionName(const NativeInputCallbacks::Access& read);

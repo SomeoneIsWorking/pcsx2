@@ -136,6 +136,7 @@ set(pcsx2Sources
 	AVPE/NativePromptTrace.cpp
 	AVPE/PresentedDisplay.cpp
 	AVPE/QuickSave.cpp
+	AVPE/GameCommands.cpp
 	AVPE/SaveSlots.cpp
 	AVPE/NativePromptRoute.cpp
 	AVPE/NativeMeshBoundsTrace.cpp

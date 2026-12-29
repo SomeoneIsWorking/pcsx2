@@ -62,6 +62,8 @@ namespace AVPE
 		// CPU thread, once a field: whether to run without a limit, when that changes.
 		std::optional<bool> Field();
 		bool IsFast() const { return m_fast; }
+		// CPU thread: a level is loaded, or its briefing waits for the player.
+		bool IsLoadingLevel() const { return m_level; }
 
 		// From power-on to the first film or menu the game itself shows nothing.
 		bool IsStarting() const { return m_enabled.load(std::memory_order_relaxed) && !m_started.load(std::memory_order_relaxed); }

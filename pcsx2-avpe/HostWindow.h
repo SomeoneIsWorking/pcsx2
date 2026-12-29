@@ -15,6 +15,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -44,6 +45,8 @@ namespace AVPE
 
 		// The game's thread, once a frame: what the player did since the last one, and what the port has to do in the game.
 		void StepInput();
+		// Any thread: done on the game's thread among the player's keys, in their order.
+		void Do(std::function<void()> work);
 
 	public Q_SLOTS:
 		std::optional<WindowInfo> AcquireRenderWindow(

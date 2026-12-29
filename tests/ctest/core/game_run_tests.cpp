@@ -1,21 +1,22 @@
 // SPDX-FileCopyrightText: 2026 AVPE contributors
 // SPDX-License-Identifier: GPL-3.0+
 
-// The game itself, played by steps from a file, to hold one computer's run against another's. Never on a hosted
+// The game itself on its way to one place and some seconds there, to hold one computer's run against another's. Never on a hosted
 // computer: it needs the player's disc.
 //
-// AVPE_TEST_DISC names the disc, AVPE_TEST_STEPS the steps, one a line, with the console's frame it is due at:
+// It is brought there by commands (AVPE/GameCommands.h), each given once the game says that it takes it, and its frames are counted
+// from there on. Where it did not get there in three minutes it says what the game showed last.
 //
-//     120 pad cross start    these buttons are down from now on; none for none of them
-//     200-900/60 tap start   pressed at frame 200, 260 and so on; any step can be repeated so
-//     300 picture title      title.png, of the next picture shown; p300.png where it has no name
-//     300 memory title       title.bin, the main processor's memory
-//     400 keep title         title.p2s, the console as it is; 'back title' goes on from there
-//     500 save / 900 load    the port's quick save and quick load
-//     1000 end
+// AVPE_TEST_DISC names the disc. AVPE_TEST_LEVEL=M1 is the level; without one the frames are counted from the start, as the console
+// ROM alone wants it, which needs no player's disc.
+// AVPE_TEST_LOAD=1 loads the quick save of the profile in console/saves, once the level runs.
+// AVPE_TEST_SAVE=1 makes a quick save there and loads it.
+// AVPE_TEST_PROFILE names the profile, else "Test", which is made where there is none.
+// AVPE_TEST_FRAMES says how many frames are counted, else 1800.
+// AVPE_TEST_BATTLES=1 looks at the last battle every 150 frames, so that a fight stays in the picture: work for the graphics.
 //
 // AVPE_TEST_CLOCK=device runs the game as the program does, at 60 frames and as fast as the computer's processor is; else at 30
-// by the PS2's clock, the same each time.
+// by the PS2's clock, the same each time up to a quick save or load, whose steps go by the computer's clock.
 // AVPE_TEST_SCALE=3 draws on the graphics card at that many times the PS2's resolution; else in software.
 // AVPE_TEST_RENDERER=metal draws by Metal on a Mac, not through MoltenVK.
 // AVPE_TEST_LOOK=1 puts light and soft mist on the world, which only Vulkan can. Without 0 plants are as light as their ground.
@@ -29,6 +30,7 @@
 
 #include "pcsx2/AVPE/DecorFog.h"
 #include "pcsx2/AVPE/FramePace.h"
+#include "pcsx2/AVPE/GameCommands.h"
 #include "pcsx2/AVPE/GuestClock.h"
 #include "pcsx2/AVPE/LoadPace.h"
 #include "pcsx2/AVPE/NativeSaveCalls.h"
@@ -39,9 +41,6 @@
 #include "pcsx2/Memory.h"
 #include "pcsx2/PerformanceMetrics.h"
 #include "pcsx2/R5900.h"
-#include "pcsx2/SIO/Pad/Pad.h"
-#include "pcsx2/SIO/Pad/PadDualshock2.h"
-#include "pcsx2/VMManager.h"
 #ifdef __APPLE__
 #include "pcsx2-avpe/RenderScale.h"
 #endif
@@ -59,67 +58,15 @@
 #endif
 
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 namespace
 {
-	struct Step
-	{
-		u32 frame;
-		std::string name;
-		std::vector<std::string> words;
-	};
-
-	std::vector<Step> ReadSteps(const char* const file)
-	{
-		constexpr u32 TapLength = 6; // frames
-		std::vector<Step> steps;
-		std::ifstream lines(file);
-		for (std::string line; std::getline(lines, line);)
-		{
-			std::istringstream words(line);
-			u32 frame = 0;
-			if (!(words >> frame))
-				continue;
-			u32 last = frame, every = 1;
-			char mark = 0;
-			if (words.peek() == '-')
-				words >> mark >> last >> mark >> every;
-			Step step;
-			words >> step.name;
-			for (std::string word; words >> word;)
-				step.words.push_back(word);
-			for (step.frame = frame; step.frame <= last; step.frame += std::max(every, 1u))
-			{
-				steps.push_back(step);
-				if (step.name != "tap")
-					continue;
-				steps.back().name = "pad";
-				steps.push_back({step.frame + TapLength, "pad", {}});
-			}
-		}
-		std::ranges::stable_sort(steps, {}, &Step::frame);
-		return steps;
-	}
-
-	void HoldButtons(const std::vector<std::string>& names)
-	{
-		// In the order of PadDualshock2::Inputs.
-		constexpr std::array all = {"up", "right", "down", "left", "triangle", "circle", "cross", "square", "select", "start", "l1",
-			"l2", "r1", "r2", "l3", "r3", "analog", "pressure", "lup", "lright", "ldown", "lleft"};
-		for (u32 i = 0; i < all.size(); i++)
-			Pad::SetControllerState(0, i, std::ranges::find(names, all[i]) != names.end() ? 1.0f : 0.0f);
-	}
-
 	bool Is(const char* const variable, const std::string_view value)
 	{
 		const char* const chosen = std::getenv(variable);
@@ -215,30 +162,89 @@ namespace
 		return sum;
 	}
 
-	// False ends the run.
-	bool Take(const Step& step)
+	std::string ValueOf(const char* const variable, const char* const otherwise)
 	{
-		const std::string name = step.words.empty() ? "p" + std::to_string(step.frame) : step.words[0];
-		if (step.name == "pad")
-			HoldButtons(step.words);
-		else if (step.name == "picture")
-			WholeConsole::TakePicture(std::filesystem::absolute(name + ".png"));
-		else if (step.name == "memory")
-			std::ofstream(name + ".bin", std::ios::binary).write(reinterpret_cast<const char*>(eeMem->Main), Ps2MemSize::MainRam);
-		else if (step.name == "keep")
-			VMManager::SaveState((name + ".p2s").c_str(), false, false, [](const std::string& error) { ADD_FAILURE() << error; });
-		else if (step.name == "back")
-			EXPECT_TRUE(VMManager::LoadState((name + ".p2s").c_str()));
-		else if (step.name == "save")
-			AVPE::QuickSave::Process().Save();
-		else if (step.name == "load")
-			AVPE::QuickSave::Process().Load();
-		else if (step.name == "end")
-			return false;
-		else
-			ADD_FAILURE() << "no such step: " << step.name;
-		return true;
+		const char* const chosen = std::getenv(variable);
+		return chosen && *chosen ? chosen : otherwise;
 	}
+
+	// From the start to the place where the frames count.
+	class Way
+	{
+	public:
+		using Commands = AVPE::GameCommands;
+		using Screen = Commands::Screen;
+
+		// Once a frame. Whether the game is there.
+		bool Step(const u32 frame)
+		{
+			if (m_there || m_level.empty())
+				return true;
+			const Commands::State state = Commands::See();
+			if (state.screen != std::exchange(m_screen, state.screen))
+			{
+				std::printf("way %u: the game shows: %s\n", frame, std::string(Commands::NameOf(state.screen)).c_str());
+				std::fflush(stdout);
+			}
+			// Asked again on the next frame where it is refused: a briefing or an intro takes nothing in its first moments.
+			m_refusal = Next(state);
+			return m_there;
+		}
+		std::string Where() const
+		{
+			return std::string(Commands::NameOf(m_screen)) + (m_refusal.has_value() ? ", refused: " + *m_refusal : "");
+		}
+
+	private:
+		Commands::Refusal Next(const Commands::State& state)
+		{
+			if (state.failed != 0)
+				return "the quick save or its load failed";
+			switch (state.screen)
+			{
+				case Screen::Film:
+				case Screen::Briefing:
+				case Screen::Intro:
+					return state.save_busy ? Commands::Refusal() : Commands::GoOn(Commands::NameOf(state.screen));
+				case Screen::Demo:
+				case Screen::Menu:
+					if (state.profile != m_profile)
+						return Once(m_profile_asked, [this] { return Commands::UseProfile(m_profile); });
+					return Once(m_level_asked, [this] { return Commands::OpenLevel(m_level); });
+				case Screen::Mission:
+					// The save may be of another level.
+					if (state.save_busy || (state.loaded == 0 && state.level != m_level))
+						return {};
+					if (m_saves && state.saved == 0)
+						return Commands::Save();
+					if ((m_saves || m_loads) && state.loaded == 0)
+						return Commands::Load();
+					m_there = true;
+					return {};
+				default:
+					return {};
+			}
+		}
+		template <typename Command>
+		static Commands::Refusal Once(bool& asked, const Command& command)
+		{
+			if (asked)
+				return {};
+			Commands::Refusal refusal = command();
+			asked = !refusal.has_value();
+			return refusal;
+		}
+
+		const std::string m_level = ValueOf("AVPE_TEST_LEVEL", "");
+		const std::string m_profile = ValueOf("AVPE_TEST_PROFILE", "Test");
+		const bool m_loads = Is("AVPE_TEST_LOAD", "1");
+		const bool m_saves = Is("AVPE_TEST_SAVE", "1");
+		Screen m_screen = Screen::Starting;
+		Commands::Refusal m_refusal;
+		bool m_profile_asked = false;
+		bool m_level_asked = false;
+		bool m_there = false;
+	};
 } // namespace
 
 // What a frame cost the graphics card lately, and how much of its time that is; both count from the second time this is asked.
@@ -250,16 +256,19 @@ static std::string CardWork()
 	return text;
 }
 
-TEST(GameRun, Steps)
+TEST(GameRun, FromOnePlaceOn)
 {
 	const char* const disc = std::getenv("AVPE_TEST_DISC");
-	const char* const file = std::getenv("AVPE_TEST_STEPS");
-	if (!WholeConsole::Resources() || !disc || !file)
-		GTEST_SKIP() << "AVPE_TEST_RESOURCES, AVPE_TEST_DISC and AVPE_TEST_STEPS name what to play";
+	if (!WholeConsole::Resources() || !disc)
+		GTEST_SKIP() << "AVPE_TEST_RESOURCES and AVPE_TEST_DISC name what to play";
 
-	const std::vector<Step> steps = ReadSteps(file);
-	ASSERT_FALSE(steps.empty());
-	size_t next = 0;
+	constexpr u32 LongestWay = 3 * 60 * 60; // frames
+	constexpr u32 PictureTime = 10; // until a picture that was asked for is there
+	constexpr u32 BattleEvery = 150;
+	const u32 frames = static_cast<u32>(std::strtoul(ValueOf("AVPE_TEST_FRAMES", "1800").c_str(), nullptr, 10));
+	const bool battles = Is("AVPE_TEST_BATTLES", "1");
+	Way way;
+	u32 arrived = 0;
 	FrameTimes times;
 	WholeConsole::Run run;
 	run.disc = disc;
@@ -313,19 +322,39 @@ TEST(GameRun, Steps)
 		if (const bool seen = !TestWindow::Get() || TestWindow::IsSeen(); seen != std::exchange(was_seen, seen))
 			std::printf("frame %u: the window is %s\n", frame, seen ? "seen" : "covered");
 #endif
-		if (frame % 60 == 0)
+		if (arrived == 0)
 		{
-			std::printf("frame %u: %s%s, cycle %llu, memory %016llx\n", frame, times.Second().c_str(), run.on_graphics_card ? CardWork().c_str() : "",
+			if (frame % 60 == 0)
+			{
+				std::printf("way %u: %s\n", frame, times.Second().c_str());
+				std::fflush(stdout);
+			}
+			if (!way.Step(frame))
+			{
+				if (frame == LongestWay)
+				{
+					ADD_FAILURE() << "after " << frame << " frames the game shows: " << way.Where();
+					WholeConsole::TakePicture(std::filesystem::absolute("stuck.png"));
+				}
+				return frame < LongestWay + PictureTime;
+			}
+			arrived = frame;
+			std::printf("way %u: %s\narrived at frame %u\n", frame, times.Second().c_str(), frame);
+			WholeConsole::TakePicture(std::filesystem::absolute("arrived.png"));
+			return true;
+		}
+		const u32 here = frame - arrived;
+		if (here % 60 == 0)
+		{
+			std::printf("frame %u: %s%s, cycle %llu, memory %016llx\n", here, times.Second().c_str(), run.on_graphics_card ? CardWork().c_str() : "",
 				static_cast<unsigned long long>(cpuRegs.cycle), static_cast<unsigned long long>(Checksum(eeMem->Main, Ps2MemSize::MainRam)));
 			std::fflush(stdout);
 		}
-		for (; next < steps.size() && steps[next].frame <= frame; next++)
-		{
-			std::printf("frame %u: %s\n", frame, steps[next].name.c_str());
-			if (!Take(steps[next]))
-				return false;
-		}
-		return next < steps.size();
+		if (battles && here % BattleEvery == 1)
+			AVPE::GameCommands::LookAt("battle");
+		if (here % 600 == 300)
+			WholeConsole::TakePicture(std::filesystem::absolute("frame" + std::to_string(here) + ".png"));
+		return here < frames;
 	};
 	EXPECT_EQ(WholeConsole::Play(run), "");
 #ifdef __APPLE__

@@ -99,6 +99,16 @@ namespace AVPE
 		void Save();
 		void Load();
 		void Tick();
+		// Also until a loaded mission is past its briefing.
+		bool IsBusy() const { return m_work != Work::None; }
+		// Since the start; autosaves do not count.
+		struct Tally
+		{
+			u32 saved = 0;
+			u32 loaded = 0;
+			u32 failed = 0;
+		};
+		const Tally& Finished() const { return m_finished; }
 		// GS thread, into the current ImGui frame.
 		void Render(const DisplayRect& display) const;
 
@@ -124,6 +134,7 @@ namespace AVPE
 		void LoadOnceWinIsNoted();
 
 		Work m_work = Work::None;
+		Tally m_finished;
 		Clock::time_point m_since;
 		Clock::time_point m_last_press;
 		std::atomic<Outcome> m_outcome{Outcome::Pending};

@@ -21,6 +21,14 @@ add_library(avpe-host-pointer STATIC
 target_include_directories(avpe-host-pointer PUBLIC "${CMAKE_SOURCE_DIR}")
 target_link_libraries(avpe-host-pointer PUBLIC PCSX2_FLAGS PCSX2 lucent::lucent)
 
+# Commands for the port's own checks, Qt-free too.
+add_library(avpe-control-channel STATIC
+	ControlChannel.cpp
+	ControlChannel.h
+)
+target_include_directories(avpe-control-channel PUBLIC "${CMAKE_SOURCE_DIR}")
+target_link_libraries(avpe-control-channel PUBLIC PCSX2_FLAGS PCSX2 lucent::lucent)
+
 add_executable(avpe
 	EmulationThread.cpp
 	EmulationThread.h
@@ -61,6 +69,7 @@ target_link_libraries(avpe PRIVATE
 	PCSX2
 	avpe-menu-bindings
 	avpe-host-pointer
+	avpe-control-channel
 	lucent::lucent
 	setup_ui::setup_ui
 	Qt6::Core

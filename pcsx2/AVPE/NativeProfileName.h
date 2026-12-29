@@ -35,6 +35,7 @@ namespace AVPE
 			static Guest Live();
 		};
 
+		static bool IsAllowed(char letter);
 		// Whether the screen is there to take it; a letter a name cannot have is taken and dropped.
 		bool Type(char letter);
 		// EE thread, once a frame.
@@ -52,8 +53,6 @@ namespace AVPE
 	private:
 		// The size of the guest's buffer.
 		static constexpr size_t MaxInTheGuest = 0x80;
-
-		static bool IsAllowed(char letter);
 
 		std::mutex m_mutex;
 		// Typed and not yet seen by the guest.

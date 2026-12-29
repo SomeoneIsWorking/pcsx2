@@ -1,6 +1,7 @@
 // Standalone AVPE frontend composition around the PCSX2 core library.
 #include "pcsx2-avpe/Runtime.h"
 
+#include "pcsx2-avpe/ControlChannel.h"
 #include "pcsx2-avpe/EmulationThread.h"
 #include "pcsx2-avpe/HostMenuBindings.h"
 #include "pcsx2-avpe/HostTermination.h"
@@ -57,6 +58,15 @@ namespace AVPE
 		QMetaObject::invokeMethod(QCoreApplication::instance(), [exit_code]() { QCoreApplication::exit(exit_code); }, Qt::QueuedConnection);
 	}
 
+	bool Runtime::TakeCommands(const std::string& file)
+	{
+		m_control = std::make_unique<ControlChannel>(ControlChannel::Host{
+			.in_the_game = [this](std::function<void()> work) { m_window->Do(std::move(work)); },
+			.quit = [this] { QMetaObject::invokeMethod(m_window.get(), &QWidget::close, Qt::QueuedConnection); },
+		});
+		return m_control->Open(file);
+	}
+
 	void Runtime::Start(VMBootParameters boot_parameters, Opening opening)
 	{
 		const bool fullscreen = boot_parameters.fullscreen.value_or(PlayerSettings::Process().IsOn(PlayerSetting::FullScreen));
@@ -77,6 +87,7 @@ namespace AVPE
 
 	void Runtime::Stop()
 	{
+		m_control.reset();
 		if (m_emulation_thread)
 			m_emulation_thread->Stop();
 	}

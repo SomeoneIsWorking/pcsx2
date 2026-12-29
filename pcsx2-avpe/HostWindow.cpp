@@ -132,6 +132,13 @@ namespace AVPE
 		m_input_queue.Run();
 	}
 
+	void HostWindow::Do(std::function<void()> work)
+	{
+		m_input_queue.Add(std::move(work));
+		// Where the game shows no frames nothing else would look at the queue while it holds something.
+		m_backend.RunOnGameThread([this] { StepInput(); });
+	}
+
 	void HostWindow::StepWithoutFrames()
 	{
 		// Two frames of the PS2's thirty, and some.

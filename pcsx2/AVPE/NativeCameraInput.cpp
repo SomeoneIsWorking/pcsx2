@@ -121,7 +121,8 @@ namespace AVPE::NativeCameraInput
 	}
 
 	static Result ApplyOnCPUThread(
-		EECallShuttle::Transaction& transaction, const Action action, const float x, const float y)
+		EECallShuttle::Transaction& transaction, const Action action, const float x, const float y,
+		const std::optional<NativeMinimap::WorldPoint>& place = std::nullopt)
 	{
 		u32 camera = 0;
 		if (!GuestObjects::ReadWord(CAMERA_SINGLETON, &camera) ||
@@ -150,7 +151,8 @@ namespace AVPE::NativeCameraInput
 		const std::array<u8, 8> input_data = NativeInputData::EncodeFloatPair(x, y);
 		if (action == Action::Jump)
 		{
-			const std::optional<NativeMinimap::WorldPoint> target = NativeMinimap::WorldUnderPointer(result.before.pointer);
+			const std::optional<NativeMinimap::WorldPoint> target =
+				place.has_value() ? place : NativeMinimap::WorldUnderPointer(result.before.pointer);
 			float z = 0.0f;
 			if (!target.has_value())
 			{
@@ -214,6 +216,17 @@ namespace AVPE::NativeCameraInput
 		const Result result = Apply(Action::Move, right, down);
 		if (!result.Succeeded() && result.status != Status::CameraUnavailable)
 			lucent::warn("avpe-host-input", "the camera's own move was refused: {}", result.error);
+	}
+
+	Result LookAt(const float x, const float y)
+	{
+		if (!std::isfinite(x) || !std::isfinite(y))
+			return Fail(Action::Jump, Status::InvalidInput, "a place must be finite");
+		Result result;
+		EECallShuttle::RunTransaction([&result, x, y](EECallShuttle::Transaction& transaction) {
+			result = ApplyOnCPUThread(transaction, Action::Jump, x, y, NativeMinimap::WorldPoint{x, y});
+		});
+		return result;
 	}
 
 	Result Apply(const Action action, const float x, const float y)

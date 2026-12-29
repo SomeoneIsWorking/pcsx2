@@ -318,6 +318,8 @@ namespace AVPE
 			m_since = m_last_press = Clock::now();
 			return;
 		}
+		if (!automatic)
+			(outcome == Outcome::Done ? m_finished.saved : m_finished.failed)++;
 		if (outcome == Outcome::Done)
 			Say(automatic ? "Autosaved" : "Quick save done");
 		else
@@ -331,14 +333,21 @@ namespace AVPE
 	{
 		const Clock::time_point now = Clock::now();
 		if (now - m_since >= LongestBriefing)
+		{
 			m_work = Work::None;
+			m_finished.failed++;
+			return;
+		}
 		if (now - m_last_press < PressInterval)
 			return;
 		m_last_press = now;
 		if (NativeMenuInput::Inspect().menu_vtable != Symbol::__vt__17GMissionGoalsMenu)
 			return;
 		if (NativeMenuInput::Apply(NativeMenuInput::Action::Activate).Succeeded())
+		{
 			m_work = Work::None;
+			m_finished.loaded++;
+		}
 	}
 
 	void QuickSave::LoadOnceWinIsNoted()
@@ -347,6 +356,7 @@ namespace AVPE
 		if (now - m_since >= LongestEnd)
 		{
 			m_work = Work::None;
+			m_finished.failed++;
 			return;
 		}
 		if (now - m_last_press < PressInterval)

@@ -112,8 +112,8 @@ target_link_libraries(core_test PUBLIC
 )
 
 if(TARGET avpe-host-pointer)
-	target_sources(core_test PRIVATE avpe_host_pointer_input_tests.cpp avpe_input_queue_tests.cpp avpe_render_scale_tests.cpp)
-	target_link_libraries(core_test PRIVATE avpe-host-pointer)
+	target_sources(core_test PRIVATE avpe_host_pointer_input_tests.cpp avpe_input_queue_tests.cpp avpe_render_scale_tests.cpp avpe_control_channel_tests.cpp)
+	target_link_libraries(core_test PRIVATE avpe-host-pointer avpe-control-channel lucent::lucent)
 endif()
 
 if(DISABLE_ADVANCE_SIMD AND ARCH_X86)

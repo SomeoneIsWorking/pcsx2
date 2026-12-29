@@ -65,6 +65,8 @@ namespace AVPE::NativeCameraInput
 	};
 
 	Result Apply(Action action, float x, float y = 0.0f);
+	// Centres the view on this place of the world, as a jump does.
+	Result LookAt(float x, float y);
 
 	// Holds a scroll. The game's own way with a stick is called once as it begins, for what else that does: it leaves the minimap.
 	void Scroll(CameraScroll::Source source, float right, float down);

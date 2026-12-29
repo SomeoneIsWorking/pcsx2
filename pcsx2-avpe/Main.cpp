@@ -43,6 +43,8 @@ namespace
 		// For tests: started as it is.
 		std::string unjudged_game;
 		std::string bios;
+		// For the port's own checks: the file that says how to give the running game commands.
+		std::string control;
 		bool test_config = false;
 	};
 
@@ -51,7 +53,8 @@ namespace
 		std::fprintf(stderr,
 			"Usage: %s [-datapath PATH] [-logfile PATH] "
 			"[-fullscreen|-nofullscreen] [--test-config] [--game=DISC] [--bios=BIOS] [[--] DISC]\n"
-			"       (for tests: --unjudged-game=FILE starts any file as the disc)\n"
+			"       (for tests: --unjudged-game=FILE starts any file as the disc;\n"
+			"        --control=FILE, with -datapath, takes commands as FILE then says)\n"
 			"       %s [-datapath PATH] -import-card CARD.ps2\n",
 			program, program);
 	}
@@ -98,6 +101,8 @@ namespace
 				command.unjudged_game = Path::ToNativePath(argument.substr(std::string_view("--unjudged-game=").size()));
 			else if (options && argument.starts_with("--bios="))
 				command.bios = argument.substr(std::string_view("--bios=").size());
+			else if (options && argument.starts_with("--control="))
+				command.control = Path::ToNativePath(argument.substr(std::string_view("--control=").size()));
 			else if (options && argument == "--test-config")
 				command.test_config = true;
 			else if (options && (argument == "-help" || argument == "--help"))
@@ -118,6 +123,11 @@ namespace
 				lucent::error("avpe", "multiple game paths were supplied");
 				return std::nullopt;
 			}
+		}
+		if (!command.control.empty() && command.data_path.empty())
+		{
+			lucent::error("avpe", "--control needs -datapath: the player's own data takes no commands");
+			return std::nullopt;
 		}
 		return command;
 	}
@@ -185,7 +195,15 @@ int main(int argc, char* argv[])
 		{
 			AVPE::Runtime runtime(application);
 			runtime.Start(command->boot, std::move(ready->opening));
-			result = application.exec();
+			if (command->control.empty() || runtime.TakeCommands(command->control))
+			{
+				result = application.exec();
+			}
+			else
+			{
+				lucent::error("avpe", "the game cannot take commands: {} could not be written, or no port is free", command->control);
+				result = EXIT_FAILURE;
+			}
 			runtime.Stop();
 			found_no_game = runtime.FoundNoGame();
 		}

@@ -16,8 +16,6 @@ namespace AVPE::NativeItemPointer
 {
 	namespace
 	{
-		// GMenuItem's virtual Focus(bool).
-		inline constexpr u32 FocusMethod = 0xB8;
 		inline constexpr u32 FocusedFlag = 0x20;
 
 		Result Fail(Result result, const Status status, const char* const error)
@@ -61,7 +59,7 @@ namespace AVPE::NativeItemPointer
 		{
 			u32 vtable = 0;
 			u32 focus = 0;
-			if (!GuestObjects::ReadWord(found.item, &vtable) || !GuestObjects::ReadWord(vtable + FocusMethod, &focus) ||
+			if (!GuestObjects::ReadWord(found.item, &vtable) || !GuestObjects::ReadWord(vtable + NativeMenuItems::ItemFocusVirtual, &focus) ||
 				!GuestObjects::IsPlausibleAddress(focus))
 			{
 				return Fail(found, Status::GuestMemoryError, "the item's focus method is unreadable");

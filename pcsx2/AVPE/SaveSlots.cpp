@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <functional>
 #include <iterator>
+#include <optional>
 
 namespace AVPE
 {
@@ -65,30 +66,45 @@ namespace AVPE
 		return automatic.size() < Autosaves ? FreeSlot(saves) : std::ranges::min_element(automatic, {}, &Save::made)->slot;
 	}
 
-	std::string SaveSlots::MissionName(const NativeInputCallbacks::Access& read)
+	std::optional<SaveSlots::Level> SaveSlots::FindLevel(
+		const NativeInputCallbacks::Access& read, const std::function<bool(const Level&)>& is_meant)
 	{
-		u32 shell = 0;
-		if (!read.word(Symbol::pThe__6CShell, &shell))
-			return {};
-		const std::string level = MissionHudModel::ReadText(read, shell);
-		for (u32 entry = Symbol::LevelList; !level.empty() && entry < Symbol::LevelList + LevelCount * LevelStride; entry += LevelStride)
+		for (u32 entry = Symbol::LevelList; entry < Symbol::LevelList + LevelCount * LevelStride; entry += LevelStride)
 		{
 			u32 file = 0;
 			u32 short_name = 0;
 			if (!read.word(entry, &file) || !read.word(entry + LevelShortNameOffset, &short_name))
-				return {};
-			if (!std::ranges::equal(MissionHudModel::ReadText(read, file), level, {}, ::tolower, ::tolower))
-				continue;
-			const std::string name = MissionHudModel::ReadText(read, short_name);
-			const std::string_view species = name.starts_with('M') ? "Marine " : name.starts_with('A') ? "Alien " :
-			                                                                 name.starts_with('P')     ? "Predator " :
-			                                                                                             "";
-			// A tutorial's is "MT1".
-			if (species.empty() || name.size() != 2 || name[1] < '1' || name[1] > '9')
-				return {};
-			return std::string(species) + name[1];
+				return std::nullopt;
+			Level level{.file = MissionHudModel::ReadText(read, file), .short_name = MissionHudModel::ReadText(read, short_name)};
+			if (is_meant(level))
+				return level;
 		}
-		return {};
+		return std::nullopt;
+	}
+
+	std::string SaveSlots::RunningLevel(const NativeInputCallbacks::Access& read)
+	{
+		u32 shell = 0;
+		if (!read.word(Symbol::pThe__6CShell, &shell))
+			return {};
+		const std::string file = MissionHudModel::ReadText(read, shell);
+		if (file.empty())
+			return {};
+		const std::optional<Level> running =
+			FindLevel(read, [&file](const Level& level) { return std::ranges::equal(level.file, file, {}, ::tolower, ::tolower); });
+		return running.has_value() ? running->short_name : std::string();
+	}
+
+	std::string SaveSlots::MissionName(const NativeInputCallbacks::Access& read)
+	{
+		const std::string name = RunningLevel(read);
+		const std::string_view species = name.starts_with('M') ? "Marine " : name.starts_with('A') ? "Alien " :
+		                                                                 name.starts_with('P')     ? "Predator " :
+		                                                                                             "";
+		// A tutorial's is "MT1".
+		if (species.empty() || name.size() != 2 || name[1] < '1' || name[1] > '9')
+			return {};
+		return std::string(species) + name[1];
 	}
 
 	std::time_t SaveSlots::WhenMade(const std::string& title, const std::time_t otherwise)

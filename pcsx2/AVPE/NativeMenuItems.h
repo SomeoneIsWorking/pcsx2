@@ -14,6 +14,9 @@ namespace AVPE::NativeMenuItems
 	inline constexpr u32 ItemFlagsOffset = 0x10C;
 	inline constexpr u32 ItemHotkeyOffset = 0x118;
 	inline constexpr u32 ItemActionOffset = 0x110;
+	// GMenuItem's virtuals Focus(bool) and Activate(bool), which Enter calls on the item with the focus.
+	inline constexpr u32 ItemFocusVirtual = 0xB8;
+	inline constexpr u32 ItemActivateVirtual = 0xC8;
 
 	// Something the pointer can be on, and the item it stands for.
 	struct PointTarget
