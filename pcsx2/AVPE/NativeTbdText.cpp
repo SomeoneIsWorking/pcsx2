@@ -77,7 +77,7 @@ namespace AVPE
 				"Error Loading Level\nPress {key} to continue"},
 			{"Error Loading Level!\nA memory card (8MB) (for PlayStation\xac"
 			 "2)\nis not inserted into MEMORY CARD slot 1\nPress START button to continue",
-				"Error Loading Level!\nYour saved games were not found.\nPress {key} to continue"},
+				"Error Loading Level!\nThe saved games were not found.\nPress {key} to continue"},
 			{"There is insufficient space on the\nmemory card (8MB) (for PlayStation\xac"
 			 "2).\nAt least %d KB is needed to save \nthis game data. \nDo you want to start?",
 				"There is no room for more saved games.\nAt least %d KB is needed to save \nthis game data. \nDo you want to start?"},
@@ -86,13 +86,13 @@ namespace AVPE
 				"The save file is already set up!"},
 			{"Memory card (8MB) (for PlayStation\xac"
 			 "2)\nis not inserted in MEMORY CARD slot 1",
-				"Your saved games were not found."},
+				"The saved games were not found."},
 			{"Load Failed!\nA memory card (8MB) (for PlayStation\xac"
 			 "2)\n is not inserted in MEMORY CARD slot 1",
-				"Load Failed!\nYour saved games were not found."},
+				"Load Failed!\nThe saved games were not found."},
 			{"A memory card (8MB) (for PlayStation\xac"
 			 "2)\n is not inserted in MEMORY CARD slot 1",
-				"Your saved games were not found."},
+				"The saved games were not found."},
 			{"Memory card (8MB) (for PlayStation\xac"
 			 "2) is unformatted. \nDo you want to format?",
 				"The save file is empty.\nDo you want to set it up?"},
@@ -104,7 +104,7 @@ namespace AVPE
 				"Setting up the save file"},
 			{"Memory card (8MB) (for PlayStation\xac"
 			 "2) is not\ninserted into MEMORY CARD slot 1.",
-				"Your saved games were not found."},
+				"The saved games were not found."},
 			{"Please do not remove memory card (8MB)\n (for PlayStation\xac"
 			 "2).\nPlease do not power off or reset the console.",
 				"Please do not close the game."},
@@ -113,7 +113,7 @@ namespace AVPE
 				"The save file has been changed!\nPlease go back and retry."},
 			{"Memory card (8MB) (for PlayStation\xac"
 			 "2)\n is not inserted into MEMORY CARD slot 1.",
-				"Your saved games were not found."},
+				"The saved games were not found."},
 			{"Saving %s.\n\nPlease do not remove memory card (8MB)\n (for PlayStation\xac"
 			 "2).\nPlease do not power off or reset the console.",
 				"Saving %s.\n\nPlease do not close the game."},
@@ -146,10 +146,10 @@ namespace AVPE
 				"The save file has been removed."},
 			{"Memory card (8MB) (for PlayStation\xac"
 			 "2) is not formatted.\nAt least 2075KB is needed to save this game data.\nDo you want to start?",
-				"The save file is not set up.\nYour game cannot be saved.\nDo you want to start?"},
+				"The save file is not set up.\nThe game cannot be saved.\nDo you want to start?"},
 			{"Memory card (8MB) (for PlayStation\xac"
 			 "2) is not inserted.\nAt least 2075KB is needed to save this game data.\nDo you want to start?",
-				"The save file is missing.\nYour game cannot be saved.\nDo you want to start?"},
+				"The save file is missing.\nThe game cannot be saved.\nDo you want to start?"},
 			{"Memory card (8MB) (for PlayStation\xac"
 			 "2) is not formatted.",
 				"The save file is not set up."},
@@ -161,7 +161,7 @@ namespace AVPE
 				"Deleting Profile...\nPlease do not close the game."},
 			{"Data cannot be saved because a memory card \n(8MB) (for PlayStation\xac"
 			 "2) is not inserted.\nDo you want to continue the game without saving?",
-				"The game cannot be saved because your saved games were not found.\nDo you want to continue the game without saving?"},
+				"The game cannot be saved because the saved games were not found.\nDo you want to continue the game without saving?"},
 			{"Data cannot be saved because the memory card \n(8MB) (for PlayStation\xac"
 			 "2) has been changed.\nDo you want to continue the game without saving?",
 				"The game cannot be saved because the save file has been changed.\nDo you want to continue the game without saving?"},
@@ -173,29 +173,29 @@ namespace AVPE
 			{"Memory card (128KB) (for PlayStation\xae"
 			 "1)\n\nA Memory card (8MB) (for PlayStation\xae"
 			 "2)\nis not inserted into MEMORY CARD slot 1.",
-				"Your saved games were not found."},
+				"The saved games were not found."},
 			{"Pocketstation\n\nA Memory card (8MB) (for PlayStation\xae"
 			 "2)\nis not inserted into MEMORY CARD slot 1.",
-				"Your saved games were not found."},
+				"The saved games were not found."},
 			{"Memory card (8MB) (for PlayStation\xae"
 			 "2)\nUNFORMATTED in MEMORY CARD slot 1",
 				"The save file is not set up."},
 			{"Memory card (8MB) (for PlayStation\xae"
 			 "2)\nMEMORY CARD slot 1",
-				"Your saved games"},
+				"Saved games"},
 			{"Memory card (128KB) (for PlayStation\xae"
 			 "1)\n\nA Memory card (8MB) (for PlayStation\xae"
 			 "2)\nis not inserted into MEMORY CARD slot 2.",
-				"Your saved games were not found."},
+				"The saved games were not found."},
 			{"Pocketstation\n\nA Memory card (8MB) (for PlayStation\xae"
 			 "2)\nis not inserted into MEMORY CARD slot 2.",
-				"Your saved games were not found."},
+				"The saved games were not found."},
 			{"Memory card (8MB) (for PlayStation\xae"
 			 "2)\nUNFORMATTED in MEMORY CARD slot 2",
 				"The save file is not set up."},
 			{"Memory card (8MB) (for PlayStation\xae"
 			 "2)\nMEMORY CARD slot 2",
-				"Your saved games"},
+				"Saved games"},
 			// Left over from the Xbox game.
 			{"Recovering and loading profile.\n\nPlease don't turn off your Xbox console.",
 				"Recovering and loading profile.\n\nPlease do not close the game."},
@@ -204,7 +204,7 @@ namespace AVPE
 			{"Exiting to Xbox Dashboard will exit from game!\nAre you sure?",
 				"This closes the game!\nAre you sure?"},
 			{"Your Xbox doesn't have enough free blocks to save games.\n You need to free %d more blocks.",
-				"There is no room for more saved games.\nYou need to free %d more blocks."},
+				"There is no room for more saved games.\n%d more blocks are needed."},
 			// The tutorials teach the controls. The bytes from 0xA9 are the buttons, as PadButton has them.
 			{"BASIC TUTORIAL\n\nThis tutorial assumes you are using the default control scheme.",
 				"BASIC TUTORIAL\n\nThis tutorial uses the mouse and the keyboard.", true},
@@ -251,11 +251,11 @@ namespace AVPE
 			{"Use \xab to jump to the battle event",
 				"Press {Space} to see the battle.", true},
 			{"Use \xa9 to jump to your 'base' unit",
-				"Press {Backspace} to see your base.", true},
+				"Press {Backspace} to see the base.", true},
 			{"While \xb0 is pressed, press any directional button.",
 				"Press {Ctrl} and {1}, {2}, {3} or {4} to make a group.", true},
 			{"Press \xac anywhere on the background\n\nto deselect, and then select your group\n\nwith the directional button.",
-				"Click the ground to deselect,\n\nthen press the number of your group\n\nto select it.", true},
+				"Click the ground to deselect,\n\nthen press the number of the group\n\nto select it.", true},
 			{"Press \xad\n\nto activate the Dropship menu.",
 				"Press {R} to open the Dropship menu.", true},
 			{"Order some Infantry units and press \xa9 to confirm the order.",

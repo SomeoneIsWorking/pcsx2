@@ -67,13 +67,13 @@ namespace AVPE
 				case GameKey::LastBattle:
 					return "Go to the last battle";
 				case GameKey::Base:
-					return "Go to your base";
+					return "Go to the base";
 				case GameKey::QuickSave:
 					return "Quick save";
 				case GameKey::QuickLoad:
 					return "Quick load";
 				case GameKey::AllUnits:
-					return "Select all your fighters";
+					return "Select all fighters";
 				default:
 					break;
 			}

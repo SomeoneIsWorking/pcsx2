@@ -19,17 +19,17 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>The game reads the disc image you choose.</string>
+	<string>The game reads the chosen disc image.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>The game reads the disc image you choose.</string>
+	<string>The game reads the chosen disc image.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>The game reads the disc image you choose.</string>
+	<string>The game reads the chosen disc image.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSNetworkVolumesUsageDescription</key>
-	<string>The game reads the disc image you choose.</string>
+	<string>The game reads the chosen disc image.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
-	<string>The game reads the disc image you choose.</string>
+	<string>The game reads the chosen disc image.</string>
 	<key>X-OpenSU-BoxArt</key>
 	<string>ps2/Aliens Versus Predator - Extinction (USA)</string>
 </dict>

@@ -66,7 +66,7 @@ namespace AVPE::SetupScreen
 		setup_ui::Config Describe(DiscRefusal* const refused)
 		{
 			setup_ui::Config config;
-			config.title = "Choose your game disc";
+			config.title = "Choose the game disc";
 			config.message = "Pick a copy of the USA disc, or drop it here.";
 			config.placement = setup_ui::Placement::Adopt;
 			config.refused_title = "This file won\u2019t work";
@@ -93,7 +93,7 @@ namespace AVPE::SetupScreen
 			switch (refusal.kind)
 			{
 				case DiscRefusal::Kind::Gone:
-					look = {.title = "Your disc isn\u2019t there", .mark = "moved"};
+					look = {.title = "The disc isn\u2019t there", .mark = "moved"};
 					break;
 				case DiscRefusal::Kind::NotWhole:
 					look.title = "This copy isn\u2019t whole";

@@ -130,7 +130,7 @@ namespace
 																	  "2)\nMEMORY CARD slot 1") +
 															  '\0');
 		EXPECT_EQ(texts.Rewrite(Controls::Of("Enter"), access), 1u);
-		EXPECT_EQ(Read(AVPE::Symbol::CProfile_DescribeTarget_Slot1, 16), "Your saved games");
+		EXPECT_EQ(Read(AVPE::Symbol::CProfile_DescribeTarget_Slot1, 11), "Saved games");
 	}
 
 	TEST_F(NativeTbdTextTest, AControllerKeepsTheTutorialsWords)

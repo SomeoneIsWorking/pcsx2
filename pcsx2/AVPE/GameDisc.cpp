@@ -85,7 +85,7 @@ namespace AVPE::GameDisc
 		if (serial != GameIdentity::Serial)
 			return fmt::format("this disc is {}. The game needs {}, {}.", serial, GameIdentity::Serial, GameIdentity::Edition);
 		if (program_sum != GameIdentity::ProgramSum)
-			return fmt::format("this is {}, but its program was changed or is damaged. Use an unchanged copy of your disc.", serial);
+			return fmt::format("this is {}, but its program was changed or is damaged. Use an unchanged copy of the disc.", serial);
 		return {};
 	}
 } // namespace AVPE::GameDisc
