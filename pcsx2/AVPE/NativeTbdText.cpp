@@ -227,7 +227,7 @@ namespace AVPE
 			{"Press and HOLD \xac to grow a selection circle.\n\nRelease \xac when all the Marines are inside the circle.",
 				"Hold the left button and drag a box\n\naround all the Marines.", true},
 			{"Move the selected Marines with \xaa.\n\nMove them to the highlighted area.",
-				"Right-click the highlighted area\n\nto send the Marines there.", true},
+				"Right-click the area highlighted\n\non the minimap to send them there.", true},
 			{"Place your cursor over the Drone \n\nand Press \xaa to attack it.",
 				"Right-click the Drone to attack it.", true},
 			{"Place your cursor over an Alien Drone and double-tap \xac",

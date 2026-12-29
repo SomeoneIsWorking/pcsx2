@@ -49,6 +49,7 @@ namespace AVPE
 			{"Base", KeyBindings::Backspace},
 			{"QuickSave", FirstFunctionKey + 4},
 			{"QuickLoad", FirstFunctionKey + 8},
+			{"AllUnits", FirstFunctionKey + 1},
 		}};
 		constexpr std::array<const char*, KeyBindings::Orders> OrderNames{"Move", "Attack", "Patrol", "Follow", "Waypoints", "Aggressive",
 			"Defensive", "StandGround", "NoAttack", "Stop", "Gather", "Special", "SecondSpecial", "Reinforce"};
@@ -148,7 +149,24 @@ namespace AVPE
 	{
 		std::array<u32, Count> keys{};
 		for (size_t action = 0; action < Count; action++)
-			keys[action] = read(NameOf(static_cast<GameKey>(action)), Default(static_cast<GameKey>(action)));
+			keys[action] = read(NameOf(static_cast<GameKey>(action)), 0);
+		const auto is_free = [&keys](const u32 key) { return std::ranges::find(keys, key) == keys.end(); };
+		for (size_t action = 0; action < Count; action++)
+		{
+			if (keys[action] != 0)
+				continue;
+			keys[action] = Default(static_cast<GameKey>(action));
+			if (std::ranges::count(keys, keys[action]) == 1)
+				continue;
+			for (u32 key = FirstFunctionKey; key <= LastFunctionKey; key++)
+			{
+				if (CanBind(key) && is_free(key))
+				{
+					keys[action] = key;
+					break;
+				}
+			}
+		}
 		std::array<u32, Count> sorted = keys;
 		std::ranges::sort(sorted);
 		const bool usable = std::ranges::all_of(keys, CanBind) && std::ranges::adjacent_find(sorted) == sorted.end();

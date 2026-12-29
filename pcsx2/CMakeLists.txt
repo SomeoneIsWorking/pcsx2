@@ -180,6 +180,7 @@ set(pcsx2Sources
 	AVPE/MissionPortraits.cpp
 	AVPE/MissionRecords.cpp
 	AVPE/TutorialsDone.cpp
+	AVPE/TutorialLine.cpp
 	AVPE/MissionSelection.cpp
 	AVPE/ControlsPage.cpp
 	AVPE/MenuPage.cpp

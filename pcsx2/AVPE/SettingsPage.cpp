@@ -117,11 +117,13 @@ namespace AVPE
 		m_choice = 0;
 	}
 
-	void SettingsPage::Step(const Guest& guest, const u32 menu)
+	void SettingsPage::Step(const Guest& guest, const u32 menu, const bool keyboard)
 	{
 		const Read& read = guest.read;
+		const auto is_pause = [&read](const u32 object) { return read.is_object(object) && WordAt(read, object) == Symbol::__vt__10GPauseMenu; };
 		m_hidden.clear();
 		m_page = 0;
+		m_controls = false;
 		// The next options menu may stand where the last one did.
 		if (menu != m_asked)
 			m_asked = 0;
@@ -136,7 +138,8 @@ namespace AVPE
 		if (!read.is_object(parent) || NameOf(read, parent) != NameOf(read, menu))
 		{
 			Show(false);
-			AddItem(guest, menu, items, *audio);
+			if (AddItem(guest, menu, items, *audio, OwnName, Label) && keyboard && is_pause(parent))
+				AddItem(guest, menu, items, *audio, ControlsName, ControlsLabel);
 			return;
 		}
 		m_page = menu;
@@ -150,9 +153,16 @@ namespace AVPE
 			for (const u32 part : ItemsOf(read, item))
 				MenuPage::Hide(read, part, &m_hidden);
 		}
-		const u32 opener = WordAt(read, parent + ParentOffset);
-		const bool paused = read.is_object(opener) && WordAt(read, opener) == Symbol::__vt__10GPauseMenu;
+		const bool paused = is_pause(WordAt(read, parent + ParentOffset));
 		m_faction.store(paused ? MissionHudModel::ReadFaction(read) : HudFaction::Marines, std::memory_order_relaxed);
+		const std::vector<u32> choices = ItemsOf(read, parent);
+		const auto opened_by = std::ranges::find_if(choices, [&read](const u32 item) { return NameOf(read, item) == ControlsName; });
+		m_controls = opened_by != choices.end() && WordAt(read, *opened_by + MissionHudModel::ObjectHandleOffset) == WordAt(read, parent + FocusedOffset);
+		if (m_controls)
+		{
+			Show(false);
+			return;
+		}
 		if (!IsShown())
 			m_buttons = 0;
 		Show(true);
@@ -189,24 +199,27 @@ namespace AVPE
 		return true;
 	}
 
-	void SettingsPage::AddItem(const Guest& guest, const u32 menu, const std::vector<u32>& items, const u32 audio)
+	bool SettingsPage::AddItem(const Guest& guest, const u32 menu, const std::vector<u32>& items, const u32 audio, const u32 own_name, const std::string_view label)
 	{
 		const Read& read = guest.read;
 		const u32 vtable = WordAt(read, audio);
-		const auto is_made = [read, vtable](const u32 item) { return NameOf(read, item) == OwnName || (WordAt(read, item) == vtable && NameOf(read, item) == 0); };
+		const auto is_made = [read, vtable, own_name](const u32 item) { return NameOf(read, item) == own_name || (WordAt(read, item) == vtable && NameOf(read, item) == 0); };
 		const auto made = std::ranges::find_if(items, is_made);
-		const bool named = made != items.end() && NameOf(read, *made) == OwnName;
+		const bool named = made != items.end() && NameOf(read, *made) == own_name;
 		if (named && (WordAt(read, *made + FlagsOffset) & ShownFlag) != 0)
-			return;
-		if (named && m_asked != menu)
+			return true;
+		const bool asked = m_asked == menu && m_asked_name == own_name;
+		if (named && !asked)
 		{
 			// Back from a menu this one opened, which shows its items again itself.
 			m_asked = menu;
+			m_asked_name = own_name;
 			m_waited = 0;
+			return false;
 		}
 		// The game may have dropped a call, for the menu was not the active one for a moment.
-		if (m_asked == menu && (named || made == items.end()) && ++m_waited < Patience)
-			return;
+		if (asked && (named || made == items.end()) && ++m_waited < Patience)
+			return false;
 		// The data this menu was made from hangs on the item that opened it.
 		u32 data = 0;
 		for (const u32 item : ItemsOf(read, WordAt(read, menu + ParentOffset)))
@@ -216,14 +229,14 @@ namespace AVPE
 				data = opens;
 		}
 		if (data == 0)
-			return;
+			return false;
 
 		std::vector<EECallShuttle::Request> calls;
 		if (made == items.end())
 		{
 			const u32 like = ChildData(read, data, NameOf(read, audio));
 			if (like == 0)
-				return;
+				return false;
 			EECallShuttle::Request create = Call(menu, Symbol::Create__7GObjectFUiP16EditableFillData, menu, 0);
 			// The guest compares whole registers, which hold a word with its sign.
 			create.arguments[1] = static_cast<u64>(static_cast<s64>(static_cast<s32>(WordAt(read, like + DataClassOffset))));
@@ -241,12 +254,11 @@ namespace AVPE
 					lowest = std::max(lowest, FloatAt(read, item + PosOffset + 4));
 			}
 			const float place = lowest + ItemHeight - FloatAt(read, menu + PosOffset + 4);
-			guest.write(*made + NameOffset, OwnName);
+			guest.write(*made + NameOffset, own_name);
 			guest.write(*made + ActionDataOffset, data);
 			guest.write(*made + LocalPosOffset + 4, std::bit_cast<u32>(place));
 			calls.push_back(Call(menu, WordAt(read, vtable + SetPosVirtual), *made, menu + PosOffset));
 			EECallShuttle::Request text = Call(menu, WordAt(read, vtable + SetTextVirtual), *made, 0);
-			const std::string_view label = Label;
 			text.buffer.assign(label.begin(), label.end());
 			text.buffer.push_back(0);
 			text.buffer_argument = 1;
@@ -254,9 +266,11 @@ namespace AVPE
 			calls.push_back(Call(menu, WordAt(read, vtable + DisplayVirtual), *made, 1));
 		}
 		m_asked = menu;
+		m_asked_name = own_name;
 		m_waited = 0;
 		std::lock_guard lock(m_mutex);
 		m_calls = std::move(calls);
+		return false;
 	}
 
 	void SettingsPage::Tick()
@@ -287,6 +301,8 @@ namespace AVPE
 	{
 		if (m_page == 0 || menu != m_page)
 			return action;
+		if (m_controls)
+			return NoAction;
 		if (stick)
 		{
 			if (now - m_moved < RepeatDelay)

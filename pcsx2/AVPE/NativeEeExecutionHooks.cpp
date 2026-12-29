@@ -17,6 +17,7 @@
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/MissionRecords.h"
+#include "AVPE/TutorialLine.h"
 #include "AVPE/TutorialsDone.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "AVPE/NativeUnitCommands.h"
@@ -261,7 +262,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeWideView::ShouldInstrumentEePc(pc) || DecorFog::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
 		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || pc == FilmWaitPc || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
 		       pc == MissionSave::SavePc || pc == NativeClock::LocalTimePc ||
-		       pc == NativeMissionEnd::FirstFocusPc || pc == MissionRecords::BattleAskedPc || pc == TutorialsDone::EndPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
+		       pc == NativeMissionEnd::FirstFocusPc || pc == MissionRecords::BattleAskedPc || pc == TutorialsDone::EndPc || pc == TutorialLine::GoalPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc || pc == OverPicture::BeginLayerPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
@@ -341,11 +342,11 @@ namespace AVPE::NativeEeExecutionHooks
 		if (pc == MissionHud::FramePc)
 			NativeProfileName::Process().Step(NativeProfileName::Guest::Live(), !InputLayout::Process().IsController());
 		if (pc == MissionHud::FramePc)
-			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
+			SettingsPage::Process().Step(NativeProfileName::Guest::Live(), NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
+		if (pc == MissionHud::FramePc)
+			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController(), SettingsPage::Process().ControlsOf());
 		if (pc == MissionHud::FramePc)
 			PadControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), InputLayout::Process().IsController());
-		if (pc == MissionHud::FramePc)
-			SettingsPage::Process().Step(NativeProfileName::Guest::Live(), NativeMenuInput::ActiveMenuObject());
 		if (pc == MissionHud::FramePc)
 			NativeTbdText::Process().ObserveFrame();
 		if (pc == SettingsPage::InputPc)
@@ -361,6 +362,8 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		if (pc == NativeMissionEnd::FirstFocusPc)
 			NativeMissionEnd::ChooseFirst(NativeProfileName::Guest::Live(), cpuRegs.GPR.n.s1.UL[0]);
+		if (pc == TutorialLine::GoalPc)
+			TutorialLine::Process().Keep(NativeProfileName::Guest::Live(), cpuRegs.GPR.n.a0.UL[0]);
 		if (pc == TutorialsDone::EndPc)
 			TutorialsDone::NoteEnd(NativeProfileName::Guest::Live());
 		if (pc == MissionRecords::BattleAskedPc)

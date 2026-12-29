@@ -217,6 +217,39 @@ namespace
 		EXPECT_EQ(calls[3].function, Symbol::Refresh__11GInGameMenuFv);
 	}
 
+	TEST(MissionHudTest, TheArmyIsWhatFightsAndMoves)
+	{
+		namespace Selection = AVPE::MissionSelection;
+		constexpr u32 Player = 0x01400000;
+		std::map<u32, u32> words;
+		u32 last = Player + Selection::UnitsOffset;
+		const auto add = [&](const u32 number, const u32 vtable, const u32 mover) {
+			const u32 entry = 0x01500000 + number * 0x10;
+			const u32 unit = 0x01600000 + number * 0x1000;
+			words[last] = entry;
+			last = entry + Selection::EntryNextOffset;
+			words[entry + Selection::EntryUnitOffset] = unit;
+			words[unit] = vtable;
+			words[unit + MissionHudModel::MoverOffset] = mover;
+			words[unit + MissionHudModel::ObjectHandleOffset] = number;
+			return unit;
+		};
+		add(1, Symbol::__vt__13GAlienWarrior, 1);
+		add(2, Symbol::__vt__11GAlienDrone, 1);
+		add(3, Symbol::__vt__6GQueen, 1);
+		// An egg, say.
+		add(4, 0x0035A000, 0);
+		words[add(5, Symbol::__vt__13GAlienWarrior, 1) + 0x268] = 0x01000000;
+		// A mark beside those that matter.
+		words[add(6, Symbol::__vt__13GAlienWarrior, 1) + 0x888] = 0x01000000;
+		words[add(7, Symbol::__vt__13GAlienWarrior, 1) + 0x888] = 0x00010000;
+		const AVPE::NativeInputCallbacks::Access read{
+			.word = [&words](const u32 address, u32* value) { *value = words[address]; return true; },
+			.is_object = [](const u32 address) { return address != 0; },
+			.is_address = [](const u32 address) { return address != 0; }};
+		EXPECT_EQ(Selection::ArmyOf(read, Player), (std::vector<u32>{1, 6}));
+	}
+
 	TEST(MissionHudTest, AddingToAGroupKeepsTheSelection)
 	{
 		const auto functions = [](const std::vector<u32>& selected, const std::vector<u32>& members) {
@@ -429,8 +462,7 @@ namespace
 			.word = [&memory](const u32 address, u32* const value) {
 				const auto found = memory.find(address);
 				*value = found == memory.end() ? 0 : found->second;
-				return found != memory.end();
-			},
+				return found != memory.end(); },
 			.is_address = [](const u32 address) { return address >= 0x00100000 && address < 0x02000000; },
 		};
 		const auto goods = AVPE::MissionHudGoods::Read(read, Unit);

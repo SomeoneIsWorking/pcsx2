@@ -77,7 +77,7 @@ namespace
 			words[Page + SettingsPage::NameOffset] = OptionsName;
 			words[Page + SettingsPage::ParentOffset] = Options;
 			words[Page + MissionHudModel::FirstChildOffset] = Cheats;
-			page.Step(guest, Page);
+			page.Step(guest, Page, true);
 		}
 
 		static AVPE::NormalizedPoint At(const size_t target, const float share)
@@ -99,7 +99,7 @@ namespace
 
 	TEST_F(SettingsPageTest, TheOptionsMenuGetsAnItemMadeAsItsAudioItemIs)
 	{
-		page.Step(guest, Options);
+		page.Step(guest, Options, true);
 		EXPECT_FALSE(page.IsShown());
 		ASSERT_EQ(page.Wanted().size(), 1u);
 		EXPECT_EQ(page.Wanted()[0].function, Symbol::Create__7GObjectFUiP16EditableFillData);
@@ -107,7 +107,7 @@ namespace
 
 		words[Audio + MissionHudModel::NextSiblingOffset] = Made;
 		Item(Made, 0, Symbol::__vt__11GMenuButton, 0, 185.0f);
-		page.Step(guest, Options);
+		page.Step(guest, Options, true);
 		ASSERT_EQ(page.Wanted().size(), 3u);
 		// Below the last item there is to see, and opening this menu again.
 		EXPECT_EQ(words[Made + SettingsPage::LocalPosOffset + 4], std::bit_cast<u32>(225.0f));
@@ -118,28 +118,28 @@ namespace
 
 	TEST_F(SettingsPageTest, WhatTheGameDidNotDoIsAskedForAgain)
 	{
-		page.Step(guest, Options);
+		page.Step(guest, Options, true);
 		EXPECT_EQ(page.TakeWanted().size(), 1u);
-		page.Step(guest, Options);
+		page.Step(guest, Options, true);
 		EXPECT_TRUE(page.Wanted().empty());
 		for (u32 frame = 0; frame < SettingsPage::Patience; frame++)
-			page.Step(guest, Options);
+			page.Step(guest, Options, true);
 		EXPECT_EQ(page.TakeWanted().size(), 1u);
 
 		// Made and named, but its calls were dropped.
 		words[Audio + MissionHudModel::NextSiblingOffset] = Made;
 		Item(Made, 0, Symbol::__vt__11GMenuButton, 0, 185.0f, false);
-		page.Step(guest, Options);
+		page.Step(guest, Options, true);
 		EXPECT_EQ(page.TakeWanted().size(), 3u);
-		page.Step(guest, Options);
+		page.Step(guest, Options, true);
 		EXPECT_TRUE(page.Wanted().empty());
 		for (u32 frame = 0; frame < SettingsPage::Patience; frame++)
-			page.Step(guest, Options);
+			page.Step(guest, Options, true);
 		EXPECT_EQ(page.TakeWanted().size(), 3u);
 
 		words[Made + SettingsPage::FlagsOffset] |= SettingsPage::ShownFlag;
 		for (u32 frame = 0; frame < 2 * SettingsPage::Patience; frame++)
-			page.Step(guest, Options);
+			page.Step(guest, Options, true);
 		EXPECT_TRUE(page.Wanted().empty());
 	}
 
@@ -147,16 +147,16 @@ namespace
 	{
 		words[Audio + SettingsPage::NameOffset] = SettingsPage::FrontAudioName;
 		words[AudioData + SettingsPage::DataNameOffset] = SettingsPage::FrontAudioName;
-		page.Step(guest, Options);
+		page.Step(guest, Options, true);
 		EXPECT_EQ(page.Wanted().size(), 1u);
 	}
 
 	TEST_F(SettingsPageTest, AMenuWithoutAudioIsLeftAlone)
 	{
 		words[Audio + SettingsPage::NameOffset] = 3;
-		page.Step(guest, Options);
+		page.Step(guest, Options, true);
 		EXPECT_TRUE(page.Wanted().empty());
-		page.Step(guest, 0);
+		page.Step(guest, 0, true);
 		EXPECT_FALSE(page.IsShown());
 	}
 
@@ -167,9 +167,50 @@ namespace
 		EXPECT_TRUE(page.Replaces(Audio + NativeDrawnItems::LabelNodeOffset));
 		EXPECT_FALSE(page.Replaces(Back + NativeDrawnItems::LabelNodeOffset));
 		EXPECT_TRUE(page.Wanted().empty());
-		page.Step(guest, Options);
+		page.Step(guest, Options, true);
 		EXPECT_FALSE(page.IsShown());
 		EXPECT_FALSE(page.Replaces(Audio + NativeDrawnItems::LabelNodeOffset));
+	}
+
+	TEST_F(SettingsPageTest, APauseGetsTheControlsTooForKeyboardAndMouse)
+	{
+		words[Audio + MissionHudModel::NextSiblingOffset] = Made;
+		Item(Made, 0, Symbol::__vt__11GMenuButton, SettingsPage::OwnName, 225.0f);
+		page.Step(guest, Options, true);
+		// The main menu has its own.
+		EXPECT_TRUE(page.Wanted().empty());
+		words[Front] = Symbol::__vt__10GPauseMenu;
+		page.Step(guest, Options, false);
+		EXPECT_TRUE(page.Wanted().empty());
+		page.Step(guest, Options, true);
+		EXPECT_EQ(page.TakeWanted().size(), 1u);
+
+		constexpr u32 Second = 0x01008000;
+		words[Made + MissionHudModel::NextSiblingOffset] = Second;
+		Item(Second, 0, Symbol::__vt__11GMenuButton, 0, 185.0f, false);
+		page.Step(guest, Options, true);
+		const auto calls = page.TakeWanted();
+		ASSERT_EQ(calls.size(), 3u);
+		EXPECT_EQ(words[Second + SettingsPage::LocalPosOffset + 4], std::bit_cast<u32>(265.0f));
+		EXPECT_EQ(std::string(calls[1].buffer.begin(), calls[1].buffer.end() - 1), SettingsPage::ControlsLabel);
+		words[Second + SettingsPage::FlagsOffset] |= SettingsPage::ShownFlag;
+		EXPECT_FALSE(page.ControlsOf().has_value());
+
+		// Which of the two opened the page is which had the focus.
+		words[Made + MissionHudModel::ObjectHandleOffset] = 0x10001;
+		words[Second + MissionHudModel::ObjectHandleOffset] = 0x20001;
+		words[Options + SettingsPage::FocusedOffset] = 0x20001;
+		words[Options + MissionHudModel::FirstChildOffset] = Made;
+		OpenPage();
+		EXPECT_FALSE(page.IsShown());
+		EXPECT_TRUE(page.ControlsOf().has_value());
+		EXPECT_TRUE(page.Replaces(Audio + NativeDrawnItems::LabelNodeOffset));
+		EXPECT_EQ(page.Input(Page, 4, false), SettingsPage::NoAction);
+		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 0u);
+		words[Options + SettingsPage::FocusedOffset] = 0x10001;
+		OpenPage();
+		EXPECT_TRUE(page.IsShown());
+		EXPECT_FALSE(page.ControlsOf().has_value());
 	}
 
 	TEST_F(SettingsPageTest, PadAndKeyboardMoveThroughTheMenusOwnInput)
@@ -201,13 +242,13 @@ namespace
 		report = 0xFFDF7300;
 		OpenPage();
 		page.Input(Page, 1, false);
-		page.Step(guest, Page);
+		page.Step(guest, Page, true);
 		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 0u);
 		report = 0xFFFF7300;
-		page.Step(guest, Page);
+		page.Step(guest, Page, true);
 		report = 0xFFDF7300;
-		page.Step(guest, Page);
-		page.Step(guest, Page);
+		page.Step(guest, Page, true);
+		page.Step(guest, Page, true);
 		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 1u);
 		EXPECT_TRUE(page.Key(AVPE::KeyBindings::Left));
 		EXPECT_TRUE(page.Key(AVPE::KeyBindings::Left));
