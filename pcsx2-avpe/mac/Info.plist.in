@@ -30,5 +30,7 @@
 	<string>The game reads the disc image you choose.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
 	<string>The game reads the disc image you choose.</string>
+	<key>X-OpenSU-BoxArt</key>
+	<string>ps2/Aliens Versus Predator - Extinction (USA)</string>
 </dict>
 </plist>
