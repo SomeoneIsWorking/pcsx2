@@ -109,30 +109,6 @@ namespace AVPE::NativePointerMotion
 		};
 	}
 
-	Result PrepareGAvPPointerRelativeInput(EECallShuttle::Transaction& transaction, const u32 pointer,
-		const float normalized_x, const float normalized_y, RelativeInput* const input)
-	{
-		if (!input)
-			return Fail(Status::GuestMemoryError, "relative input destination is null");
-
-		float screen_x = 0.0f;
-		float screen_y = 0.0f;
-		Result result = ResolveTarget(transaction, pointer, normalized_x, normalized_y, &screen_x, &screen_y);
-		if (!result.Succeeded())
-			return result;
-		if (!ReadPhysicalPosition(pointer, &result.observed_x, &result.observed_y))
-		{
-			return Fail(Status::GuestMemoryError, "current game physical pointer fields are not readable floats");
-		}
-
-		// GAvPPointer applies this vector before and inside its GfsPointer base
-		// call, so one normal callback advances each component twice by 10000.
-		constexpr float kGAvPPointerRelativeScale = 20000.0f;
-		input->x = (screen_x - result.observed_x) / kGAvPPointerRelativeScale;
-		input->y = (screen_y - result.observed_y) / kGAvPPointerRelativeScale;
-		return result;
-	}
-
 	Result MoveAbsolute(EECallShuttle::Transaction& transaction, const u32 pointer,
 		const float normalized_x, const float normalized_y)
 	{

@@ -646,9 +646,6 @@ TEST(NativeMenuInputTest, IdentifiesCallbackAndSynchronousMissionGoalsSources)
 		Source::MissionGoalsLoad);
 	EXPECT_EQ(AVPE::NativeMenuInput::IdentifyMenuSource(0, 0x01510000, 0x00342574), Source::None);
 	EXPECT_EQ(AVPE::NativeMenuInput::IdentifyMenuSource(0, 0, AVPE::Symbol::__vt__17GMissionGoalsMenu), Source::None);
-	EXPECT_STREQ(AVPE::NativeMenuInput::SourceName(Source::CallbackRegistry), "callback-registry");
-	EXPECT_STREQ(AVPE::NativeMenuInput::SourceName(Source::MissionGoalsLoad), "mission-goals-load");
-	EXPECT_STREQ(AVPE::NativeMenuInput::SourceName(Source::None), "none");
 }
 
 TEST(NativeMenuInputTest, CancelLeavesTheBriefingAsActivateDoes)

@@ -10,15 +10,12 @@
 #include "AVPE/NativeConfig.h"
 #include "AVPE/NativeInput.h"
 #include "AVPE/NativeInputDispatch.h"
-#include "AVPE/NativeCameraRoute.h"
 #include "AVPE/HttpJson.h"
 #include "AVPE/NativeGuestReset.h"
 #include "AVPE/NativeLoadTiming.h"
 #include "AVPE/NativeMissionLoadTiming.h"
 #include "AVPE/NativeMovieBiosBoundary.h"
 #include "AVPE/NativeMemoryCardState.h"
-#include "AVPE/NativeMenuInput.h"
-#include "AVPE/NativeMenuRoute.h"
 #include "AVPE/NativeMeshBoundsRoute.h"
 #include "AVPE/NativeMeshBoundsTrace.h"
 #include "AVPE/NativePromptRoute.h"
@@ -426,198 +423,6 @@ namespace AVPE
 		return v;
 	}
 
-	static lucent::http::Response handle_input_move_absolute(const std::string& body)
-	{
-		const auto x = HttpJson::FloatField(body, "x");
-		const auto y = HttpJson::FloatField(body, "y");
-		if (!x || !y)
-			return lucent::http::Response::text(400, "Bad Request", "need finite numeric x+y\n");
-
-		const NativeInput::Result result = NativeInput::MoveAbsolute(*x, *y);
-		if (!result.Succeeded())
-		{
-			int status = result.shuttle_status == EECallShuttle::Status::Busy ? 409 : 500;
-			switch (result.status)
-			{
-				case NativeInput::Status::InvalidCoordinates:
-					status = 400;
-					break;
-				case NativeInput::Status::PointerUnavailable:
-				case NativeInput::Status::SelectorModeRejected:
-					status = 409;
-					break;
-				case NativeInput::Status::ResolutionUnavailable:
-					status = 503;
-					break;
-				default:
-					break;
-			}
-			lucent::error("avpe-input", "absolute move ({}, {}) failed: {}", *x, *y, result.error);
-			return lucent::http::Response::text(status, "Native Input Failed", std::string(result.error) + "\n");
-		}
-
-		char response[384];
-		std::snprintf(response, sizeof(response),
-			R"({"pointer":"0x%08X","screen_x":%.6f,"screen_y":%.6f,"observed_x":%.6f,"observed_y":%.6f,"staging_address":"0x%08X","stack_restored":%s,"elapsed_cycles":%llu})",
-			result.pointer, result.screen_x, result.screen_y, result.observed_x, result.observed_y,
-			result.staging_address, result.stack_restored ? "true" : "false",
-			static_cast<unsigned long long>(result.elapsed_cycles));
-		return lucent::http::Response::json(200, "OK", response);
-	}
-
-	static lucent::http::Response handle_input_mouse_button(const std::string& body)
-	{
-		const auto button_name = HttpJson::StringField(body, "button");
-		const auto edge_name = HttpJson::StringField(body, "edge");
-		if (!button_name || !edge_name)
-			return lucent::http::Response::text(400, "Bad Request", "need button+edge\n");
-
-		NativeInput::MouseButton button;
-		if (*button_name == "primary")
-			button = NativeInput::MouseButton::Primary;
-		else if (*button_name == "secondary")
-			button = NativeInput::MouseButton::Secondary;
-		else
-			return lucent::http::Response::text(400, "Bad Request", "button must be primary or secondary\n");
-
-		NativeInput::ButtonEdge edge;
-		if (*edge_name == "press")
-			edge = NativeInput::ButtonEdge::Press;
-		else if (*edge_name == "release")
-			edge = NativeInput::ButtonEdge::Release;
-		else
-			return lucent::http::Response::text(400, "Bad Request", "edge must be press or release\n");
-
-		const std::string selection_name = HttpJson::StringField(body, "selection").value_or("replace");
-		NativeInput::SelectionMode selection;
-		if (selection_name == "replace")
-			selection = NativeInput::SelectionMode::Replace;
-		else if (selection_name == "toggle")
-			selection = NativeInput::SelectionMode::Toggle;
-		else if (selection_name == "type")
-			selection = NativeInput::SelectionMode::SameType;
-		else
-			return lucent::http::Response::text(400, "Bad Request", "selection must be replace, toggle or type\n");
-
-		const NativeInput::ButtonResult result = NativeInput::ApplyButtonEdge(button, edge, selection);
-		if (!result.Succeeded())
-		{
-			int status = 500;
-			switch (result.status)
-			{
-				case NativeInput::Status::InvalidButtonEdge:
-				case NativeInput::Status::PointerUnavailable:
-					status = 409;
-					break;
-				default:
-					break;
-			}
-			lucent::error("avpe-input", "{} {} failed: {}", *button_name, *edge_name, result.error);
-			return lucent::http::Response::text(
-				status, "Native Input Failed", std::string(result.error) + "\n");
-		}
-
-		char response[768];
-		std::snprintf(response, sizeof(response),
-			R"({"button":"%s","edge":"%s","pointer":"0x%08X","deferred_call_id":%llu,"before":{"count":%u,"selected_mark":"0x%08X","selected_object":"0x%08X","command_id":"0x%08X"}})",
-			button_name->c_str(), edge_name->c_str(), result.pointer,
-			static_cast<unsigned long long>(result.deferred_call_id),
-			result.before.count, result.before.selected_mark, result.before.selected_object,
-			result.before.command_id);
-		return lucent::http::Response::json(200, "OK", response);
-	}
-
-	static int menu_pointer_failure_status(const NativeMenuInput::PointerResult& result)
-	{
-		if (result.shuttle_status == EECallShuttle::Status::Busy)
-			return 409;
-		switch (result.status)
-		{
-			case NativeMenuInput::Status::InvalidCoordinates:
-				return 400;
-			case NativeMenuInput::Status::PointerUnavailable:
-			case NativeMenuInput::Status::AmbiguousPointer:
-			case NativeMenuInput::Status::FocusUnavailable:
-				return 409;
-			case NativeMenuInput::Status::ResolutionUnavailable:
-				return 503;
-			default:
-				return 500;
-		}
-	}
-
-	static lucent::http::Response menu_pointer_failure_response(
-		const NativeMenuInput::PointerResult& result, const char* title)
-	{
-		char response[384];
-		std::snprintf(response, sizeof(response),
-			"%s\\nreturn_pc=0x%08X stopped_pc=0x%08X last_avpe_text_pc=0x%08X elapsed_cycles=%llu staging_address=0x%08X stack_restored=%s\\n",
-			result.error, result.return_pc, result.stopped_pc, result.last_avpe_text_pc,
-			static_cast<unsigned long long>(result.elapsed_cycles),
-			result.staging_address, result.stack_restored ? "true" : "false");
-		return lucent::http::Response::text(menu_pointer_failure_status(result), title, response);
-	}
-
-	static lucent::http::Response menu_pointer_response(
-		const NativeMenuInput::PointerResult& result)
-	{
-		char response[960];
-		std::snprintf(response, sizeof(response),
-			R"({"pointer":"0x%08X","callback":"0x%08X","handler":"0x%08X","callback_count":%u,"before":{"focus_handle":"0x%08X","focus_object":"0x%08X"},"after":{"focus_handle":"0x%08X","focus_object":"0x%08X"},"focused_item_action":"0x%08X","focused_item_action_valid":%s,"screen_x":%.6f,"screen_y":%.6f,"observed_x":%.6f,"observed_y":%.6f,"menu_x":%.6f,"menu_y":%.6f,"staging_address":"0x%08X","return_pc":"0x%08X","stopped_pc":"0x%08X","last_avpe_text_pc":"0x%08X","stack_restored":%s,"elapsed_cycles":%llu,"deferred":%s,"dispatch_pointer_id":%llu,"deferred_call_id":%llu})",
-			result.pointer, result.callback, result.handler, result.callback_count, result.before.handle,
-			result.before.object, result.after.handle, result.after.object, result.focused_item_action,
-			result.focused_item_action_valid ? "true" : "false", result.screen_x,
-			result.screen_y, result.observed_x, result.observed_y, result.menu_x, result.menu_y,
-			result.staging_address, result.return_pc, result.stopped_pc, result.last_avpe_text_pc,
-			result.stack_restored ? "true" : "false",
-			static_cast<unsigned long long>(result.elapsed_cycles), result.deferred ? "true" : "false",
-			static_cast<unsigned long long>(result.dispatch_pointer_id),
-			static_cast<unsigned long long>(result.deferred_call_id));
-		return lucent::http::Response::json(result.deferred ? 202 : 200,
-			result.deferred ? "Accepted" : "OK", response);
-	}
-
-	static lucent::http::Response handle_input_menu_pointer_state()
-	{
-		const NativeMenuInput::PointerResult result = NativeMenuInput::InspectPointer();
-		if (!result.Succeeded())
-		{
-			return menu_pointer_failure_response(result, "Native Menu Pointer Unavailable");
-		}
-		return menu_pointer_response(result);
-	}
-
-	static lucent::http::Response handle_input_menu_pointer_move(const std::string& body,
-		const bool through_dispatch)
-	{
-		const auto x = HttpJson::FloatField(body, "x");
-		const auto y = HttpJson::FloatField(body, "y");
-		if (!x || !y)
-			return lucent::http::Response::text(400, "Bad Request", "need finite numeric x+y\n");
-
-		const NativeMenuInput::PointerResult result = through_dispatch ?
-		                                                  NativeMenuInput::MovePointerThroughDispatch(*x, *y) :
-		                                                  NativeMenuInput::MovePointer(*x, *y);
-		if (!result.Succeeded())
-		{
-			lucent::error("avpe-input", "menu pointer move ({}, {}) failed at {:08x} after {} cycles: {}",
-				*x, *y, result.stopped_pc, result.elapsed_cycles, result.error);
-			return menu_pointer_failure_response(result, "Native Menu Pointer Failed");
-		}
-		return menu_pointer_response(result);
-	}
-
-	static lucent::http::Response handle_input_menu_pointer_activate()
-	{
-		const NativeMenuInput::PointerResult result = NativeMenuInput::ActivatePointer();
-		if (!result.Succeeded())
-		{
-			lucent::error("avpe-input", "menu pointer activation failed: {}", result.error);
-			return menu_pointer_failure_response(result, "Native Menu Pointer Failed");
-		}
-		return menu_pointer_response(result);
-	}
-
 	static const char* deferred_state_name(const EECallShuttle::DeferredState state)
 	{
 		switch (state)
@@ -972,8 +777,6 @@ namespace AVPE
 			return NativeBiosBoundaryRoute::CaptureMovie();
 		if (req.method == "GET" && path == "/ee/deferred")
 			return handle_ee_deferred();
-		if (auto response = NativeMenuRoute::Handle(req))
-			return std::move(*response);
 		if (auto response = NativePromptRoute::Handle(req))
 		{
 			return std::move(*response);
@@ -982,8 +785,6 @@ namespace AVPE
 		{
 			return std::move(*response);
 		}
-		if (req.method == "GET" && path == "/input/menu-pointer")
-			return handle_input_menu_pointer_state();
 		if (req.method == "GET" && path == "/snap")
 			return NativeSnapshotRoute::Handle();
 		if (req.method == "POST" && path == "/mem/write")
@@ -998,18 +799,6 @@ namespace AVPE
 			return handle_state_save(req.body);
 		if (req.method == "POST" && path == "/state/load")
 			return handle_state_load(req.body);
-		if (req.method == "POST" && path == "/input/move-absolute")
-			return handle_input_move_absolute(req.body);
-		if (req.method == "POST" && path == "/input/mouse-button")
-			return handle_input_mouse_button(req.body);
-		if (req.method == "POST" && path == "/input/camera")
-			return NativeCameraRoute::Handle(req.body);
-		if (req.method == "POST" && path == "/input/menu-pointer-move")
-			return handle_input_menu_pointer_move(req.body, false);
-		if (req.method == "POST" && path == "/input/menu-pointer-dispatch")
-			return handle_input_menu_pointer_move(req.body, true);
-		if (req.method == "POST" && path == "/input/menu-pointer-activate")
-			return handle_input_menu_pointer_activate();
 		if (req.method == "POST" && path == "/ee/call")
 			return handle_ee_call(req.body);
 		if (req.method == "POST" && path == "/shutdown")
@@ -1022,14 +811,10 @@ namespace AVPE
 			"\"GET /assets/opens\",\"GET /assets/cache\",\"GET /assets/byte-trace\",\"GET /assets/load-timing\",\"GET /bios/trace\",\"POST /bios/trace/start\",\"POST /bios/trace/start-mission\",\"POST /bios/trace/start-game-load\",\"POST /bios/trace/start-game-save\",\"POST /bios/trace/start-shell-shutdown\",\"POST /bios/trace/capture\",\"POST /bios/trace/capture-mission\",\"POST /bios/trace/capture-game-load\",\"POST /bios/trace/capture-game-save\",\"POST /bios/trace/capture-shell-shutdown\",\"POST /bios/trace/capture-at-guest-boundary\",\"POST /bios/trace/capture-movie\","
 			"\"GET /ee/deferred\",\"GET /prompt/placement\",\"GET /prompt/font-trace\",\"POST /prompt/font-trace\",\"POST /prompt/font-trace/stop\","
 			"\"GET /mesh/bounds-trace\",\"POST /mesh/bounds-trace\",\"POST /mesh/bounds-trace/stop\","
-			"\"GET /input/menu\",\"GET /input/movie-cancellation\",\"GET /input/menu-pointer\","
 			"\"GET /snap\",\"POST /mem/write\",\"POST /assets/resolve\","
 			"\"POST /assets/capture-iso-oracle\","
 			"\"POST /guest/reset\","
 			"\"POST /state/save\",\"POST /state/load\","
-			"\"POST /input/move-absolute\",\"POST /input/mouse-button\",\"POST /input/camera\","
-			"\"POST /input/menu-action\",\"POST /input/menu-item\",\"POST /input/menu-pointer-move\",\"POST /input/menu-pointer-dispatch\","
-			"\"POST /input/menu-pointer-activate\","
 			"\"POST /ee/call\",\"POST /shutdown\"]}");
 	}
 

@@ -13,7 +13,6 @@
 
 #include <array>
 #include <atomic>
-#include <bit>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -22,7 +21,7 @@ namespace AVPE::NativeInputDispatch
 {
 	namespace
 	{
-		constexpr std::string_view kSchema = "avpe-input-dispatch-v2";
+		constexpr std::string_view kSchema = "avpe-input-dispatch-v3";
 		constexpr u32 kInputProcessPc = Symbol::Process__12GInputDeviceFv;
 		constexpr u32 kCallbackDispatchPc = Symbol::GInputDevice_Process_callback;
 		constexpr u32 kCallbackDispatchReturnPc = Symbol::GInputDevice_Process_callback_ret;
@@ -37,20 +36,6 @@ namespace AVPE::NativeInputDispatch
 		constexpr u32 kMemberFunctionWords = 3;
 		constexpr u32 kInputDataWords = 3;
 		constexpr u32 kMaxCallbackRecords = 32;
-		constexpr u32 kPointerUpdateFunction = Symbol::Input_UpdatePosition__11GAvPPointerFP10CInputData;
-
-		struct PendingPointerMotion
-		{
-			std::atomic_bool pending{false};
-			std::atomic<u64> next_id{1};
-			std::atomic<u64> queued_id{0};
-			std::atomic<u64> injected_id{0};
-			std::atomic<u64> rejected_id{0};
-			std::atomic<u32> pointer{0};
-			std::atomic<u32> callback{0};
-			std::atomic<u32> x{0};
-			std::atomic<u32> y{0};
-		};
 
 		struct PendingMenuAction
 		{
@@ -100,7 +85,6 @@ namespace AVPE::NativeInputDispatch
 
 		DispatchSnapshot s_snapshot;
 		RegistrySnapshot s_registry;
-		PendingPointerMotion s_pending;
 		PendingMenuAction s_pending_menu_action;
 		// EE thread only: the walk returns into its call site for the queued action.
 		bool s_menu_call_begun = false;
@@ -113,22 +97,6 @@ namespace AVPE::NativeInputDispatch
 		bool IsEnabled()
 		{
 			return IsControlTest() && IsTargetRecognized();
-		}
-
-		bool IsPointerCallbackValid(const u32 pointer, const u32 callback)
-		{
-			u32 owner_handle = 0;
-			u32 owner = 0;
-			u32 vtable = 0;
-			u32 target = 0;
-			std::array<u32, kMemberFunctionWords> member{};
-			return GuestObjects::IsPlausibleObject(pointer) && GuestObjects::IsPlausibleAddress(callback) &&
-			       GuestObjects::ReadWord(callback + 8, &owner_handle) &&
-			       GuestObjects::ResolveHandle(owner_handle, &owner) && owner == pointer &&
-			       GuestObjects::ReadBytes(callback + 0x0C, member.data(), sizeof(member)) &&
-			       member[0] == 0 && member[1] != 0 && (member[1] & 3) == 0 && member[2] == 0 &&
-			       GuestObjects::ReadWord(pointer, &vtable) && GuestObjects::IsPlausibleAddress(vtable) &&
-			       GuestObjects::ReadWord(vtable + member[1], &target) && target == kPointerUpdateFunction;
 		}
 
 		bool IsMenuCallbackValid(const u32 target, const u32 callback, const u32 function)
@@ -145,12 +113,6 @@ namespace AVPE::NativeInputDispatch
 			return resolved_function == function;
 		}
 
-		void RejectPendingPointerMotion(const u64 id)
-		{
-			s_pending.rejected_id.store(id, std::memory_order_release);
-			s_pending.pending.store(false, std::memory_order_release);
-		}
-
 		void RejectPendingMenuAction(const u64 id)
 		{
 			s_pending_menu_action.rejected_id.store(id, std::memory_order_release);
@@ -163,40 +125,6 @@ namespace AVPE::NativeInputDispatch
 				return;
 			const u64 id = s_pending_menu_action.queued_id.load(std::memory_order_acquire);
 			s_pending_menu_action.completed_id.store(id, std::memory_order_release);
-		}
-
-		void InjectPendingPointerMotion()
-		{
-			if (!s_pending.pending.load(std::memory_order_acquire))
-				return;
-
-			const u64 id = s_pending.queued_id.load(std::memory_order_acquire);
-			const u32 pointer = s_pending.pointer.load(std::memory_order_acquire);
-			const u32 callback = s_pending.callback.load(std::memory_order_acquire);
-			const u32 input_data = cpuRegs.GPR.n.a1.UL[0];
-			if (!IsTargetRecognized() || !IsPointerCallbackValid(pointer, callback) || input_data < 12 ||
-				!GuestObjects::IsPlausibleAddress(input_data))
-			{
-				RejectPendingPointerMotion(id);
-				return;
-			}
-
-			const std::array<u32, kInputDataWords> input = {
-				s_pending.x.load(std::memory_order_acquire),
-				s_pending.y.load(std::memory_order_acquire),
-				0,
-			};
-			if (!vtlb_memSafeWriteBytes(input_data, input.data(), sizeof(input)))
-			{
-				RejectPendingPointerMotion(id);
-				return;
-			}
-
-			cpuRegs.GPR.n.a0.UL[0] = pointer;
-			cpuRegs.GPR.n.a2.UL[0] = input_data - 12;
-			cpuRegs.GPR.n.t9.UL[0] = callback + 0x0C;
-			s_pending.injected_id.store(id, std::memory_order_release);
-			s_pending.pending.store(false, std::memory_order_release);
 		}
 
 		// The guest calls nothing on a frame in which no registered input fires, so a queued
@@ -388,34 +316,9 @@ namespace AVPE::NativeInputDispatch
 		       pc == kInputDefsRemovePc;
 	}
 
-	Result QueuePointerMotion(const PointerMotionRequest& request)
-	{
-		if (s_pending.pending.load(std::memory_order_acquire) ||
-			s_pending_menu_action.pending.load(std::memory_order_acquire) ||
-			s_pending_menu_action.return_pending.load(std::memory_order_acquire))
-			return {.status = Status::Busy, .error = "an input callback is already queued"};
-		if (!IsTargetRecognized() || !IsPointerCallbackValid(request.pointer, request.callback))
-		{
-			return {
-				.status = Status::InvalidPointerCallback,
-				.error = "pointer callback no longer resolves to AVP:E relative motion",
-			};
-		}
-
-		const u64 id = s_pending.next_id.fetch_add(1, std::memory_order_relaxed);
-		s_pending.pointer.store(request.pointer, std::memory_order_relaxed);
-		s_pending.callback.store(request.callback, std::memory_order_relaxed);
-		s_pending.x.store(std::bit_cast<u32>(request.x), std::memory_order_relaxed);
-		s_pending.y.store(std::bit_cast<u32>(request.y), std::memory_order_relaxed);
-		s_pending.queued_id.store(id, std::memory_order_relaxed);
-		s_pending.pending.store(true, std::memory_order_release);
-		return {.status = Status::Success, .id = id};
-	}
-
 	Result QueueMenuAction(const MenuActionRequest& request)
 	{
-		if (s_pending.pending.load(std::memory_order_acquire) ||
-			s_pending_menu_action.pending.load(std::memory_order_acquire) ||
+		if (s_pending_menu_action.pending.load(std::memory_order_acquire) ||
 			s_pending_menu_action.return_pending.load(std::memory_order_acquire))
 			return {.status = Status::Busy, .error = "an input callback is already queued"};
 		if (!IsTargetRecognized() ||
@@ -438,8 +341,7 @@ namespace AVPE::NativeInputDispatch
 
 	bool IsIdle()
 	{
-		return !s_pending.pending.load(std::memory_order_acquire) &&
-		       !s_pending_menu_action.pending.load(std::memory_order_acquire) &&
+		return !s_pending_menu_action.pending.load(std::memory_order_acquire) &&
 		       !s_pending_menu_action.return_pending.load(std::memory_order_acquire);
 	}
 
@@ -451,7 +353,7 @@ namespace AVPE::NativeInputDispatch
 			.queue =
 				[](const NativeInputCallbacks::Target& target) {
 					return QueueMenuAction({.target = target.object, .callback = target.callback, .function = target.function})
-			            .Succeeded();
+					    .Succeeded();
 				},
 			.write_byte = [](const u32 address, const u8 value) { return vtlb_memSafeWriteBytes(address, &value, sizeof(value)); },
 		};
@@ -476,7 +378,6 @@ namespace AVPE::NativeInputDispatch
 		}
 		if (pc != kCallbackDispatchPc)
 			return;
-		InjectPendingPointerMotion();
 		EnterMenuAction();
 
 		s_snapshot.observed.fetch_add(1, std::memory_order_relaxed);
@@ -539,14 +440,6 @@ namespace AVPE::NativeInputDispatch
 		body += ",\"rejected_dispatches\":" + std::to_string(observed - accepted);
 		body += ",\"decoded_dispatches\":" + std::to_string(decoded);
 		body += ",\"truncated_dispatches\":" + std::to_string(truncated);
-		body += ",\"pending_pointer_id\":" +
-		        std::to_string(s_pending.pending.load(std::memory_order_acquire) ?
-								   s_pending.queued_id.load(std::memory_order_acquire) :
-								   0);
-		body += ",\"injected_pointer_id\":" +
-		        std::to_string(s_pending.injected_id.load(std::memory_order_acquire));
-		body += ",\"rejected_pointer_id\":" +
-		        std::to_string(s_pending.rejected_id.load(std::memory_order_acquire));
 		body += ",\"pending_menu_action_id\":" +
 		        std::to_string(s_pending_menu_action.pending.load(std::memory_order_acquire) ?
 								   s_pending_menu_action.queued_id.load(std::memory_order_acquire) :
@@ -582,14 +475,6 @@ namespace AVPE::NativeInputDispatch
 		s_registry.callback_capacity.store(0, std::memory_order_release);
 		s_registry.attract_registered.store(false, std::memory_order_release);
 		s_registry.attract_owner.store(0, std::memory_order_release);
-		s_pending.pending.store(false, std::memory_order_release);
-		s_pending.queued_id.store(0, std::memory_order_release);
-		s_pending.injected_id.store(0, std::memory_order_release);
-		s_pending.rejected_id.store(0, std::memory_order_release);
-		s_pending.pointer.store(0, std::memory_order_release);
-		s_pending.callback.store(0, std::memory_order_release);
-		s_pending.x.store(0, std::memory_order_release);
-		s_pending.y.store(0, std::memory_order_release);
 		s_pending_menu_action.pending.store(false, std::memory_order_release);
 		s_menu_call_begun = false;
 		s_pending_menu_action.queued_id.store(0, std::memory_order_release);

@@ -14,16 +14,7 @@ namespace AVPE::NativeInputDispatch
 	{
 		Success,
 		Busy,
-		InvalidPointerCallback,
 		InvalidMenuCallback,
-	};
-
-	struct PointerMotionRequest
-	{
-		u32 pointer = 0;
-		u32 callback = 0;
-		float x = 0.0f;
-		float y = 0.0f;
 	};
 
 	struct MenuActionRequest
@@ -35,16 +26,12 @@ namespace AVPE::NativeInputDispatch
 
 	struct Result
 	{
-		Status status = Status::InvalidPointerCallback;
+		Status status = Status::InvalidMenuCallback;
 		u64 id = 0;
 		const char* error = "";
 
 		bool Succeeded() const { return status == Status::Success; }
 	};
-
-	// Queue exactly one derived-pointer relative-motion callback for the
-	// ordinary GInputDevice dispatch. This must run on the EE CPU thread.
-	Result QueuePointerMotion(const PointerMotionRequest& request);
 
 	// Queue one already-registered menu, menu-item, or attract input callback for the next
 	// ordinary GInputDevice dispatch. NativeMenuInput validates its action

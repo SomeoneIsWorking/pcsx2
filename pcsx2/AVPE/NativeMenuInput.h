@@ -44,13 +44,9 @@ namespace AVPE::NativeMenuInput
 	enum class Status : u8
 	{
 		Success,
-		InvalidCoordinates,
 		MenuUnavailable,
 		AmbiguousMenu,
-		PointerUnavailable,
-		AmbiguousPointer,
 		FocusUnavailable,
-		ResolutionUnavailable,
 		GuestMemoryError,
 		ShuttleFailure,
 	};
@@ -103,39 +99,6 @@ namespace AVPE::NativeMenuInput
 	// What the action means in a menu of this kind.
 	Action EffectiveAction(Source source, Action action, u32 menu_vtable = 0);
 	Source IdentifyMenuSource(u32 callback_menu, u32 mission_goals_menu, u32 mission_goals_vtable);
-	const char* SourceName(Source source);
-
-	struct PointerResult
-	{
-		Status status = Status::ShuttleFailure;
-		EECallShuttle::Status shuttle_status = EECallShuttle::Status::Interrupted;
-		u32 pointer = 0;
-		u32 callback = 0;
-		u32 handler = 0;
-		u32 callback_count = 0;
-		FocusState before;
-		FocusState after;
-		u32 focused_item_action = 0;
-		bool focused_item_action_valid = false;
-		float screen_x = 0.0f;
-		float screen_y = 0.0f;
-		float observed_x = 0.0f;
-		float observed_y = 0.0f;
-		float menu_x = 0.0f;
-		float menu_y = 0.0f;
-		u32 staging_address = 0;
-		u32 return_pc = 0;
-		u32 stopped_pc = 0;
-		u32 last_avpe_text_pc = 0;
-		u64 elapsed_cycles = 0;
-		u64 dispatch_pointer_id = 0;
-		u64 deferred_call_id = 0;
-		bool stack_restored = false;
-		bool deferred = false;
-		const char* error = "";
-
-		bool Succeeded() const { return status == Status::Success; }
-	};
 
 	Result Inspect();
 	// EE thread: the menu that takes the input now, 0 when there is none or it is not clear.
@@ -144,8 +107,4 @@ namespace AVPE::NativeMenuInput
 	// Activates one live menu item through its own registered hotkey callback, focused or
 	// not, whether or not a navigation menu is active.
 	Result ActivateItem(u32 item);
-	PointerResult InspectPointer();
-	PointerResult MovePointer(float normalized_x, float normalized_y);
-	PointerResult MovePointerThroughDispatch(float normalized_x, float normalized_y);
-	PointerResult ActivatePointer();
 } // namespace AVPE::NativeMenuInput

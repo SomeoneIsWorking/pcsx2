@@ -162,7 +162,6 @@ set(pcsx2Sources
 	AVPE/NativeInputData.cpp
 	AVPE/NativeCameraInput.cpp
 	AVPE/NativeMinimap.cpp
-	AVPE/NativeCameraRoute.cpp
 	AVPE/HttpJson.cpp
 	AVPE/NativeMenuInput.cpp
 	AVPE/NativeMenuItems.cpp
@@ -222,7 +221,6 @@ set(pcsx2Sources
 	AVPE/NativeDragSelect.cpp
 	AVPE/NativeAttractInput.cpp
 	AVPE/NativeMovieInput.cpp
-	AVPE/NativeMenuRoute.cpp
 	AVPE/NativePointerMotion.cpp
 	Mdec.cpp
 	Memory.cpp

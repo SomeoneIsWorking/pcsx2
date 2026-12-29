@@ -1,11 +1,9 @@
 #include "AVPE/GuestSymbols.h"
 #include "AVPE/NativeMovieInput.h"
-#include "AVPE/NativeMenuRoute.h"
 
 #include <gtest/gtest.h>
 
 #include <map>
-#include <limits>
 
 namespace
 {
@@ -72,21 +70,6 @@ namespace
 		EXPECT_TRUE(MayInterrupt(Symbol::VSync + 0x40, 0));
 		EXPECT_FALSE(MayInterrupt(Symbol::__pack_d, 0));
 		EXPECT_TRUE(MayInterrupt(Symbol::__pack_d, 20'000'000));
-	}
-
-	TEST_F(NativeMovieInputTest, AdmissionResponsePreservesFullWidthTicketsAndPendingState)
-	{
-		AVPE::NativeMenuInput::Result result;
-		result.source = AVPE::NativeMenuInput::Source::MovieCancellation;
-		result.awaiting_readiness = true;
-		result.elapsed_cycles = std::numeric_limits<u64>::max();
-		result.movie_action_id = std::numeric_limits<u64>::max();
-		result.dispatch_action_id = std::numeric_limits<u64>::max();
-		result.deferred_call_id = std::numeric_limits<u64>::max();
-		const std::string response = AVPE::NativeMenuRoute::FormatActionResponse("activate", result);
-		EXPECT_NE(response.find(R"("movie_action_id":18446744073709551615)"), std::string::npos);
-		EXPECT_NE(response.find(R"("execution":"pending")"), std::string::npos);
-		EXPECT_TRUE(response.ends_with(R"("awaiting_readiness":true})"));
 	}
 
 	TEST_F(NativeMovieInputTest, InvalidPlayersRefuseAndNoSkipFilmsAreSkippable)

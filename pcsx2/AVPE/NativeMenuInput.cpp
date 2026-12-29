@@ -12,7 +12,6 @@
 #include "AVPE/NativeInputDispatch.h"
 #include "AVPE/NativeMenuItems.h"
 #include "AVPE/NativeMovieInput.h"
-#include "AVPE/NativePointerMotion.h"
 #include "AVPE/NativePromptKeys.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "R5900.h"
@@ -36,15 +35,6 @@ namespace AVPE::NativeMenuInput
 	static constexpr u32 MENU_ITEM_ACTION_OFFSET = 0x110;
 	static constexpr u32 MENU_ITEM_TEXT_OFFSET = 0x148;
 	static constexpr u32 MENU_CANCEL_VTABLE_OFFSET = 0xFC;
-	static constexpr u32 MENU_POINTER_FOCUS_HANDLE_OFFSET = 0x1AC;
-	static constexpr u32 MENU_POINTER_ACTION = Symbol::Input_Action__10GfsPointerFP10CInputData;
-	static constexpr u32 GET_MENU_ITEM = Symbol::GetMenuItem__10GfsPointerFRC7CVectorb;
-	static constexpr u32 UPDATE_POINTER_POSITION_ABSOLUTE = Symbol::Input_UpdatePositionAbsolute__10GfsPointerFP10CInputData;
-	static constexpr u32 GET_MENU_ITEM_VTABLE_OFFSET = 0xD4;
-	static constexpr u32 UPDATE_POINTER_ABSOLUTE_VTABLE_OFFSET = 0xDC;
-	static constexpr u32 POINTER_ACTION_VTABLE_OFFSET = 0xE0;
-	static constexpr u32 POINTER_CHECK_VTABLE_OFFSET = 0xCC;
-	static constexpr u32 POINTER_UPDATE_VTABLE_FUNCTION = Symbol::Input_UpdatePosition__11GAvPPointerFP10CInputData;
 	static constexpr std::array<u32, 6> MENU_CALLBACKS = {
 		Symbol::InputActivate__5GMenuFP10CInputData,
 		Symbol::InputRight__5GMenuFP10CInputData,
@@ -67,8 +57,6 @@ namespace AVPE::NativeMenuInput
 		u32 conflicting_object = 0;
 		u32 callback_count = 0;
 		Source source = Source::None;
-		u32 callback = 0;
-		u32 pointer_check = 0;
 		std::array<u32, MENU_ACTION_CALLBACKS.size()> action_callbacks{};
 	};
 
@@ -229,85 +217,6 @@ namespace AVPE::NativeMenuInput
 		return Source::None;
 	}
 
-	const char* SourceName(const Source source)
-	{
-		switch (source)
-		{
-			case Source::CallbackRegistry:
-				return "callback-registry";
-			case Source::MissionGoalsLoad:
-				return "mission-goals-load";
-			case Source::AttractCancellation:
-				return "attract-cancellation";
-			case Source::MovieCancellation:
-				return "movie-cancellation";
-			case Source::LoadErrorConfirmation:
-				return "load-error-confirmation";
-			case Source::IntroSkip:
-				return "intro-skip";
-			case Source::None:
-			default:
-				return "none";
-		}
-	}
-
-	static Status FindMenuPointer(ActiveMenu* active, const char** error)
-	{
-		*active = {};
-		CallbackRegistry registry;
-		const Status registry_status = ReadCallbackRegistry(&registry, error);
-		active->callback_count = registry.count;
-		if (registry_status != Status::Success)
-			return registry_status == Status::MenuUnavailable ? Status::PointerUnavailable : registry_status;
-
-		for (u32 i = 0; i < registry.count; ++i)
-		{
-			const u32 callback = registry.entries + i * CALLBACK_STRIDE;
-			u32 owner_handle = 0;
-			u32 owner = 0;
-			u32 vtable = 0;
-			u32 get_menu_item = 0;
-			u32 update_position_absolute = 0;
-			u32 action = 0;
-			u32 pointer_check = 0;
-			std::array<u32, 3> member{};
-			u32 pointer_update = 0;
-			if (!GuestObjects::ReadWord(callback + CALLBACK_OWNER_OFFSET, &owner_handle) ||
-				!GuestObjects::ResolveHandle(owner_handle, &owner) || owner == 0 ||
-				!GuestObjects::ReadWord(owner, &vtable) || !GuestObjects::IsPlausibleAddress(vtable) ||
-				!GuestObjects::ReadWord(vtable + GET_MENU_ITEM_VTABLE_OFFSET, &get_menu_item) ||
-				!GuestObjects::ReadWord(
-					vtable + UPDATE_POINTER_ABSOLUTE_VTABLE_OFFSET, &update_position_absolute) ||
-				!GuestObjects::ReadWord(vtable + POINTER_ACTION_VTABLE_OFFSET, &action) ||
-				!GuestObjects::ReadWord(vtable + POINTER_CHECK_VTABLE_OFFSET, &pointer_check) ||
-				!GuestObjects::ReadBytes(callback + 0x0C, member.data(), sizeof(member)) ||
-				member[2] != 0 || member[1] == 0 || (member[1] & 3) != 0 ||
-				!GuestObjects::ReadWord(vtable + member[1], &pointer_update) ||
-				get_menu_item != GET_MENU_ITEM ||
-				update_position_absolute != UPDATE_POINTER_POSITION_ABSOLUTE ||
-				action != MENU_POINTER_ACTION || !GuestObjects::IsPlausibleAddress(pointer_check) ||
-				pointer_update != POINTER_UPDATE_VTABLE_FUNCTION)
-			{
-				continue;
-			}
-			if (active->object != 0 && active->object != owner)
-			{
-				*error = "more than one menu-capable pointer owns active input callbacks";
-				return Status::AmbiguousPointer;
-			}
-			active->object = owner;
-			active->callback = callback;
-			active->pointer_check = pointer_check;
-		}
-
-		if (active->object == 0)
-		{
-			*error = "no active menu-capable pointer owns input callbacks";
-			return Status::PointerUnavailable;
-		}
-		return Status::Success;
-	}
-
 	static bool ReadFocus(const u32 menu, FocusState* focus)
 	{
 		*focus = {};
@@ -330,32 +239,6 @@ namespace AVPE::NativeMenuInput
 		return GuestObjects::IsPlausibleObject(object) &&
 		       GuestObjects::ReadWord(object, vtable) &&
 		       GuestObjects::IsPlausibleAddress(*vtable);
-	}
-	static bool ReadPointerFocus(const u32 pointer, FocusState* focus)
-	{
-		*focus = {};
-		return GuestObjects::ReadWord(pointer + MENU_POINTER_FOCUS_HANDLE_OFFSET, &focus->handle) &&
-		       GuestObjects::ResolveHandle(focus->handle, &focus->object);
-	}
-
-	static Status TranslateMotionStatus(const NativePointerMotion::Status status)
-	{
-		switch (status)
-		{
-			case NativePointerMotion::Status::Success:
-				return Status::Success;
-			case NativePointerMotion::Status::InvalidCoordinates:
-				return Status::InvalidCoordinates;
-			case NativePointerMotion::Status::PointerUnavailable:
-				return Status::PointerUnavailable;
-			case NativePointerMotion::Status::GuestMemoryError:
-				return Status::GuestMemoryError;
-			case NativePointerMotion::Status::ResolutionUnavailable:
-				return Status::ResolutionUnavailable;
-			case NativePointerMotion::Status::ShuttleFailure:
-			default:
-				return Status::ShuttleFailure;
-		}
 	}
 
 	static bool ReadCancelHandler(const u32 menu, u32* handler)
@@ -817,189 +700,6 @@ namespace AVPE::NativeMenuInput
 	{
 		Result result{.action = Action::Activate};
 		EECallShuttle::RunTransaction([&result, item](EECallShuttle::Transaction&) { ActivateItemOnCPUThread(&result, item); });
-		return result;
-	}
-
-	static void InspectPointerOnCPUThread(PointerResult* result)
-	{
-		ActiveMenu active;
-		result->status = FindMenuPointer(&active, &result->error);
-		result->callback_count = active.callback_count;
-		result->pointer = active.object;
-		result->callback = active.callback;
-		result->handler = active.pointer_check;
-		if (result->status != Status::Success)
-			return;
-		if (!ReadPointerFocus(result->pointer, &result->before))
-		{
-			result->status = Status::GuestMemoryError;
-			result->error = "menu-capable pointer focus handle is invalid or unreadable";
-			return;
-		}
-		result->focused_item_action_valid =
-			ReadFocusedItemAction(result->before.object, &result->focused_item_action);
-		if (!NativePointerMotion::ReadPosition(result->pointer, &result->observed_x, &result->observed_y))
-		{
-			result->status = Status::GuestMemoryError;
-			result->error = "menu-capable pointer position is invalid or unreadable";
-			return;
-		}
-		if (!NativePointerMotion::ReadPhysicalPosition(result->pointer, &result->menu_x, &result->menu_y))
-		{
-			result->status = Status::GuestMemoryError;
-			result->error = "menu-capable pointer physical position is invalid or unreadable";
-			return;
-		}
-	}
-
-	PointerResult InspectPointer()
-	{
-		PointerResult result;
-		EECallShuttle::RunTransaction(
-			[&result](EECallShuttle::Transaction&) { InspectPointerOnCPUThread(&result); });
-		return result;
-	}
-
-	PointerResult MovePointer(const float normalized_x, const float normalized_y)
-	{
-		if (!NativePointerMotion::CoordinatesAreValid(normalized_x, normalized_y))
-		{
-			return {
-				.status = Status::InvalidCoordinates,
-				.error = "normalized coordinates must be finite values in 0..1",
-			};
-		}
-
-		PointerResult result;
-		EECallShuttle::RunTransaction(
-			[&result, normalized_x, normalized_y](EECallShuttle::Transaction& transaction) {
-				InspectPointerOnCPUThread(&result);
-				if (result.status != Status::Success)
-					return;
-
-				const NativePointerMotion::Result motion = NativePointerMotion::MoveAbsolute(
-					transaction, result.pointer, normalized_x, normalized_y);
-				result.shuttle_status = motion.shuttle_status;
-				result.screen_x = motion.screen_x;
-				result.screen_y = motion.screen_y;
-				result.observed_x = motion.observed_x;
-				result.observed_y = motion.observed_y;
-				result.staging_address = motion.staging_address;
-				result.return_pc = motion.return_pc;
-				result.stopped_pc = motion.stopped_pc;
-				result.last_avpe_text_pc = motion.last_avpe_text_pc;
-				result.stack_restored = motion.stack_restored;
-				result.elapsed_cycles = motion.elapsed_cycles;
-				if (!motion.Succeeded())
-				{
-					result.status = TranslateMotionStatus(motion.status);
-					result.error = motion.error;
-					return;
-				}
-
-				EECallShuttle::Request check_request{.function = result.handler};
-				check_request.arguments[0] = result.pointer;
-				const EECallShuttle::DeferredTicket ticket = transaction.QueueDeferred(check_request);
-				result.shuttle_status = ticket.status;
-				result.deferred_call_id = ticket.id;
-				result.deferred = ticket.Accepted();
-				if (!ticket.Accepted())
-				{
-					result.status = ticket.status == EECallShuttle::Status::GuestMemoryError ?
-					                    Status::GuestMemoryError :
-					                    Status::ShuttleFailure;
-					result.error = ticket.error;
-					return;
-				}
-				result.status = Status::Success;
-			});
-		return result;
-	}
-
-	PointerResult MovePointerThroughDispatch(const float normalized_x, const float normalized_y)
-	{
-		if (!NativePointerMotion::CoordinatesAreValid(normalized_x, normalized_y))
-		{
-			return {
-				.status = Status::InvalidCoordinates,
-				.error = "normalized coordinates must be finite values in 0..1",
-			};
-		}
-
-		PointerResult result;
-		EECallShuttle::RunTransaction(
-			[&result, normalized_x, normalized_y](EECallShuttle::Transaction& transaction) {
-				InspectPointerOnCPUThread(&result);
-				if (result.status != Status::Success)
-					return;
-
-				NativePointerMotion::RelativeInput relative;
-				const NativePointerMotion::Result motion = NativePointerMotion::PrepareGAvPPointerRelativeInput(
-					transaction, result.pointer, normalized_x, normalized_y, &relative);
-				result.shuttle_status = motion.shuttle_status;
-				result.screen_x = motion.screen_x;
-				result.screen_y = motion.screen_y;
-				result.observed_x = motion.observed_x;
-				result.observed_y = motion.observed_y;
-				result.elapsed_cycles = motion.elapsed_cycles;
-				if (!motion.Succeeded())
-				{
-					result.status = TranslateMotionStatus(motion.status);
-					result.error = motion.error;
-					return;
-				}
-
-				const NativeInputDispatch::Result queue = NativeInputDispatch::QueuePointerMotion(
-					{.pointer = result.pointer,
-						.callback = result.callback,
-						.x = relative.x,
-						.y = relative.y});
-				result.dispatch_pointer_id = queue.id;
-				result.deferred = queue.Succeeded();
-				if (!queue.Succeeded())
-				{
-					result.status = queue.status == NativeInputDispatch::Status::Busy ?
-					                    Status::ShuttleFailure :
-					                    Status::GuestMemoryError;
-					result.error = queue.error;
-					return;
-				}
-				result.status = Status::Success;
-			});
-		return result;
-	}
-
-	PointerResult ActivatePointer()
-	{
-		PointerResult result;
-		EECallShuttle::RunTransaction([&result](EECallShuttle::Transaction& transaction) {
-			InspectPointerOnCPUThread(&result);
-			if (result.status != Status::Success)
-				return;
-			if (result.before.object == 0)
-			{
-				result.status = Status::FocusUnavailable;
-				result.error = "menu-capable pointer is not focused on a menu item";
-				return;
-			}
-
-			result.handler = MENU_POINTER_ACTION;
-			EECallShuttle::Request request{.function = result.handler};
-			request.arguments[0] = result.pointer;
-			const EECallShuttle::DeferredTicket ticket = transaction.QueueDeferred(request);
-			result.shuttle_status = ticket.status;
-			result.deferred_call_id = ticket.id;
-			result.deferred = ticket.Accepted();
-			if (!ticket.Accepted())
-			{
-				result.status = ticket.status == EECallShuttle::Status::GuestMemoryError ?
-				                    Status::GuestMemoryError :
-				                    Status::ShuttleFailure;
-				result.error = ticket.error;
-				return;
-			}
-			result.status = Status::Success;
-		});
 		return result;
 	}
 } // namespace AVPE::NativeMenuInput
