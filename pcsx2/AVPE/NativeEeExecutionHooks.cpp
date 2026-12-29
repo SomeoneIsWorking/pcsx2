@@ -256,8 +256,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeShellShutdownBoundary::ShouldInstrumentEePc(pc) ||
 		       NativeTitleTransition::ShouldInstrumentEePc(pc) ||
 		       NativeMissionLoadTiming::ShouldInstrumentEePc(pc) || NativeHostYield::ShouldInstrumentEePc(pc) ||
-		       NativeInputDispatch::ShouldInstrumentEePc(pc) || NativeMenuInput::ShouldObserveEePc(pc) ||
-		       NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
+		       NativeInputDispatch::ShouldInstrumentEePc(pc) || NativeMovieInput::ShouldInstrumentEePc(pc) || NativePromptTrace::ShouldInstrumentEePc(pc) ||
 		       NativeMeshBoundsTrace::ShouldInstrumentEePc(pc) || NativePromptPlacement::ShouldInstrumentEePc(pc) ||
 		       NativeWideView::ShouldInstrumentEePc(pc) || DecorFog::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
 		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || pc == FilmWaitPc || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
@@ -370,8 +369,6 @@ namespace AVPE::NativeEeExecutionHooks
 			MissionRecords::BattleAsked(MissionRecords::Guest::Live(), cpuRegs.GPR.n.a0.UL[0]);
 		if (pc == NativeUnitCommands::InputProcessPc)
 			NativeUnitCommands::Process().Step(cpuRegs.GPR.n.a0.UL[0], NativeInputDispatch::LiveCallbackQueue());
-		if (NativeMenuInput::ShouldObserveEePc(pc))
-			NativeMenuInput::ObserveInputProcess();
 		if (NativeMovieInput::ShouldInstrumentEePc(pc))
 			NativeMovieInput::ObserveEeExecution(pc);
 		if (NativePromptTrace::ShouldInstrumentEePc(pc))

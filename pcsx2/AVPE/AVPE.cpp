@@ -50,8 +50,6 @@
 
 namespace AVPE
 {
-	static constexpr u32 BUTTON_INJECTION_MAX_DURATION_MS = 60'000;
-
 	static std::optional<lucent::http::Server> s_server;
 	static std::once_flag s_start_once;
 	static std::atomic_bool s_control_test_mode{false};
@@ -71,7 +69,6 @@ namespace AVPE
 		NativeMissionLoadTiming::Reset();
 		NativeMovieBiosBoundary::Reset();
 		NativeInputDispatch::Reset();
-		NativeMenuInput::Reset();
 		NativeTitleTransition::Reset();
 		NativePromptTrace::Process().Reset();
 		NativeMeshBoundsTrace::Process().Reset();
@@ -350,7 +347,6 @@ namespace AVPE
 				native_asset_state = NativeAssetStateSnapshot::CaptureJsonOnCPUThread();
 				NativeInput::ResetAfterStateLoad();
 				NativeInputDispatch::Reset();
-				NativeMenuInput::Reset();
 				NativeTitleTransition::Reset();
 				NativePromptTrace::Process().Reset();
 				NativeMeshBoundsTrace::Process().Reset();
@@ -428,21 +424,6 @@ namespace AVPE
 		if (!parse_u32_auto(tok, &v))
 			return std::nullopt;
 		return v;
-	}
-
-	// POST /input/press {"mask":512,"ms":250} — PadDualshock2::Inputs bit space.
-	static lucent::http::Response handle_input_press(const std::string& body)
-	{
-		const auto mask = json_u32_field(body, "mask");
-		if (!mask || *mask == 0 || *mask > 0xffff)
-			return lucent::http::Response::text(400, "Bad Request", "need u16 input mask\n");
-		u32 ms = 250;
-		if (const auto mss = json_u32_field(body, "ms"))
-			ms = *mss;
-		if (ms == 0 || ms > BUTTON_INJECTION_MAX_DURATION_MS)
-			return lucent::http::Response::text(400, "Bad Request", "need input duration from 1 to 60000 ms\n");
-		PressButtons(*mask, ms);
-		return lucent::http::Response::json(200, "OK", "{\"pressed\":true}");
 	}
 
 	static lucent::http::Response handle_input_move_absolute(const std::string& body)
@@ -786,18 +767,6 @@ namespace AVPE
 		return lucent::http::Response::json(200, "OK", body);
 	}
 
-	// GET /debug — host-side ground truth: transfer counter + last pad FIFO.
-	static lucent::http::Response handle_debug()
-	{
-		char buf[512];
-		const std::string fifo = LastFifo();
-		const ButtonInjectionState injection = ActiveButtonInjection();
-		std::snprintf(buf, sizeof(buf),
-			R"({"transfers":%u,"lastfifo":"%s","inject_inputs":"%04x","inject_wire":"%04x","ee_pc":"0x%08X"})",
-			TransferCount(), fifo.c_str(), injection.inputs_mask, injection.wire_mask, cpuRegs.pc);
-		return lucent::http::Response::json(200, "OK", buf);
-	}
-
 	static lucent::http::Response handle_memory_card_state()
 	{
 		if (!VMManager::HasValidVM())
@@ -957,8 +926,6 @@ namespace AVPE
 			return handle_mem_read(req);
 		if (req.method == "GET" && path == "/mem/scan")
 			return handle_mem_scan(req);
-		if (req.method == "GET" && path == "/debug")
-			return handle_debug();
 		if (req.method == "GET" && path == "/memory-card/state")
 			return handle_memory_card_state();
 		if (req.method == "GET" && path == "/assets/opens")
@@ -1031,8 +998,6 @@ namespace AVPE
 			return handle_state_save(req.body);
 		if (req.method == "POST" && path == "/state/load")
 			return handle_state_load(req.body);
-		if (req.method == "POST" && path == "/input/press")
-			return handle_input_press(req.body);
 		if (req.method == "POST" && path == "/input/move-absolute")
 			return handle_input_move_absolute(req.body);
 		if (req.method == "POST" && path == "/input/mouse-button")
@@ -1053,16 +1018,16 @@ namespace AVPE
 		// Negative must be loud: name what was requested and what exists.
 		lucent::warn("avpe", "no route: {} {}", req.method, path);
 		return lucent::http::Response::json(404, "Not Found",
-			"{\"routes\":[\"GET /status\",\"GET /mem/read\",\"GET /mem/scan\",\"GET /debug\",\"GET /memory-card/state\","
+			"{\"routes\":[\"GET /status\",\"GET /mem/read\",\"GET /mem/scan\",\"GET /memory-card/state\","
 			"\"GET /assets/opens\",\"GET /assets/cache\",\"GET /assets/byte-trace\",\"GET /assets/load-timing\",\"GET /bios/trace\",\"POST /bios/trace/start\",\"POST /bios/trace/start-mission\",\"POST /bios/trace/start-game-load\",\"POST /bios/trace/start-game-save\",\"POST /bios/trace/start-shell-shutdown\",\"POST /bios/trace/capture\",\"POST /bios/trace/capture-mission\",\"POST /bios/trace/capture-game-load\",\"POST /bios/trace/capture-game-save\",\"POST /bios/trace/capture-shell-shutdown\",\"POST /bios/trace/capture-at-guest-boundary\",\"POST /bios/trace/capture-movie\","
 			"\"GET /ee/deferred\",\"GET /prompt/placement\",\"GET /prompt/font-trace\",\"POST /prompt/font-trace\",\"POST /prompt/font-trace/stop\","
 			"\"GET /mesh/bounds-trace\",\"POST /mesh/bounds-trace\",\"POST /mesh/bounds-trace/stop\","
-			"\"GET /input/menu\",\"GET /input/menu-readiness\",\"GET /input/movie-cancellation\",\"GET /input/menu-pointer\","
+			"\"GET /input/menu\",\"GET /input/movie-cancellation\",\"GET /input/menu-pointer\","
 			"\"GET /snap\",\"POST /mem/write\",\"POST /assets/resolve\","
 			"\"POST /assets/capture-iso-oracle\","
 			"\"POST /guest/reset\","
 			"\"POST /state/save\",\"POST /state/load\","
-			"\"POST /input/press\",\"POST /input/move-absolute\",\"POST /input/mouse-button\",\"POST /input/camera\","
+			"\"POST /input/move-absolute\",\"POST /input/mouse-button\",\"POST /input/camera\","
 			"\"POST /input/menu-action\",\"POST /input/menu-item\",\"POST /input/menu-pointer-move\",\"POST /input/menu-pointer-dispatch\","
 			"\"POST /input/menu-pointer-activate\","
 			"\"POST /ee/call\",\"POST /shutdown\"]}");
@@ -1089,98 +1054,5 @@ namespace AVPE
 	void Shutdown()
 	{
 		// lucent server stops with destruction; keep it alive until process exit.
-	}
-
-	// ------------------------------------------------------- button injection
-
-	// (deadline_ms << 32) | (inputs_mask << 16) | wire_mask. Port 0 only —
-	// AVP:E is a single-controller game.
-	static std::atomic<u64> s_button_inject{0};
-
-	static u64 now_ms()
-	{
-		using namespace std::chrono;
-		return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
-	}
-
-	void PressButtons(u32 inputs_mask, u32 ms)
-	{
-		// Translate PadDualshock2::Inputs bit space -> report ("buttons") bit
-		// space. Table mirrors PadDualshock2.h bitmaskMapping — keep in sync.
-		static constexpr u8 inputsToWire[16] = {
-			12, // PAD_UP
-			13, // PAD_RIGHT
-			14, // PAD_DOWN
-			15, // PAD_LEFT
-			4, // PAD_TRIANGLE
-			5, // PAD_CIRCLE
-			6, // PAD_CROSS
-			7, // PAD_SQUARE
-			8, // PAD_SELECT
-			11, // PAD_START
-			2, // PAD_L1
-			0, // PAD_L2
-			3, // PAD_R1
-			1, // PAD_R2
-			9, // PAD_L3
-			10, // PAD_R3
-		};
-		u32 wire = 0;
-		for (u32 i = 0; i < 16; ++i)
-		{
-			if (inputs_mask & (1u << i))
-				wire |= (1u << inputsToWire[i]);
-		}
-		const u32 deadline = static_cast<u32>(now_ms()) + ms;
-		s_button_inject.store(
-			(static_cast<u64>(deadline) << 32) | (static_cast<u64>(inputs_mask & 0xffff) << 16) | wire,
-			std::memory_order_release);
-		lucent::info("avpe", "press inputs={:04x} wire={:04x} for {}ms", inputs_mask, wire, ms);
-	}
-
-	ButtonInjectionState ActiveButtonInjection()
-	{
-		const u64 v = s_button_inject.load(std::memory_order_acquire);
-		const u32 masks = static_cast<u32>(v);
-		const u32 deadline = static_cast<u32>(v >> 32);
-		const u32 remaining_ms = deadline - static_cast<u32>(now_ms());
-		if (masks == 0 || remaining_ms == 0 || remaining_ms > 0x7fffffff)
-			return {};
-		return {
-			.inputs_mask = static_cast<u32>((v >> 16) & 0xffff),
-			.wire_mask = static_cast<u32>(v & 0xffff),
-		};
-	}
-
-	static std::atomic<u32> s_transfers{0};
-	static std::mutex s_fifo_mutex;
-	static std::string s_last_fifo;
-
-	void NotePadTransfer(int port, const char* fifo_bytes, u32 fifo_len)
-	{
-		s_transfers.fetch_add(1, std::memory_order_relaxed);
-		if (port != 0 || fifo_len == 0)
-			return;
-		std::string hex;
-		hex.reserve(fifo_len * 2);
-		static const char* d = "0123456789abcdef";
-		for (u32 i = 0; i < fifo_len; ++i)
-		{
-			hex.push_back(d[(fifo_bytes[i] >> 4) & 0xf]);
-			hex.push_back(d[fifo_bytes[i] & 0xf]);
-		}
-		std::lock_guard lock(s_fifo_mutex);
-		s_last_fifo = std::move(hex);
-	}
-
-	u32 TransferCount()
-	{
-		return s_transfers.load(std::memory_order_relaxed);
-	}
-
-	std::string LastFifo()
-	{
-		std::lock_guard lock(s_fifo_mutex);
-		return s_last_fifo;
 	}
 } // namespace AVPE

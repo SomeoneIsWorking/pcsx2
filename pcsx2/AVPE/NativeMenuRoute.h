@@ -21,6 +21,5 @@ namespace AVPE::NativeMenuRoute
 	lucent::http::Response HandleItem(const std::string& body);
 	lucent::http::Response HandleUnitCommand(const std::string& body);
 	lucent::http::Response HandleState();
-	lucent::http::Response HandleReadiness();
 	lucent::http::Response HandleMovieState();
 } // namespace AVPE::NativeMenuRoute

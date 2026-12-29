@@ -83,7 +83,6 @@ namespace
 		result.movie_action_id = std::numeric_limits<u64>::max();
 		result.dispatch_action_id = std::numeric_limits<u64>::max();
 		result.deferred_call_id = std::numeric_limits<u64>::max();
-		result.readiness_action_id = std::numeric_limits<u64>::max();
 		const std::string response = AVPE::NativeMenuRoute::FormatActionResponse("activate", result);
 		EXPECT_NE(response.find(R"("movie_action_id":18446744073709551615)"), std::string::npos);
 		EXPECT_NE(response.find(R"("execution":"pending")"), std::string::npos);
