@@ -193,6 +193,9 @@ namespace AVPE
 		if (menu.Succeeded())
 		{
 			m_menu_buttons.insert(button);
+			// A click on its prompt was taken above.
+			if (menu.InterruptsPlay())
+				return true;
 			if (button == Button::Secondary)
 			{
 				ApplyMenuAction(NativeMenuInput::Action::Cancel);
@@ -280,8 +283,7 @@ namespace AVPE
 	{
 		// These only wait for the player to go on.
 		if (menu.source != NativeMenuInput::Source::CallbackRegistry ||
-			menu.menu_vtable == Symbol::__vt__15GPressStartMenu ||
-			menu.menu_vtable == Symbol::__vt__23GPressKeyToContinueMenu)
+			menu.menu_vtable == Symbol::__vt__15GPressStartMenu)
 		{
 			ApplyMenuAction(NativeMenuInput::Action::Activate);
 			return;

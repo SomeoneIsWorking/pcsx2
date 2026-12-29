@@ -26,6 +26,7 @@ namespace AVPE
 		static inline constexpr u32 AddedTimeOffset = 0x2A0;
 		static inline constexpr u32 AddedCountOffset = 0x2A4;
 		static inline constexpr u32 AddedToOffset = 0x2A8;
+		static inline constexpr u32 BattleTimeOffset = 0x2C0;
 		static inline constexpr u32 RouteTimeOffset = 0x2C8;
 		static inline constexpr u32 RouteCountOffset = 0x2CC;
 		static inline constexpr u32 GatherTimeOffset = 0x2D0;
@@ -35,6 +36,16 @@ namespace AVPE
 		// GAvPPointer's list of selected units.
 		static inline constexpr u32 SelectionOffset = 0x1B0;
 
+		// The guest shows the place, and notes that it did, only until some seconds after the last shot. A tutorial waits for it after that
+		// too, and a player's question does not end with the battle: the newest place is then shown once more.
+		// GMiniMap: the newest of eight places, and in each the time until which it counts, 0 for none.
+		static inline constexpr u32 BattleNewestOffset = 0xF00;
+		static inline constexpr u32 BattleEndsOffset = 0xF14;
+		static inline constexpr u32 BattleSize = 0x10;
+		static inline constexpr u32 Battles = 8;
+		static inline constexpr u32 BattleAskedPc = Symbol::GoToBattleEvent__8GMiniMapFv;
+
+		static void BattleAsked(const Guest& guest, u32 minimap);
 		static void CameraJumped(const Guest& guest, const Place& place);
 		static void RouteSent(const Guest& guest, u32 places);
 		static void GatherSent(const Guest& guest, const Place& from, const std::optional<Place>& to);

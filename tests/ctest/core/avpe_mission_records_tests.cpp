@@ -43,6 +43,23 @@ namespace
 		EXPECT_EQ(words[Hud + MissionRecords::AddedCountOffset], 2u);
 	}
 
+	TEST_F(MissionRecordsTest, AskingForTheBattleIsNoted)
+	{
+		constexpr u32 minimap = 0x01300000;
+		constexpr u32 newest = minimap + MissionRecords::BattleEndsOffset + 3 * MissionRecords::BattleSize;
+		words[minimap + MissionRecords::BattleNewestOffset] = 3;
+		MissionRecords::BattleAsked(guest, minimap);
+		EXPECT_EQ(words[Hud + MissionRecords::BattleTimeOffset], Now);
+		EXPECT_EQ(words[newest], 0u);
+		// One that is over is shown once more, one that is on is as it was.
+		words[newest] = Now - 0x10000;
+		MissionRecords::BattleAsked(guest, minimap);
+		EXPECT_GT(words[newest], Now);
+		words[newest] = Now + 0x20000;
+		MissionRecords::BattleAsked(guest, minimap);
+		EXPECT_EQ(words[newest], Now + 0x20000);
+	}
+
 	TEST_F(MissionRecordsTest, TheOrderCardIsUpOnlyWhileAnOrderIsPointedAt)
 	{
 		constexpr u32 word = Hud + (MissionRecords::OrdersSeenOffset & ~3u);

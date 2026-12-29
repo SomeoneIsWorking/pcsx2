@@ -368,6 +368,24 @@ namespace
 		EXPECT_EQ(menu_actions, std::vector{NativeMenuInput::Action::Activate});
 	}
 
+	TEST_F(HostPointerInputTest, AMissionsEndIsAnsweredOnlyOnItsPrompt)
+	{
+		menu_open = true;
+		menu_vtable = NativeMenuInput::ContinueMessageVtable;
+		item_has_focus = false;
+		input.Move(0.6f, 0.4f);
+		for (const HostPointerInput::Button button : {HostPointerInput::Button::Primary, HostPointerInput::Button::Secondary})
+		{
+			EXPECT_TRUE(input.Press(button));
+			EXPECT_TRUE(input.Release(button, Replace));
+		}
+		EXPECT_TRUE(menu_actions.empty());
+		EXPECT_TRUE(edges.empty());
+		on_prompt = true;
+		input.Press(HostPointerInput::Button::Primary);
+		EXPECT_EQ(prompt_activations, 1);
+	}
+
 	TEST_F(HostPointerInputTest, AClickSkipsAFilm)
 	{
 		mission = false;

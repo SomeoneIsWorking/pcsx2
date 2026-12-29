@@ -130,6 +130,11 @@ namespace AVPE
 		if (event.isAutoRepeat() &&
 			(*action == NativeMenuInput::Action::Activate || *action == NativeMenuInput::Action::Cancel))
 			return m_consumed_keys.contains(event.key());
+		if (!HostMenuBindings::IsPrompted(event.key()) && NativeMenuInput::Inspect().InterruptsPlay())
+		{
+			m_consumed_keys.insert(event.key());
+			return true;
+		}
 
 		const NativeMenuInput::Result result = NativeMenuInput::Apply(*action);
 		if (result.Succeeded())
