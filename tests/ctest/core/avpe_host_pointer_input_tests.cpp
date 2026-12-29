@@ -46,6 +46,7 @@ namespace
 		bool focused = true;
 		int hud_clicks = 0;
 		bool on_hud = false;
+		bool in_window = false;
 		bool controls_take_presses = false;
 		std::optional<AVPE::NormalizedPoint> hud_point;
 		std::vector<std::pair<bool, SelectionMode>> hud_presses;
@@ -87,6 +88,7 @@ namespace
 					return on_hud; },
 				.release_mission_hud = [] {},
 				.on_mission_hud = [this] { return on_hud; },
+				.in_window = [this] { return in_window; },
 				.move_pointer = [this](const float x, const float y) {
 					pointer_moves.emplace_back(x, y);
 					NativeInput::Result result;
@@ -234,6 +236,19 @@ namespace
 		input.Tick();
 		EXPECT_EQ(scroll, std::pair(-1.0f, -1.0f));
 		input.Move(0.5f, 0.5f);
+		input.Tick();
+		EXPECT_EQ(scroll, Still);
+	}
+
+	TEST_F(HostPointerInputTest, InAWindowMoreOfTheEdgeScrollsButNotWhileABoxIsDrawn)
+	{
+		input.Move(0.985f, 0.5f);
+		input.Tick();
+		EXPECT_EQ(scroll, Still);
+		in_window = true;
+		input.Tick();
+		EXPECT_EQ(scroll, std::pair(1.0f, 0.0f));
+		input.Press(HostPointerInput::Button::Primary);
 		input.Tick();
 		EXPECT_EQ(scroll, Still);
 	}

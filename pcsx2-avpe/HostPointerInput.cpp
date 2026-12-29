@@ -10,6 +10,7 @@
 #include "AVPE/NativeDrawnItems.h"
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeCameraOrbit.h"
+#include "AVPE/PlayerSettings.h"
 
 #include <lucent/log.h>
 
@@ -100,6 +101,7 @@ namespace AVPE
 			.press_mission_hud = [](const bool primary, const NativeInput::SelectionMode mode) { return MissionHud::Process().Press(primary, mode); },
 			.release_mission_hud = [] { MissionHud::Process().Release(); },
 			.on_mission_hud = [] { return MissionHud::Process().IsUnderPointer(); },
+			.in_window = [] { return !PlayerSettings::Process().IsOn(PlayerSetting::FullScreen); },
 			.move_pointer = [](const float x, const float y) { return NativeInput::MoveAbsolute(x, y); },
 			.button_edge = [](const NativeInput::MouseButton button, const NativeInput::ButtonEdge edge, const NativeInput::SelectionMode selection) { return NativeInput::ApplyButtonEdge(button, edge, selection); },
 			.camera = [](const NativeCameraInput::Action action, const float x, const float y) { return NativeCameraInput::Apply(action, x, y); },
@@ -488,7 +490,9 @@ namespace AVPE
 			m_guest.scroll(0.0f, 0.0f);
 			return;
 		}
-		const float band = m_guest.on_mission_hud() ? HudEdgeBand : EdgeBand;
+		const bool wide = m_guest.in_window() && !m_gameplay_buttons.contains(Button::Primary);
+		const float band = m_guest.on_mission_hud() ? (wide ? WindowHudEdgeBand : HudEdgeBand) : wide ? WindowEdgeBand :
+		                                                                                                EdgeBand;
 		const auto axis = [band](const float value) {
 			return value <= band ? -1.0f : value >= 1.0f - band ? 1.0f :
 			                                                      0.0f;

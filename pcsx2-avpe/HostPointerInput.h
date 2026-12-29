@@ -44,6 +44,8 @@ namespace AVPE
 			std::function<void()> release_mission_hud;
 			// The cursor is on the mission HUD, not on the world.
 			std::function<bool()> on_mission_hud;
+			// Not in full screen: the cursor does not stop at the edge.
+			std::function<bool()> in_window;
 			std::function<NativeInput::Result(float, float)> move_pointer;
 			std::function<NativeInput::ButtonResult(NativeInput::MouseButton, NativeInput::ButtonEdge, NativeInput::SelectionMode)>
 				button_edge;
@@ -81,6 +83,9 @@ namespace AVPE
 		static inline constexpr float EdgeBand = 0.006f;
 		// Over the mission HUD only the very edge does.
 		static inline constexpr float HudEdgeBand = 0.002f;
+		// In a window the hand has to stop there, so while no box is drawn there is more of it.
+		static inline constexpr float WindowEdgeBand = 0.02f;
+		static inline constexpr float WindowHudEdgeBand = 0.006f;
 		// From one side of the image to the other is once around, and from top to bottom more than the whole tilt.
 		static inline constexpr float TurnPerWidth = 6.28f;
 		static inline constexpr float TiltPerHeight = 1.5f;
