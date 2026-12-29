@@ -135,17 +135,19 @@ namespace AVPE
 		return targets;
 	}
 
-	void ControlsPage::Step(const NativeInputCallbacks::Access& read, const u32 menu, const bool keyboard)
+	void ControlsPage::Step(const NativeInputCallbacks::Access& read, const u32 menu, const bool keyboard, const std::optional<HudFaction> mission)
 	{
 		m_hidden.clear();
 		u32 vtable = 0;
-		const bool shown = keyboard && menu != 0 && read.is_object(menu) && read.word(menu, &vtable) && vtable == MenuVtable;
+		const bool shown = mission.has_value() ||
+		                   (keyboard && menu != 0 && read.is_object(menu) && read.word(menu, &vtable) && vtable == MenuVtable);
+		m_faction.store(mission.value_or(HudFaction::Marines), std::memory_order_relaxed);
 		if (shown != m_shown.exchange(shown, std::memory_order_relaxed))
 		{
 			std::lock_guard lock(m_mutex);
 			m_choice = {};
 		}
-		if (!shown)
+		if (!shown || mission.has_value())
 			return;
 		m_hidden.insert(menu + NativeDrawnItems::LabelNodeOffset);
 		u32 item = 0;
@@ -287,7 +289,7 @@ namespace AVPE
 		}
 		const Panel panel(display);
 		const float s = panel.s;
-		const MissionHudTheme& theme = MissionHudTheme::Of(HudFaction::Marines);
+		const MissionHudTheme& theme = MissionHudTheme::Of(m_faction.load(std::memory_order_relaxed));
 		ImDrawList* const draw = ImGui::GetBackgroundDrawList();
 		ImFont* const font = ImGuiManager::GetStandardFont();
 		const auto text_width = [&panel, font](const float size, const std::string& text) { return panel.TextWidth(font, size, text); };
@@ -326,8 +328,8 @@ namespace AVPE
 					// Those that can be changed look like buttons.
 					if (row.game.has_value())
 					{
-						draw->AddRectFilled({x, y + 1.0f * s}, {x + cap, y + 22.5f * s}, theme.cell, 4.0f * s);
-						draw->AddRect({x, y + 1.0f * s}, {x + cap, y + 22.5f * s}, waiting ? theme.accent : theme.line, 4.0f * s, (waiting ? 2.0f : 1.0f) * s);
+						draw->AddRectFilled({x, y + 1.0f * s}, {x + cap, y + 21.4f * s}, theme.cell, 4.0f * s);
+						draw->AddRect({x, y + 1.0f * s}, {x + cap, y + 21.4f * s}, waiting ? theme.accent : theme.line, 4.0f * s, (waiting ? 2.0f : 1.0f) * s);
 					}
 					text(x + (cap - key_width) * 0.5f, y + 3.0f * s, KeySize, row.game.has_value() ? theme.price : theme.dim, key);
 					text(x + keys + KeyGap * s, y + 2.0f * s, TextSize, theme.text, row.action);

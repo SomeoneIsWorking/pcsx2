@@ -341,11 +341,11 @@ namespace AVPE::NativeEeExecutionHooks
 		if (pc == MissionHud::FramePc)
 			NativeProfileName::Process().Step(NativeProfileName::Guest::Live(), !InputLayout::Process().IsController());
 		if (pc == MissionHud::FramePc)
-			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
+			SettingsPage::Process().Step(NativeProfileName::Guest::Live(), NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController());
+		if (pc == MissionHud::FramePc)
+			ControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), !InputLayout::Process().IsController(), SettingsPage::Process().ControlsOf());
 		if (pc == MissionHud::FramePc)
 			PadControlsPage::Process().Step(MissionHud::Guest::Live().read, NativeMenuInput::ActiveMenuObject(), InputLayout::Process().IsController());
-		if (pc == MissionHud::FramePc)
-			SettingsPage::Process().Step(NativeProfileName::Guest::Live(), NativeMenuInput::ActiveMenuObject());
 		if (pc == MissionHud::FramePc)
 			NativeTbdText::Process().ObserveFrame();
 		if (pc == SettingsPage::InputPc)

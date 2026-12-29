@@ -13,6 +13,7 @@
 #include <chrono>
 #include <mutex>
 #include <optional>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -21,6 +22,7 @@ namespace AVPE
 	// The game has two options menus, the main menu's and the pause's. Each gets one more item, made by the game from the
 	// data of its Audio item. What the item opens is the same options menu once more, over the first: the game opens it, takes
 	// the input for it and goes back from it as from any other, and this draws the settings in place of its items.
+	// The pause's has no Controls as the main menu's has, so with keyboard and mouse it gets a second one that way.
 	class SettingsPage final
 	{
 	public:
@@ -31,6 +33,8 @@ namespace AVPE
 		static inline constexpr u32 FrontAudioName = 0x54481038;
 		static inline constexpr u32 OwnName = MissionHudModel::NameCrc("PcSettings");
 		static inline constexpr const char* Label = "PC Settings";
+		static inline constexpr u32 ControlsName = MissionHudModel::NameCrc("PcControls");
+		static inline constexpr const char* ControlsLabel = "Controls";
 
 		static inline constexpr u32 NameOffset = 0x1C;
 		static inline constexpr u32 LocalPosOffset = 0x40;
@@ -41,6 +45,8 @@ namespace AVPE
 		static inline constexpr u32 PosOffset = 0x1C0;
 		// The menu that opened this one.
 		static inline constexpr u32 ParentOffset = 0x244;
+		// The handle of a menu's item with the focus, which it had when it was activated.
+		static inline constexpr u32 FocusedOffset = 0x26C;
 		// Of a CEmbeddedFillData, and of the fields it leads to: {name, size and kind, value}, up to a name of 0.
 		static inline constexpr u32 DataClassOffset = 0x4;
 		static inline constexpr u32 DataNameOffset = 0x8;
@@ -76,7 +82,9 @@ namespace AVPE
 		static std::vector<Target> Targets(const DisplayRect& display);
 
 		// EE thread, once a frame; menu is the one that takes the input, 0 when there is none.
-		void Step(const Guest& guest, u32 menu);
+		void Step(const Guest& guest, u32 menu, bool keyboard);
+		// EE thread. Whose mission it is when the menu of the last Step stands for the Controls page.
+		std::optional<HudFaction> ControlsOf() const { return m_controls ? std::optional(m_faction.load(std::memory_order_relaxed)) : std::nullopt; }
 		// EE thread, at InputPc. The action the menu is to take instead. A stick asks in every frame it is held; the
 		// menu's own delay between two is set only by an action it takes.
 		using Clock = std::chrono::steady_clock;
@@ -105,7 +113,8 @@ namespace AVPE
 		static SettingsPage& Process();
 
 	private:
-		void AddItem(const Guest& guest, u32 menu, const std::vector<u32>& items, u32 audio);
+		// Whether the menu has it already.
+		bool AddItem(const Guest& guest, u32 menu, const std::vector<u32>& items, u32 audio, u32 own_name, std::string_view label);
 		void Show(bool shown);
 		void TurnChosen(bool forward);
 		// The same two of a controller, from its report.
@@ -116,7 +125,9 @@ namespace AVPE
 		// The menu that shows the settings, and the one whose item was asked for.
 		u32 m_page = 0;
 		u32 m_asked = 0;
+		u32 m_asked_name = 0;
 		u32 m_waited = 0;
+		bool m_controls = false;
 		// Of the pad's report as it was last, active low.
 		u32 m_buttons = 0;
 		Clock::time_point m_moved{};

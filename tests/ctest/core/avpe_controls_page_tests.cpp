@@ -53,7 +53,7 @@ namespace
 
 	TEST_F(ControlsPageTest, ThePadsPictureAndLayoutsGiveWayToTheKeys)
 	{
-		page.Step(read, Menu, true);
+		page.Step(read, Menu, true, std::nullopt);
 		EXPECT_TRUE(page.IsShown());
 		EXPECT_TRUE(page.Replaces(Menu + NativeDrawnItems::LabelNodeOffset));
 		EXPECT_TRUE(page.Replaces(Accept + NativeDrawnItems::LabelNodeOffset));
@@ -67,8 +67,8 @@ namespace
 
 	TEST_F(ControlsPageTest, AControllerPlayerKeepsTheGamesPage)
 	{
-		page.Step(read, Menu, true);
-		page.Step(read, Menu, false);
+		page.Step(read, Menu, true, std::nullopt);
+		page.Step(read, Menu, false, std::nullopt);
 		EXPECT_FALSE(page.IsShown());
 		EXPECT_FALSE(page.Replaces(Menu + NativeDrawnItems::LabelNodeOffset));
 		EXPECT_EQ(page.ActionFor(Action::Activate), Action::Activate);
@@ -77,10 +77,21 @@ namespace
 	TEST_F(ControlsPageTest, AnotherMenuIsLeftAlone)
 	{
 		words[Menu] = Symbol::__vt__9GBaseMenu;
-		page.Step(read, Menu, true);
+		page.Step(read, Menu, true, std::nullopt);
 		EXPECT_FALSE(page.IsShown());
-		page.Step(read, 0, true);
+		page.Step(read, 0, true, std::nullopt);
 		EXPECT_FALSE(page.IsShown());
+	}
+
+	TEST_F(ControlsPageTest, InAMissionAnotherMenuStandsForIt)
+	{
+		words[Menu] = Symbol::__vt__9GBaseMenu;
+		page.Step(read, Menu, true, AVPE::HudFaction::Aliens);
+		EXPECT_TRUE(page.IsShown());
+		EXPECT_FALSE(page.Replaces(Menu + NativeDrawnItems::LabelNodeOffset));
+		EXPECT_TRUE(page.Press(At(GameKey::Base), Display));
+		EXPECT_TRUE(page.Key('T', false));
+		EXPECT_EQ(keys.KeyOf(GameKey::Base), u32{'T'});
 	}
 
 	TEST_F(ControlsPageTest, AClickThenAKeyChangesIt)
@@ -88,7 +99,7 @@ namespace
 		constexpr GameKey attack = KeyBindings::For(HudCommand::Attack);
 		EXPECT_FALSE(page.Press(At(attack), Display));
 		EXPECT_FALSE(page.Key('T', false));
-		page.Step(read, Menu, true);
+		page.Step(read, Menu, true, std::nullopt);
 		EXPECT_TRUE(page.Press(At(attack), Display));
 		// Neither a modifier alone nor a key with its own meaning is taken.
 		EXPECT_TRUE(page.Key(KeyBindings::FirstModifier, false));
@@ -104,7 +115,7 @@ namespace
 
 	TEST_F(ControlsPageTest, EscKeepsTheOldKeyThenLeaves)
 	{
-		page.Step(read, Menu, true);
+		page.Step(read, Menu, true, std::nullopt);
 		page.Press(At(GameKey::Base), Display);
 		EXPECT_TRUE(page.Key(KeyBindings::Escape, false));
 		EXPECT_FALSE(page.Key(KeyBindings::Escape, false));
@@ -113,7 +124,7 @@ namespace
 
 	TEST_F(ControlsPageTest, ArrowsAndEnterChooseToo)
 	{
-		page.Step(read, Menu, true);
+		page.Step(read, Menu, true, std::nullopt);
 		// The first is Scroll up; nothing is above it or left of it.
 		EXPECT_TRUE(page.Key(KeyBindings::Up, false));
 		EXPECT_TRUE(page.Key(KeyBindings::Left, false));
@@ -134,7 +145,7 @@ namespace
 
 	TEST_F(ControlsPageTest, TheRestOfThePanelTakesTheClickAndTheScreenDoesNot)
 	{
-		page.Step(read, Menu, true);
+		page.Step(read, Menu, true, std::nullopt);
 		EXPECT_TRUE(page.Press({0.1f, 0.8f}, Display));
 		EXPECT_FALSE(page.Press({0.5f, 0.1f}, Display));
 	}
