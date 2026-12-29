@@ -2,6 +2,7 @@
 #pragma once
 
 #include "pcsx2-avpe/HostBackend.h"
+#include "pcsx2-avpe/Opening.h"
 #include "pcsx2/VMManager.h"
 
 #include <QtCore/QObject>
@@ -33,7 +34,7 @@ namespace AVPE
 		static Runtime* Get();
 		static void RequestApplicationExit(int exit_code);
 
-		void Start(VMBootParameters boot_parameters);
+		void Start(VMBootParameters boot_parameters, Opening opening);
 		void Stop();
 		// After it stopped: the console started, but not the game.
 		bool FoundNoGame() const { return m_found_no_game.load(std::memory_order_relaxed); }

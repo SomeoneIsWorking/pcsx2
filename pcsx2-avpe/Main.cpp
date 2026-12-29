@@ -2,9 +2,11 @@
 #include "pcsx2-avpe/FirstRun.h"
 #include "pcsx2-avpe/Runtime.h"
 #include "pcsx2-avpe/Settings.h"
+#include "pcsx2-avpe/SetupScreen.h"
 
 #include "pcsx2/AVPE/NativeConfig.h"
 #include "pcsx2/Config.h"
+#include "pcsx2/GameDatabase.h"
 #include "pcsx2/VMManager.h"
 
 #include "common/CrashHandler.h"
@@ -23,9 +25,11 @@
 #include <clocale>
 #include <cstdio>
 #include <cstdlib>
+#include <future>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -167,6 +171,9 @@ int main(int argc, char* argv[])
 		return Refuse(fmt::format("This computer's processor cannot run the game: {}", hardware_error ? hardware_error : "unknown reason"));
 	}
 
+	// The core asks it for the disc, and it takes a tenth of a second to read.
+	const std::future<void> games = std::async(std::launch::async, &GameDatabase::ensureLoaded);
+	AVPE::SetupScreen::DrawAhead();
 	std::optional<AVPE::FirstRun::Ready> ready = command->unjudged_game.empty() ?
 	                                                 AVPE::FirstRun::Prepare(application, command->game) :
 	                                                 AVPE::FirstRun::Ready{.disc = command->unjudged_game};
@@ -177,7 +184,7 @@ int main(int argc, char* argv[])
 		bool found_no_game;
 		{
 			AVPE::Runtime runtime(application);
-			runtime.Start(command->boot);
+			runtime.Start(command->boot, std::move(ready->opening));
 			result = application.exec();
 			runtime.Stop();
 			found_no_game = runtime.FoundNoGame();

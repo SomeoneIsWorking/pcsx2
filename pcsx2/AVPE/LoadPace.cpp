@@ -2,6 +2,7 @@
 
 #include "AVPE/LoadPace.h"
 
+#include "AVPE/StartScene.h"
 #include "ImGui/ImGuiManager.h"
 
 #include "imgui.h"
@@ -19,7 +20,8 @@ namespace AVPE
 	{
 		m_quiet = 0;
 		m_patience = patience;
-		m_started.store(true, std::memory_order_relaxed);
+		if (m_enabled.load(std::memory_order_relaxed) && !m_started.exchange(true, std::memory_order_relaxed))
+			StartScene::Process().End();
 	}
 
 	void LoadPace::Beat()
@@ -61,8 +63,7 @@ namespace AVPE
 
 	void LoadPace::RenderSign(const float width, const float height)
 	{
-		m_has_picture.store(true, std::memory_order_relaxed);
-		if (!IsStarting())
+		if (StartScene::Process().Render(width, height) || !IsStarting())
 			return;
 		constexpr const char* Sign = "Loading";
 		ImFont* const font = ImGuiManager::GetStandardFont();

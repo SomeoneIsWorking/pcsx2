@@ -58,6 +58,8 @@ namespace MTGS
 	void WaitGS(bool syncRegs = true, bool weakWait = false, bool isMTVU = false);
 	void ResetGS(bool hardware_reset);
 
+	/// Has the thread open beside the caller, which calls WaitForOpen() before anything else of it.
+	void RequestOpen();
 	bool WaitForOpen();
 	void WaitForClose();
 	void Freeze(FreezeAction mode, FreezeData& data);

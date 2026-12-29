@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/StartScene.h"
 #include "GS/GS.h"
 #include "GS/GSGL.h"
 #include "GS/GSPerfMon.h"
@@ -1158,6 +1159,9 @@ bool GSDevice12::CreateSwapChain()
 		DestroySwapChain();
 		return false;
 	}
+
+	if (AVPE::StartScene::Process().IsInWindow())
+		return true;
 
 	// Render a frame as soon as possible to clear out whatever was previously being displayed.
 	EndRenderPass();

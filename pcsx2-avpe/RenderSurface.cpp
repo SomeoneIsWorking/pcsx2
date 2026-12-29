@@ -4,12 +4,15 @@
 
 #include <QtGui/QCursor>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QImage>
+#include <QtGui/QPainter>
 #include <QtGui/QResizeEvent>
 #include <QtGui/QWindowStateChangeEvent>
 #include <QtWidgets/QWidget>
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace AVPE
 {
@@ -85,6 +88,38 @@ namespace AVPE
 		m_resize_timer.start(100);
 	}
 
+	void RenderSurface::SetScene(std::shared_ptr<const StartScene::Picture> scene)
+	{
+		m_scene = std::move(scene);
+		if (m_scene == nullptr)
+			m_painted.reset();
+		PaintScene();
+	}
+
+	void RenderSurface::PaintScene()
+	{
+		if (m_scene == nullptr || !isExposed() || StartScene::Process().IsPresented())
+			return;
+		if (m_painted == nullptr)
+			m_painted = std::make_unique<QBackingStore>(this);
+		const QRect whole(QPoint(), size());
+		m_painted->resize(size());
+		m_painted->beginPaint(whole);
+		{
+			const QImage picture(reinterpret_cast<const uchar*>(m_scene->pixels.data()), static_cast<int>(m_scene->width),
+				static_cast<int>(m_scene->height), static_cast<int>(m_scene->width * sizeof(u32)), QImage::Format_RGBX8888);
+			const StartScene::Part part = StartScene::Filling(m_scene->width, m_scene->height, static_cast<float>(width()), static_cast<float>(height()));
+			const QRectF seen(QPointF(part.left * picture.width(), part.top * picture.height()),
+				QPointF(part.right * picture.width(), part.bottom * picture.height()));
+			QPainter painter(m_painted->paintDevice());
+			painter.setRenderHint(QPainter::SmoothPixmapTransform);
+			painter.drawImage(QRectF(whole), picture, seen);
+		}
+		m_painted->endPaint();
+		m_painted->flush(whole);
+		m_shows_scene = true;
+	}
+
 	bool RenderSurface::event(QEvent* event)
 	{
 		switch (event->type())
@@ -94,7 +129,11 @@ namespace AVPE
 				QWindow::event(event);
 				RecordSurfaceSize();
 				UpdateCenterPosition();
+				PaintScene();
 				return true;
+			case QEvent::Expose:
+				PaintScene();
+				break;
 			case QEvent::Move:
 				UpdateCenterPosition();
 				break;

@@ -8,9 +8,11 @@
 #include "pcsx2-avpe/NativeWindow.h"
 #include "pcsx2-avpe/RenderSurface.h"
 #include "pcsx2-avpe/Settings.h"
+#include "pcsx2-avpe/SetupScreen.h"
 
 #include "pcsx2/AVPE/PlayerSettings.h"
 #include "pcsx2/AVPE/RomCover.h"
+#include "pcsx2/AVPE/StartScene.h"
 #include "pcsx2/MTGS.h"
 #include "pcsx2/VMManager.h"
 
@@ -18,6 +20,7 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QMetaObject>
+#include <QtGui/QScreen>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
 
@@ -54,11 +57,17 @@ namespace AVPE
 		QMetaObject::invokeMethod(QCoreApplication::instance(), [exit_code]() { QCoreApplication::exit(exit_code); }, Qt::QueuedConnection);
 	}
 
-	void Runtime::Start(VMBootParameters boot_parameters)
+	void Runtime::Start(VMBootParameters boot_parameters, Opening opening)
 	{
-		boot_parameters.fullscreen.value_or(PlayerSettings::Process().IsOn(PlayerSetting::FullScreen)) ? m_window->showFullScreen() : m_window->show();
-		m_window->raise();
-		m_window->activateWindow();
+		const bool fullscreen = boot_parameters.fullscreen.value_or(PlayerSettings::Process().IsOn(PlayerSetting::FullScreen));
+		if (opening.scene == nullptr)
+		{
+			const QScreen* const screen = m_window->screen();
+			const float scale = static_cast<float>(screen->devicePixelRatio());
+			opening.scene = SetupScreen::Starting(boot_parameters.filename, (fullscreen ? screen->size() : m_window->size()) * scale, scale);
+		}
+		StartScene::Process().Show(opening.scene);
+		m_window->Open(fullscreen, std::move(opening));
 		RomCover::Process().Use([this]() {
 			m_found_no_game.store(true, std::memory_order_relaxed);
 			m_emulation_thread->Post([this]() { m_emulation_thread->RequestShutdown(); });

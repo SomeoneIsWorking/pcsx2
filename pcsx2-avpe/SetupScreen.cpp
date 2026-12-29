@@ -8,10 +8,12 @@
 #include "common/FileSystem.h"
 #include "common/Timer.h"
 
+#include <SDL3/SDL.h>
 #include <lucent/log.h>
 #include <setup_ui/setup_ui.h>
 
 #include <QtCore/QDir>
+#include <QtGui/QGuiApplication>
 #include <QtGui/QScreen>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFileDialog>
@@ -19,8 +21,10 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <future>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -31,6 +35,17 @@ namespace AVPE::SetupScreen
 	{
 		constexpr const char* DiscKey = "disc";
 		constexpr auto FrameTime = std::chrono::milliseconds(16);
+		constexpr int Width = 1280;
+		constexpr int Height = 720;
+
+		// The window and what it shows, for as long as it is open.
+		struct Screen
+		{
+			DiscRefusal refused;
+			std::string disc;
+			std::optional<setup_ui::Session> session;
+			std::optional<setup_ui::View> view;
+		};
 
 		std::filesystem::path NativePath(const QString& name)
 		{
@@ -97,18 +112,26 @@ namespace AVPE::SetupScreen
 			return EmuFolders::GetOverridableResourcePath(std::string("fonts" FS_OSPATH_SEPARATOR_STR) + name);
 		}
 
+		// As fine as a window as large as the screen needs it.
+		std::future<std::optional<SetupLook>> DrawLook()
+		{
+			const QScreen* const display = QGuiApplication::primaryScreen();
+			const double height = display != nullptr ? display->size().height() * display->devicePixelRatio() : Height;
+			return std::async(std::launch::async, &SetupLook::Load, static_cast<int>(std::lround(height)));
+		}
+
+		// The first one, which DrawAhead began.
+		std::future<std::optional<SetupLook>> s_drawn_ahead;
+
 		// The screen in the port's own look; setup-ui's plain one where the program's files are not whole.
-		setup_ui::ViewOptions Dress(const QApplication& application)
+		setup_ui::ViewOptions Dress()
 		{
 			setup_ui::ViewOptions options;
 			options.window_title = "AVP: Extinction";
-			options.width = 1280;
-			options.height = 720;
+			options.width = Width;
+			options.height = Height;
 			options.font_path = Font("Roboto-Regular.ttf");
-			// The window can be made as large as the screen.
-			const QScreen* const screen = application.primaryScreen();
-			const double height = screen != nullptr ? screen->size().height() * screen->devicePixelRatio() : options.height;
-			std::optional<SetupLook> look = SetupLook::Load(static_cast<int>(std::lround(height)));
+			std::optional<SetupLook> look = (s_drawn_ahead.valid() ? std::move(s_drawn_ahead) : DrawLook()).get();
 			if (!look.has_value())
 				return options;
 			options.bold_font_path = Font("ChakraPetch-SemiBold.ttf");
@@ -146,25 +169,76 @@ namespace AVPE::SetupScreen
 			picker->open();
 			return picker;
 		}
+
+		// Where the setup window is now.
+		Opening Place()
+		{
+			Opening opening;
+			int count = 0;
+			SDL_Window** const windows = SDL_GetWindows(&count);
+			SDL_Window* const window = count > 0 ? windows[0] : nullptr;
+			SDL_free(windows);
+			int x = 0, y = 0, width = 0, height = 0;
+			if (window == nullptr || !SDL_GetWindowSize(window, &width, &height) || width <= 0 || height <= 0)
+				return opening;
+			opening.maximized = (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
+			// Wayland says no places.
+			const bool placed = std::string_view(SDL_GetCurrentVideoDriver()) != "wayland" && SDL_GetWindowPosition(window, &x, &y);
+			QRect place(x, y, width, height);
+#ifndef __APPLE__
+			// SDL counts a window in the screen's pixels, Qt in the desktop's units from the screen's own corner.
+			for (const QScreen* const screen : QGuiApplication::screens())
+			{
+				const QPoint corner = screen->geometry().topLeft();
+				const qreal scale = screen->devicePixelRatio();
+				if (placed && QRect(corner, screen->size() * scale).contains(place.center()))
+				{
+					place = QRect(corner + (place.topLeft() - corner) / scale, place.size() / scale);
+					break;
+				}
+			}
+#endif
+			opening.place = place;
+			return opening;
+		}
+
+		std::shared_ptr<const StartScene::Picture> Capture(setup_ui::View& view)
+		{
+			std::vector<std::uint32_t> pixels;
+			int width = 0, height = 0;
+			if (!view.capture(pixels, width, height))
+				return nullptr;
+			// Blue is lowest there.
+			for (std::uint32_t& pixel : pixels)
+				pixel = 0xFF000000u | (pixel & 0x00FF00u) | ((pixel & 0xFFu) << 16) | ((pixel >> 16) & 0xFFu);
+			return std::make_shared<const StartScene::Picture>(
+				StartScene::Picture{.width = static_cast<u32>(width), .height = static_cast<u32>(height), .pixels = std::move(pixels)});
+		}
 	} // namespace
 
-	Outcome Ask(QApplication& application, const DiscRefusal& refusal, std::string* const disc)
+	void DrawAhead()
+	{
+		s_drawn_ahead = DrawLook();
+	}
+
+	Answer Ask(QApplication& application, const DiscRefusal& refusal)
 	{
 		const Common::Timer timer;
-		DiscRefusal refused;
-		setup_ui::Session session(Describe(&refused), {}, [disc](const std::vector<setup_ui::StagedFile>& chosen) {
-			*disc = Utf8Of(chosen.front().path);
+		const auto screen = std::make_shared<Screen>();
+		DiscRefusal& refused = screen->refused;
+		setup_ui::Session& session = screen->session.emplace(Describe(&refused), setup_ui::SessionOptions{}, [screen = screen.get()](const std::vector<setup_ui::StagedFile>& chosen) {
+			screen->disc = Utf8Of(chosen.front().path);
 			return std::string();
 		});
 		if (refusal)
 			Show(session, refusal);
-		setup_ui::ViewOptions options = Dress(application);
+		setup_ui::ViewOptions options = Dress();
 		const double dressed = timer.GetTimeMilliseconds();
-		setup_ui::View view(session, std::move(options));
+		setup_ui::View& view = screen->view.emplace(session, std::move(options));
 		if (!view.open())
 		{
 			lucent::error("avpe-setup", "the setup window could not open: {}", view.last_error());
-			return Outcome::Unavailable;
+			return {};
 		}
 		view.frame();
 		lucent::info("avpe-setup", "the setup window is open after {:.0f} ms, {:.0f} of them for its look", timer.GetTimeMilliseconds(), dressed);
@@ -177,7 +251,7 @@ namespace AVPE::SetupScreen
 			for (const setup_ui::Request& request : view.poll())
 			{
 				if (request.kind == setup_ui::RequestKind::Cancel)
-					return Outcome::Dismissed;
+					return {.outcome = Outcome::Dismissed};
 				if (request.kind == setup_ui::RequestKind::Browse && !(picker && picker->isVisible()))
 				{
 					asked = std::chrono::steady_clock::now();
@@ -198,12 +272,38 @@ namespace AVPE::SetupScreen
 			view.frame();
 			if (session.status() == setup_ui::Status::Accepted)
 			{
-				// The accepted rows are seen before the game's window takes over.
 				view.frame();
-				return Outcome::Chosen;
+				Answer answer{.outcome = Outcome::Chosen, .disc = screen->disc, .opening = Place()};
+				answer.opening.scene = Capture(view);
+				answer.opening.before = screen;
+				return answer;
 			}
 			std::this_thread::sleep_for(FrameTime);
 		}
-		return Outcome::Dismissed;
+		return {.outcome = Outcome::Dismissed};
+	}
+
+	std::shared_ptr<const StartScene::Picture> Starting(const std::string& disc, const QSize size, const float scale)
+	{
+		const Common::Timer timer;
+		setup_ui::Config config = Describe(nullptr);
+		config.identify = [](const std::filesystem::path&, std::string&) { return std::string(DiscKey); };
+		setup_ui::Session session(std::move(config), {}, [](const std::vector<setup_ui::StagedFile>&) { return std::string(); });
+		std::string refusal;
+		session.add_selected({NativePath(QString::fromStdString(disc))}, refusal);
+		session.validate_if_ready();
+		setup_ui::ViewOptions options = Dress();
+		const double dressed = timer.GetTimeMilliseconds();
+		options.width = size.width();
+		options.height = size.height();
+		options.density_ratio = scale;
+		options.offscreen = true;
+		setup_ui::View view(session, std::move(options));
+		std::shared_ptr<const StartScene::Picture> picture = view.open() ? Capture(view) : nullptr;
+		if (picture == nullptr)
+			lucent::error("avpe-setup", "the start has no picture: {}{}", refusal, view.last_error());
+		else
+			lucent::info("avpe-setup", "the start's picture was drawn in {:.0f} ms, {:.0f} of them for its look", timer.GetTimeMilliseconds(), dressed);
+		return picture;
 	}
 } // namespace AVPE::SetupScreen

@@ -12,6 +12,8 @@
 
 #include <lucent/log.h>
 
+#include <utility>
+
 namespace AVPE::FirstRun
 {
 	static DiscRefusal WhyNotTheDisc(const std::string& disc)
@@ -34,13 +36,12 @@ namespace AVPE::FirstRun
 
 	std::optional<Ready> Ask(QApplication& application, const DiscRefusal& refusal)
 	{
-		std::string disc;
-		const SetupScreen::Outcome outcome = SetupScreen::Ask(application, refusal, &disc);
-		if (outcome == SetupScreen::Outcome::Dismissed)
+		SetupScreen::Answer answer = SetupScreen::Ask(application, refusal);
+		if (answer.outcome == SetupScreen::Outcome::Dismissed)
 			return Ready{};
-		if (outcome != SetupScreen::Outcome::Chosen)
+		if (answer.outcome != SetupScreen::Outcome::Chosen)
 			return std::nullopt;
-		Settings::KeepDisc(disc);
-		return Ready{.disc = disc};
+		Settings::KeepDisc(answer.disc);
+		return Ready{.disc = std::move(answer.disc), .opening = std::move(answer.opening)};
 	}
 } // namespace AVPE::FirstRun

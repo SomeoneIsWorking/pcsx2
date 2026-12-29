@@ -14,7 +14,6 @@
 #include "pcsx2-avpe/HostBackend.h"
 #include "pcsx2-avpe/RenderSurface.h"
 #ifdef __APPLE__
-#include "AVPE/LoadPace.h"
 #include "pcsx2-avpe/mac/StartingSign.h"
 #endif
 
@@ -59,7 +58,7 @@ namespace AVPE
 		pxAssert(!g_host_window);
 		g_host_window = this;
 		setWindowTitle(QStringLiteral("Aliens Versus Predator: Extinction"));
-		resize(960, 672);
+		resize(1280, 720);
 		// Black until the first frame, not the desktop theme's colour.
 		QPalette black = palette();
 		black.setColor(QPalette::Window, Qt::black);
@@ -69,12 +68,9 @@ namespace AVPE
 		connect(&m_input_timer, &QTimer::timeout, this, [this]() {
 			StepWithoutFrames();
 			ShowCursor();
-#ifdef __APPLE__
-			if (LoadPace::Process().HasPicture())
-				StartingSign::Hide();
-#endif
+			if (m_scene != nullptr && StartScene::Process().IsPresented())
+				DropScene();
 		});
-		m_input_timer.start();
 		m_backend.ConnectWindow(*this);
 	}
 
@@ -82,6 +78,37 @@ namespace AVPE
 	{
 		destroyRenderSurface();
 		g_host_window = nullptr;
+	}
+
+	void HostWindow::Open(const bool fullscreen, Opening opening)
+	{
+		m_scene = std::move(opening.scene);
+		if (opening.place)
+			setGeometry(*opening.place);
+		if (opening.maximized)
+			setWindowState(Qt::WindowMaximized);
+		createRenderSurface(fullscreen);
+		raise();
+		activateWindow();
+		if (opening.before != nullptr)
+		{
+			// The player's keys and clicks wait until the game is there for them.
+			constexpr std::chrono::milliseconds Patience{500};
+			for (const auto begun = Clock::now(); !m_surface->ShowsScene() && Clock::now() - begun < Patience;)
+				QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 10);
+			opening.before.reset();
+		}
+		m_input_timer.start();
+	}
+
+	void HostWindow::DropScene()
+	{
+		m_scene.reset();
+		if (m_surface)
+			m_surface->SetScene(nullptr);
+#ifdef __APPLE__
+		StartingSign::Hide();
+#endif
 	}
 
 	void HostWindow::Tick()
@@ -177,6 +204,9 @@ namespace AVPE
 			fullscreen ? showFullScreen() : showNormal();
 		}
 
+		// Two that draw may not take turns on one surface of Wayland's.
+		if (QGuiApplication::platformName() == QStringLiteral("wayland"))
+			m_surface->SetScene(nullptr);
 		m_surface->SetFocus();
 		return m_backend.GetWindowInfo(*m_surface);
 	}
@@ -190,11 +220,14 @@ namespace AVPE
 		setCentralWidget(m_surface_container);
 		m_backend.ConnectRenderSurface(*m_surface);
 		m_cursor_set = false;
-		fullscreen ? showFullScreen() : showNormal();
+#ifndef __APPLE__
+		m_surface->SetScene(m_scene);
+#endif
+		fullscreen ? showFullScreen() : (isMaximized() ? showMaximized() : showNormal());
 		QGuiApplication::sync();
 #ifdef __APPLE__
-		if (!LoadPace::Process().HasPicture())
-			StartingSign::Show(m_surface->winId());
+		if (!StartScene::Process().IsPresented())
+			StartingSign::Show(m_surface->winId(), m_scene.get());
 #endif
 	}
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "AVPE/FinishedPicture.h"
+#include "AVPE/StartScene.h"
 #include "GS/GS.h"
 #include "GS/GSGL.h"
 #include "GS/GSPerfMon.h"
@@ -2785,7 +2786,7 @@ bool GSDeviceVK::CreateDeviceAndSwapChain()
 	surface_cleanup.Cancel();
 
 	// Render a frame as soon as possible to clear out whatever was previously being displayed.
-	if (m_window_info.type != WindowInfo::Type::Surfaceless)
+	if (m_window_info.type != WindowInfo::Type::Surfaceless && !AVPE::StartScene::Process().IsInWindow())
 		RenderBlankFrame();
 
 	return true;

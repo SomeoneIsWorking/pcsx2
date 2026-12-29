@@ -33,6 +33,7 @@ add_pcsx2_test(core_test
 	avpe_game_cursor_tests.cpp
 	avpe_mission_hud_tests.cpp
 	avpe_setup_look_tests.cpp
+	avpe_start_scene_tests.cpp
 	avpe_svg_art_tests.cpp
 	avpe_glyph_trace_tests.cpp
 	avpe_panel_shape_tests.cpp

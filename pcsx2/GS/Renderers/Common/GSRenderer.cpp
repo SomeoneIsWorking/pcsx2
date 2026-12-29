@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/StartScene.h"
 #include "AVPE/SvgArt.h"
 #include "AVPE/LoadPace.h"
 #include "AVPE/MissionPortraits.h"
@@ -84,6 +85,7 @@ void GSRenderer::Destroy()
 	GSCapture::EndCapture();
 	AVPE::MissionPortraits::Process().ReleasePictures();
 	AVPE::SvgArt::Process().Release();
+	AVPE::StartScene::Process().Release();
 	AVPE::SharpText::Process().Release();
 }
 

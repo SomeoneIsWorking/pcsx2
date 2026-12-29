@@ -1525,6 +1525,11 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
 	s_target_speed = GetTargetSpeedForLimiterMode(s_limiter_mode);
 	s_use_vsync_for_timing = false;
 
+	// Beside the memory's reset, for each takes its time.
+	Console.WriteLn("Opening GS...");
+	s_gs_open_on_initialize = MTGS::IsOpen();
+	MTGS::RequestOpen();
+
 	s_cpu_implementation_changed = false;
 	UpdateCPUImplementations();
 	mmap_ResetBlockTracking();
@@ -1535,9 +1540,7 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
 	SysMemory::Reset();
 	cpuReset();
 
-	Console.WriteLn("Opening GS...");
-	s_gs_open_on_initialize = MTGS::IsOpen();
-	if (!s_gs_open_on_initialize && !MTGS::WaitForOpen())
+	if (!MTGS::WaitForOpen())
 	{
 		// we assume GS is going to report its own error
 		Error::SetString(error, TRANSLATE_STR("VMManager", "Failed to initialize GS."));

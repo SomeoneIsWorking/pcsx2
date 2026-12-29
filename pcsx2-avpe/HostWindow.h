@@ -4,6 +4,7 @@
 #include "pcsx2-avpe/HostInputRouter.h"
 #include "pcsx2-avpe/HostPointerInput.h"
 #include "pcsx2-avpe/InputQueue.h"
+#include "pcsx2-avpe/Opening.h"
 
 #include "AVPE/GameCursor.h"
 
@@ -38,6 +39,9 @@ namespace AVPE
 
 		std::optional<WindowInfo> getWindowInfo();
 
+		// Before the game starts, with the start's picture in it.
+		void Open(bool fullscreen, Opening opening);
+
 		// The game's thread, once a frame: what the player did since the last one, and what the port has to do in the game.
 		void StepInput();
 
@@ -65,9 +69,11 @@ namespace AVPE
 		void ToggleFullscreen();
 		void createRenderSurface(bool fullscreen);
 		void destroyRenderSurface();
+		void DropScene();
 
 		HostBackend& m_backend;
 		RenderSurface* m_surface = nullptr;
+		std::shared_ptr<const StartScene::Picture> m_scene;
 		QWidget* m_surface_container = nullptr;
 		InputQueue m_input_queue;
 		// The game's thread.

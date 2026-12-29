@@ -100,6 +100,8 @@ namespace MTGS
 	static std::atomic_bool s_shutdown_flag{false};
 	static std::atomic_bool s_run_idle_flag{false};
 	static Threading::UserspaceSemaphore s_open_or_close_done;
+	// The caller's: it still has to wait for the answer.
+	static bool s_open_requested = false;
 } // namespace MTGS
 
 // =====================================================================================================
@@ -875,16 +877,28 @@ void MTGS::SendPointerPacket(Command type, u32 data0, void* data1)
 	_FinishSimplePacket();
 }
 
-bool MTGS::WaitForOpen()
+void MTGS::RequestOpen()
 {
 	if (IsOpen())
-		return true;
+		return;
 
 	StartThread();
 
 	// request open, and kick the thread.
+	s_open_requested = true;
 	s_open_flag.store(true, std::memory_order_release);
 	s_sem_event.NotifyOfWork();
+}
+
+bool MTGS::WaitForOpen()
+{
+	if (!s_open_requested)
+	{
+		if (IsOpen())
+			return true;
+		RequestOpen();
+	}
+	s_open_requested = false;
 
 	// wait for it to finish its stuff
 	s_open_or_close_done.Wait();
