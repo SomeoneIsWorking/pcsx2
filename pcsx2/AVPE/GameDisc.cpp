@@ -40,39 +40,42 @@ namespace AVPE::GameDisc
 		return reader.Open() && CDVD->getTD(0, &track) == 0 && static_cast<u64>(track.lsn) + SectorsToSpare < reader.GetPVD().total_sectors_le;
 	}
 
-	static std::string JudgeDisc(const std::string& path, const std::string& name)
+	static DiscRefusal JudgeDisc(const std::string& path, const std::string& name)
 	{
 		CDVD = &CDVDapi_Iso;
 		Error error;
 		if (!CDVD->open(path, &error))
-			return fmt::format("{} is no disc image this game can read.", name);
+			return {.reason = fmt::format("{} is no disc image this game can read.", name)};
 		std::string serial;
 		u32 program_sum = 0;
 		DoCDVDdetectDiskType();
 		cdvdGetDiscInfo(&serial, nullptr, nullptr, &program_sum, nullptr);
-		const std::string refusal = IsCutShort() ? "this copy of the disc is not whole. Copy it again." : WhyNotTheDisc(serial, program_sum);
+		const bool cut_short = IsCutShort();
 		DoCDVDclose();
-		return refusal.empty() ? refusal : fmt::format("{}: {}", name, refusal);
+		if (cut_short)
+			return {.reason = fmt::format("{}: this copy of the disc is not whole. Copy it again.", name), .kind = DiscRefusal::Kind::NotWhole};
+		const std::string reason = WhyNotTheDisc(serial, program_sum);
+		return reason.empty() ? DiscRefusal{} : DiscRefusal{.reason = fmt::format("{}: {}", name, reason)};
 	}
 
-	std::string WhyNotTheDisc(const std::string& path)
+	DiscRefusal WhyNotTheDisc(const std::string& path)
 	{
 		const std::string name(Path::GetFileName(path));
 		const s64 size = FileSystem::GetPathFileSize(path.c_str());
 		if (size <= 0)
-			return fmt::format("{} could not be read.", name);
+			return {.reason = fmt::format("{} could not be read.", name)};
 
 		const std::string ending = StringUtil::toLower(Path::GetExtension(path));
 		if (ending == "cue")
-			return fmt::format("{} only describes the disc. Choose the .bin file beside it.", name);
+			return {.reason = fmt::format("{} only describes the disc. Choose the .bin file beside it.", name)};
 		if (ending == "zip" || ending == "7z" || ending == "rar")
-			return fmt::format("{} is an archive. Unpack it, then choose the disc image in it.", name);
+			return {.reason = fmt::format("{} is an archive. Unpack it, then choose the disc image in it.", name)};
 
 		if (size > LargestBios)
 			return JudgeDisc(path, name);
 		if (IsConsoleBios(path))
-			return fmt::format("{} is a PS2 BIOS. Only the game disc is needed.", name);
-		return fmt::format("{} is no disc image.", name);
+			return {.reason = fmt::format("{} is a PS2 BIOS. Only the game disc is needed.", name)};
+		return {.reason = fmt::format("{} is no disc image.", name)};
 	}
 
 	std::string WhyNotTheDisc(const std::string_view serial, const u32 program_sum)

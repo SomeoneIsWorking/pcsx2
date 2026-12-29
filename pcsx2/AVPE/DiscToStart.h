@@ -2,8 +2,11 @@
 
 #pragma once
 
+#include "AVPE/DiscRefusal.h"
+
 #include <functional>
 #include <string>
+#include <utility>
 
 namespace AVPE
 {
@@ -11,21 +14,21 @@ namespace AVPE
 	{
 		// Empty where the player has to choose one.
 		std::string disc;
-		// What was wrong with the last one then, for the setup screen; empty where there was none.
-		std::string refusal;
+		// What was wrong with the last one then, for the setup screen; if there was one.
+		DiscRefusal refusal;
 
 		// `named` came with the program's start, `kept` is the one of the last time; either may be empty. Every one is judged, as a
-		// file may have been replaced or damaged since. `why_not` says why a file is not the disc, and nothing when it is.
+		// file may have been replaced or damaged since. `why_not` says why a file is not the disc, if it is not.
 		static DiscToStart Find(const std::string& named, const std::string& kept, const std::function<bool(const std::string&)>& exists,
-			const std::function<std::string(const std::string&)>& why_not)
+			const std::function<DiscRefusal(const std::string&)>& why_not)
 		{
 			if (named.empty() && kept.empty())
 				return {};
 			const std::string& disc = named.empty() ? kept : named;
 			if (named.empty() && !exists(kept))
-				return {.refusal = "The game disc is no longer at " + kept + "."};
-			std::string refusal = why_not(disc);
-			return refusal.empty() ? DiscToStart{.disc = disc} : DiscToStart{.refusal = std::move(refusal)};
+				return {.refusal = {.reason = "The game disc is no longer at " + kept + ".", .kind = DiscRefusal::Kind::Gone}};
+			DiscRefusal refusal = why_not(disc);
+			return refusal ? DiscToStart{.refusal = std::move(refusal)} : DiscToStart{.disc = disc};
 		}
 	};
 } // namespace AVPE

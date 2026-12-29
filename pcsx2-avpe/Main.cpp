@@ -185,7 +185,8 @@ int main(int argc, char* argv[])
 		if (!found_no_game)
 			break;
 		ready = AVPE::FirstRun::Ask(application,
-			fmt::format("{} could not be started. It may be damaged. Choose another copy of the disc.", Path::GetFileName(ready->disc)));
+			{.reason = fmt::format("{} may be damaged. Choose another copy of the disc.", Path::GetFileName(ready->disc)),
+				.kind = AVPE::DiscRefusal::Kind::NotStarted});
 	}
 	AVPE::Settings::Shutdown();
 	if (!ready.has_value())

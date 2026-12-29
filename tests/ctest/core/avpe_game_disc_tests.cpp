@@ -57,36 +57,39 @@ namespace
 	TEST(GameDisc, WhatIsNoDiscIsRefusedByWhatItHolds)
 	{
 		const std::filesystem::path folder = FreshFolder();
-		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "anything.dat", SmallestBios())).find("Only the game disc"), std::string::npos);
-		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "disc.iso", std::string(64, 'x'))).find("disc.iso"), std::string::npos);
+		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "anything.dat", SmallestBios())).reason.find("Only the game disc"), std::string::npos);
+		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "disc.iso", std::string(64, 'x'))).reason.find("disc.iso"), std::string::npos);
 	}
 
 	TEST(GameDisc, AFileThatOnlyLeadsToTheDiscSaysWhatToChoose)
 	{
 		const std::filesystem::path folder = FreshFolder();
-		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "game.CUE", "FILE")).find(".bin"), std::string::npos);
-		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "game.zip", "PK")).find("Unpack"), std::string::npos);
-		EXPECT_NE(GameDisc::WhyNotTheDisc((folder / "gone.chd").string()), "");
+		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "game.CUE", "FILE")).reason.find(".bin"), std::string::npos);
+		EXPECT_NE(GameDisc::WhyNotTheDisc(Write(folder / "game.zip", "PK")).reason.find("Unpack"), std::string::npos);
+		EXPECT_TRUE(GameDisc::WhyNotTheDisc((folder / "gone.chd").string()));
 	}
 
 	TEST(DiscToStart, EveryDiscIsJudgedAndARefusalSaysWhy)
 	{
+		using AVPE::DiscRefusal;
 		using AVPE::DiscToStart;
 		const auto exists = [](const std::string& disc) { return disc != "gone.chd"; };
-		const auto why_not = [](const std::string& disc) { return disc == "good.chd" ? std::string() : disc + " is no disc image."; };
+		const auto why_not = [](const std::string& disc) { return DiscRefusal{.reason = disc == "good.chd" ? "" : disc + " is no disc image."}; };
 		const auto find = [&](const std::string& named, const std::string& kept) { return DiscToStart::Find(named, kept, exists, why_not); };
 
 		EXPECT_EQ(find("good.chd", "bad.chd").disc, "good.chd");
 		EXPECT_EQ(find("", "good.chd").disc, "good.chd");
 		// A bad file on the program's icon is not passed over in silence for the one of the last time.
 		EXPECT_EQ(find("bad.iso", "good.chd").disc, "");
-		EXPECT_EQ(find("bad.iso", "good.chd").refusal, "bad.iso is no disc image.");
+		EXPECT_EQ(find("bad.iso", "good.chd").refusal.reason, "bad.iso is no disc image.");
 		// One that was replaced since.
 		EXPECT_EQ(find("", "bad.chd").disc, "");
-		EXPECT_EQ(find("", "bad.chd").refusal, "bad.chd is no disc image.");
-		EXPECT_EQ(find("", "gone.chd").refusal, "The game disc is no longer at gone.chd.");
+		EXPECT_EQ(find("", "bad.chd").refusal.reason, "bad.chd is no disc image.");
+		EXPECT_EQ(find("", "gone.chd").refusal.reason, "The game disc is no longer at gone.chd.");
+		EXPECT_EQ(find("", "gone.chd").refusal.kind, DiscRefusal::Kind::Gone);
+		EXPECT_EQ(find("", "bad.chd").refusal.kind, DiscRefusal::Kind::Wrong);
 		EXPECT_EQ(find("", "").disc, "");
-		EXPECT_EQ(find("", "").refusal, "");
+		EXPECT_EQ(find("", "").refusal.reason, "");
 	}
 
 	TEST(PlayerDataFolder, IsTheSystemsOwnUnlessALauncherNamesOne)
