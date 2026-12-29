@@ -179,6 +179,7 @@ set(pcsx2Sources
 	AVPE/MissionHudView.cpp
 	AVPE/MissionPortraits.cpp
 	AVPE/MissionRecords.cpp
+	AVPE/TutorialsDone.cpp
 	AVPE/MissionSelection.cpp
 	AVPE/ControlsPage.cpp
 	AVPE/MenuPage.cpp

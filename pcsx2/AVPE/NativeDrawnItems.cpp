@@ -59,7 +59,7 @@ namespace AVPE
 	void NativeDrawnItems::ObservePicture(const u32 node, const u32 window, const Rect& rect)
 	{
 		if (m_pending.size() < MaxParts)
-			m_pending.push_back({{node, rect}, window});
+			m_pending.push_back({node, rect, window});
 	}
 
 	bool NativeDrawnItems::ReadLetterRects(
@@ -117,7 +117,7 @@ namespace AVPE
 		Rect whole = rects.front();
 		for (const Rect& rect : rects)
 			Extend(&whole, rect.left, rect.top, rect.right, rect.bottom);
-		m_pending.push_back({{node, whole}, window});
+		m_pending.push_back({node, whole, window});
 	}
 
 	void NativeDrawnItems::FinishFrame(const GuestReader read)
@@ -128,13 +128,12 @@ namespace AVPE
 			Read(read, NativePromptPlacement::ResolutionHeightAddress, &size[1]))
 		{
 			parts.reserve(m_pending.size());
-			for (const Pending& pending : m_pending)
+			for (Part part : m_pending)
 			{
 				const std::optional<NativePromptPlacement::DrawOffset> offset = NativePromptPlacement::ReadDrawOffset(
-					pending.window, static_cast<float>(size[0]), static_cast<float>(size[1]), read);
+					part.window, static_cast<float>(size[0]), static_cast<float>(size[1]), read);
 				if (!offset.has_value())
 					continue;
-				Part part = pending.part;
 				const float across = offset->x + NativeWideView::Process().FlatSpread(part.node);
 				part.rect.left += across;
 				part.rect.right += across;

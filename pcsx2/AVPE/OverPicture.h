@@ -8,6 +8,7 @@
 #include "AVPE/NativePromptPlacement.h"
 #include "AVPE/NativeWideView.h"
 #include "AVPE/SharpText.h"
+#include "AVPE/TutorialsDone.h"
 #include "AVPE/Veil.h"
 
 #include <array>
@@ -29,6 +30,7 @@ namespace AVPE
 			PromptFrame prompts;
 			MenuPanels::Frame panels;
 			SharpText::Frame text;
+			std::vector<TutorialsDone::Mark> marks;
 			// Our bar stands in a mission's pictures, and not over the briefing before them.
 			bool bar = false;
 			// Over our bar and our pages, which stand in the top layer, as the mission's own figures do.
@@ -58,6 +60,7 @@ namespace AVPE
 		void Take(PromptFrame prompts) { m_made.prompts = std::move(prompts); }
 		void Take(MenuPanels::Frame panels) { m_made.panels = std::move(panels); }
 		void Take(SharpText::Frame text) { m_made.text = std::move(text); }
+		void Take(std::vector<TutorialsDone::Mark> marks) { m_made.marks = std::move(marks); }
 		// The game shows its other picture now, and draws this frame.
 		void EndFrame(bool bar, const Guest& guest);
 		// Both pictures are gone, or a film is shown in their place.
@@ -83,6 +86,7 @@ namespace AVPE
 		Shown m_before;
 		bool m_blank = true;
 		// GS thread.
+		std::vector<TutorialsDone::Mark> m_marks;
 		bool m_bar = false;
 		Veil m_own;
 	};

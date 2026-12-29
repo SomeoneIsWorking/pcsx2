@@ -50,6 +50,7 @@ namespace AVPE
 		{
 			u32 node = 0;
 			Rect rect;
+			u32 window = 0;
 		};
 
 		// A mesh's rectangle as the guest computed it, before the frame's draw offset.
@@ -76,13 +77,7 @@ namespace AVPE
 		static NativeDrawnItems& Process();
 
 	private:
-		struct Pending
-		{
-			Part part;
-			u32 window;
-		};
-
-		std::vector<Pending> m_pending;
+		std::vector<Part> m_pending;
 		mutable std::mutex m_mutex;
 		std::vector<Part> m_parts;
 		float m_width = 0.0f;

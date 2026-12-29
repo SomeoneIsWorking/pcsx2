@@ -17,6 +17,7 @@
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/MissionRecords.h"
+#include "AVPE/TutorialsDone.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeGameLoadBoundary.h"
@@ -260,7 +261,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeWideView::ShouldInstrumentEePc(pc) || DecorFog::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
 		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || pc == FilmWaitPc || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
 		       pc == MissionSave::SavePc || pc == NativeClock::LocalTimePc ||
-		       pc == NativeMissionEnd::FirstFocusPc || pc == MissionRecords::BattleAskedPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
+		       pc == NativeMissionEnd::FirstFocusPc || pc == MissionRecords::BattleAskedPc || pc == TutorialsDone::EndPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc || pc == OverPicture::BeginLayerPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
@@ -360,6 +361,8 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		if (pc == NativeMissionEnd::FirstFocusPc)
 			NativeMissionEnd::ChooseFirst(NativeProfileName::Guest::Live(), cpuRegs.GPR.n.s1.UL[0]);
+		if (pc == TutorialsDone::EndPc)
+			TutorialsDone::NoteEnd(NativeProfileName::Guest::Live());
 		if (pc == MissionRecords::BattleAskedPc)
 			MissionRecords::BattleAsked(MissionRecords::Guest::Live(), cpuRegs.GPR.n.a0.UL[0]);
 		if (pc == NativeUnitCommands::InputProcessPc)
@@ -474,6 +477,8 @@ namespace AVPE::NativeEeExecutionHooks
 			DecorFog::Process().EndFrame();
 			MenuPanels::Process().EndFrame(MenuPanels::Guest::Live());
 			SharpText::Process().EndFrame(SharpText::Guest::Live(), narrowing);
+			OverPicture::Process().Take(TutorialsDone::Find(MissionHud::Guest::Live().read, NativeDrawnItems::Process().Capture(), NativePromptPlacement::Process().Capture().framebuffer_width,
+				NativePromptPlacement::Process().Capture().framebuffer_height));
 			OverPicture::Process().EndFrame(MissionHud::Process().IsShown(), OverPicture::Guest::Live());
 		}
 		else if (pc == NativeWideView::SpritePacketPc)

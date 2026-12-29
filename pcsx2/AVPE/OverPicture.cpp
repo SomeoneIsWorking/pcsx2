@@ -42,12 +42,13 @@ namespace AVPE
 			std::ranges::for_each(frame.panels, visit);
 			std::ranges::for_each(frame.text.letters, visit);
 			std::ranges::for_each(frame.text.caps, visit);
+			std::ranges::for_each(frame.marks, visit);
 		}
 	} // namespace
 
 	bool OverPicture::Frame::IsEmpty() const
 	{
-		return prompts.prompts.empty() && panels.empty() && text.letters.empty() && text.caps.empty() && !bar && own.strength == 0.0f;
+		return prompts.prompts.empty() && panels.empty() && text.letters.empty() && text.caps.empty() && marks.empty() && !bar && own.strength == 0.0f;
 	}
 
 	OverPicture::OverPicture(Publisher publisher)
@@ -114,6 +115,8 @@ namespace AVPE
 				m_made.panels = std::move(held.panels);
 			if (m_made.text.letters.empty() && m_made.text.caps.empty())
 				m_made.text = std::move(held.text);
+			if (m_made.marks.empty())
+				m_made.marks = std::move(held.marks);
 			m_made.bar = held.bar;
 			m_made.own = held.own.Under(m_held);
 		}
@@ -147,6 +150,7 @@ namespace AVPE
 		NativePromptOverlay::Process().Publish(frame.prompts);
 		MenuPanels::Process().Show(frame.panels);
 		SharpText::Process().Show(frame.text);
+		m_marks = frame.marks;
 		m_bar = frame.bar;
 		m_own = frame.own;
 	}
@@ -157,6 +161,7 @@ namespace AVPE
 		MenuPanels::Process().Render(display);
 		SharpText::Process().Render(display);
 		NativePromptOverlay::Process().Render(PresentedDisplay::Flat(display));
+		TutorialsDone::Draw(m_marks, PresentedDisplay::Flat(display));
 		if (!m_bar || m_own.strength >= 1.0f)
 			GameCursor::Process().Show(std::nullopt, {});
 		if (m_own.strength < 1.0f)
