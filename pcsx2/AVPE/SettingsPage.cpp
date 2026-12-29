@@ -6,6 +6,7 @@
 #include "AVPE/MenuPage.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativeMenuInput.h"
+#include "AVPE/PortVersion.h"
 #include "ImGui/ImGuiManager.h"
 
 #include "imgui.h"
@@ -32,6 +33,7 @@ namespace AVPE
 		constexpr float RowHeight = 28.0f;
 		constexpr float TextSize = 21.0f;
 		constexpr float AdviceSize = 16.0f;
+		constexpr float VersionSize = 12.0f;
 		constexpr float ValueWidth = 330.0f;
 		constexpr float ArrowWidth = 40.0f;
 		constexpr float ButtonWidth = 190.0f;
@@ -411,6 +413,8 @@ namespace AVPE
 		}
 		const std::string advice(choice < PlayerSettings::Count ? m_settings.Advice(static_cast<PlayerSetting>(choice)) : "Gives every setting here its first value.");
 		page.Text(draw, font, page.area.left + (Inset + Inset) * s, targets.back().area.top + (ButtonHeight - AdviceSize) * 0.5f * s, AdviceSize, theme.dim, advice);
+		page.Text(draw, font, page.area.left + (Inset + Inset) * s, page.area.bottom - (VersionSize + 5.0f) * s, VersionSize, theme.dim,
+			"Version " + std::string(PortVersion()));
 	}
 
 	SettingsPage& SettingsPage::Process()

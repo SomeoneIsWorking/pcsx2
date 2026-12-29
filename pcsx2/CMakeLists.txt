@@ -190,6 +190,7 @@ set(pcsx2Sources
 	AVPE/GameDiscFiles.cpp
 	AVPE/RomCover.cpp
 	AVPE/PlayerSettings.cpp
+	AVPE/PortVersion.cpp
 	AVPE/PictureNetwork.cpp
 	AVPE/BlockCompression.cpp
 	AVPE/TextureMaker.cpp
@@ -1395,6 +1396,15 @@ endforeach()
 include("${SYMBOL_CONSTANTS_DIR}/cmake/symbol_constants.cmake")
 symbol_constants(avpe_guest_symbols IMAGES "${AVPE_DECOMP_DIR}/config/images.toml" NAMESPACE AVPE::Symbols)
 target_link_libraries(PCSX2_FLAGS INTERFACE avpe_guest_symbols)
+
+# The port's version, which its release takes from the same place.
+set(AVPE_PROJECT_FILE "${CMAKE_SOURCE_DIR}/../../pyproject.toml" CACHE FILEPATH "the port's pyproject.toml")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${AVPE_PROJECT_FILE}")
+file(STRINGS "${AVPE_PROJECT_FILE}" avpe_version REGEX "^version = \"[^\"]+\"$" LIMIT_COUNT 1)
+if(NOT avpe_version MATCHES "\"([^\"]+)\"")
+	message(FATAL_ERROR "${AVPE_PROJECT_FILE} names no version.")
+endif()
+set_source_files_properties(AVPE/PortVersion.cpp PROPERTIES COMPILE_DEFINITIONS "AVPE_PORT_VERSION=\"${CMAKE_MATCH_1}\"")
 
 set_source_files_properties(PrecompiledHeader.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
 if(COMMAND target_precompile_headers)

@@ -5,10 +5,12 @@
 #include "pcsx2-avpe/SetupScreen.h"
 
 #include "pcsx2/AVPE/NativeConfig.h"
+#include "pcsx2/AVPE/PortVersion.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/GameDatabase.h"
 #include "pcsx2/VMManager.h"
 
+#include "common/Console.h"
 #include "common/CrashHandler.h"
 #include "common/Path.h"
 
@@ -174,6 +176,7 @@ int main(int argc, char* argv[])
 		AVPE::Settings::Shutdown();
 		return imported ? EXIT_SUCCESS : EXIT_FAILURE;
 	}
+	Console.WriteLnFmt("AVPE {}", AVPE::PortVersion());
 	const char* hardware_error = nullptr;
 	if (!VMManager::PerformEarlyHardwareChecks(&hardware_error))
 	{
