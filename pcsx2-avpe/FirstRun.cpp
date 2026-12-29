@@ -14,11 +14,11 @@
 
 namespace AVPE::FirstRun
 {
-	static std::string WhyNotTheDisc(const std::string& disc)
+	static DiscRefusal WhyNotTheDisc(const std::string& disc)
 	{
 		const Common::Timer timer;
-		std::string refusal = GameDisc::WhyNotTheDisc(disc);
-		lucent::info("avpe-setup", "looked at {} for {:.0f} ms: {}", disc, timer.GetTimeMilliseconds(), refusal.empty() ? "the game" : refusal);
+		DiscRefusal refusal = GameDisc::WhyNotTheDisc(disc);
+		lucent::info("avpe-setup", "looked at {} for {:.0f} ms: {}", disc, timer.GetTimeMilliseconds(), refusal ? refusal.reason : "the game");
 		return refusal;
 	}
 
@@ -32,7 +32,7 @@ namespace AVPE::FirstRun
 		return Ready{.disc = found.disc};
 	}
 
-	std::optional<Ready> Ask(QApplication& application, const std::string& refusal)
+	std::optional<Ready> Ask(QApplication& application, const DiscRefusal& refusal)
 	{
 		std::string disc;
 		const SetupScreen::Outcome outcome = SetupScreen::Ask(application, refusal, &disc);

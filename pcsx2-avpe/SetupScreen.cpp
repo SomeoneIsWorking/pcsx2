@@ -1,25 +1,28 @@
 // The window that asks a player for the game's disc.
 #include "pcsx2-avpe/SetupScreen.h"
 
-#include "pcsx2/AVPE/GameIdentity.h"
 #include "pcsx2/AVPE/GameDisc.h"
+#include "pcsx2/AVPE/SetupLook.h"
 #include "pcsx2/Config.h"
 
 #include "common/FileSystem.h"
+#include "common/Timer.h"
 
 #include <lucent/log.h>
 #include <setup_ui/setup_ui.h>
 
 #include <QtCore/QDir>
+#include <QtGui/QScreen>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFileDialog>
 
-#include <fmt/format.h>
-
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace AVPE::SetupScreen
@@ -45,25 +48,75 @@ namespace AVPE::SetupScreen
 			return std::string(name.begin(), name.end());
 		}
 
-		setup_ui::Config Describe()
+		setup_ui::Config Describe(DiscRefusal* const refused)
 		{
 			setup_ui::Config config;
-			config.title = "Aliens Versus Predator: Extinction";
-			config.message = "Choose your copy of the game disc, or drop it here.";
+			config.title = "Choose your game disc";
+			config.message = "Pick a copy of the USA disc, or drop it here.";
 			config.placement = setup_ui::Placement::Adopt;
-			config.accepted_message = "Starting the game.";
-			config.footer = "Use a copy of your own disc. It stays on this computer.";
-			config.files.push_back({DiscKey, "the game disc", fmt::format("Game disc, USA edition ({})", GameIdentity::Serial)});
-			config.hint = fmt::format("Disc image: .chd, .iso, .bin, .cso or .zso\n"
-									  "CRC32 of the disc as one .bin: {:08X}; of {} on it: {:08X}",
-				GameIdentity::ImageCrc32, GameIdentity::ProgramName, GameIdentity::ProgramCrc32);
+			config.refused_title = "This file won\u2019t work";
+			config.accepted_title = "Starting the game";
+			config.accepted_message = "This disc works. Have fun!";
+			config.footer = "The disc stays on this computer.";
+			config.files.push_back({DiscKey, "the game disc", "Game disc"});
+			// The look has a table of its own for this.
+			config.hint = "Disc image: .chd, .iso, .bin, .cso or .zso";
+			config.details_label = "Show file details";
+			config.details_hide_label = "Hide file details";
 			config.browse_label = "Choose file";
-			config.again_label = "Choose again";
-			config.identify = [](const std::filesystem::path& path, std::string& reason) -> std::string {
-				reason = GameDisc::WhyNotTheDisc(Utf8Of(path));
-				return reason.empty() ? DiscKey : "";
+			config.identify = [refused](const std::filesystem::path& path, std::string& reason) -> std::string {
+				*refused = GameDisc::WhyNotTheDisc(Utf8Of(path));
+				reason = refused->reason;
+				return *refused ? "" : DiscKey;
 			};
 			return config;
+		}
+
+		void Show(setup_ui::Session& session, const DiscRefusal& refusal)
+		{
+			setup_ui::Refusal look;
+			switch (refusal.kind)
+			{
+				case DiscRefusal::Kind::Gone:
+					look = {.title = "Your disc isn\u2019t there", .mark = "moved"};
+					break;
+				case DiscRefusal::Kind::NotWhole:
+					look.title = "This copy isn\u2019t whole";
+					break;
+				case DiscRefusal::Kind::NotStarted:
+					look.title = "The game didn\u2019t start";
+					break;
+				case DiscRefusal::Kind::Wrong:
+					break;
+			}
+			session.refuse(refusal.reason, std::move(look));
+		}
+
+		std::string Font(const char* const name)
+		{
+			return EmuFolders::GetOverridableResourcePath(std::string("fonts" FS_OSPATH_SEPARATOR_STR) + name);
+		}
+
+		// The screen in the port's own look; setup-ui's plain one where the program's files are not whole.
+		setup_ui::ViewOptions Dress(const QApplication& application)
+		{
+			setup_ui::ViewOptions options;
+			options.window_title = "AVP: Extinction";
+			options.width = 1280;
+			options.height = 720;
+			options.font_path = Font("Roboto-Regular.ttf");
+			// The window can be made as large as the screen.
+			const QScreen* const screen = application.primaryScreen();
+			const double height = screen != nullptr ? screen->size().height() * screen->devicePixelRatio() : options.height;
+			std::optional<SetupLook> look = SetupLook::Load(static_cast<int>(std::lround(height)));
+			if (!look.has_value())
+				return options;
+			options.bold_font_path = Font("ChakraPetch-SemiBold.ttf");
+			options.design.document = std::move(look->document);
+			options.design.stylesheet = std::move(look->stylesheet);
+			for (SetupLook::File& picture : look->pictures)
+				options.design.files.push_back({std::move(picture.name), std::move(picture.bytes)});
+			return options;
 		}
 
 		// Set by our test runs: a window of the system's would open on somebody's desktop.
@@ -95,23 +148,26 @@ namespace AVPE::SetupScreen
 		}
 	} // namespace
 
-	Outcome Ask(QApplication& application, const std::string& refusal, std::string* const disc)
+	Outcome Ask(QApplication& application, const DiscRefusal& refusal, std::string* const disc)
 	{
-		setup_ui::Session session(Describe(), {}, [disc](const std::vector<setup_ui::StagedFile>& chosen) {
+		const Common::Timer timer;
+		DiscRefusal refused;
+		setup_ui::Session session(Describe(&refused), {}, [disc](const std::vector<setup_ui::StagedFile>& chosen) {
 			*disc = Utf8Of(chosen.front().path);
 			return std::string();
 		});
-		if (!refusal.empty())
-			session.refuse(refusal);
-		setup_ui::ViewOptions options;
-		options.window_title = "AVP: Extinction";
-		options.font_path = EmuFolders::GetOverridableResourcePath("fonts" FS_OSPATH_SEPARATOR_STR "Roboto-Regular.ttf");
-		setup_ui::View view(session, options);
+		if (refusal)
+			Show(session, refusal);
+		setup_ui::ViewOptions options = Dress(application);
+		const double dressed = timer.GetTimeMilliseconds();
+		setup_ui::View view(session, std::move(options));
 		if (!view.open())
 		{
 			lucent::error("avpe-setup", "the setup window could not open: {}", view.last_error());
 			return Outcome::Unavailable;
 		}
+		view.frame();
+		lucent::info("avpe-setup", "the setup window is open after {:.0f} ms, {:.0f} of them for its look", timer.GetTimeMilliseconds(), dressed);
 
 		std::unique_ptr<QFileDialog> picker;
 		std::chrono::steady_clock::time_point asked;
@@ -136,6 +192,9 @@ namespace AVPE::SetupScreen
 				of_qt = true;
 				picker = OpenPicker(session, of_qt);
 			}
+			// One chosen or dropped here has only its reason so far.
+			if (refused && session.selection_refused())
+				Show(session, std::exchange(refused, {}));
 			view.frame();
 			if (session.status() == setup_ui::Status::Accepted)
 			{
