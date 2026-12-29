@@ -77,8 +77,8 @@ namespace AVPE
 		// Once a frame: a mission cursor at the screen edge scrolls the camera.
 		void Tick();
 
-		// Fraction of the presented image at each edge that scrolls.
-		static inline constexpr float EdgeBand = 0.02f;
+		// Fraction of the presented image at each edge that scrolls: a few pixels, so that a box begun near the edge does not run away.
+		static inline constexpr float EdgeBand = 0.006f;
 		// Over the mission HUD only the very edge does.
 		static inline constexpr float HudEdgeBand = 0.002f;
 		// From one side of the image to the other is once around, and from top to bottom more than the whole tilt.
