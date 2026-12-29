@@ -23,7 +23,7 @@ namespace
 		void SetUp() override
 		{
 			const std::string name = testing::UnitTest::GetInstance()->current_test_info()->name();
-			m_folder = std::filesystem::temp_directory_path() / ("avpe-setup-look-" + name);
+			m_folder = std::filesystem::path(AVPE_TEST_SCRATCH_ROOT) / ("setup-look-" + name);
 			std::filesystem::create_directories(m_folder / "avpe" / "setup");
 			for (const char* const drawing : {"disc", "disc-bad", "disc-gone", "disc-start", "sky", "flare"})
 				Write(std::string(drawing) + ".svg", Svg(120, 120));
