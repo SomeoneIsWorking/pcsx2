@@ -85,8 +85,8 @@ namespace AVPE
 			case PlayerSetting::FullScreen:
 				return choice != 0 ? "Full screen" : "Window";
 			case PlayerSetting::Resolution:
-				return choice == 0 ? "Fits the window" : choice == 1 ? "As on the PS2" :
-				                                                       std::to_string(choice) + " times the PS2's";
+				return choice == 0 ? "Auto" : choice == 1 ? "As on the PS2" :
+				                                            std::to_string(choice) + " times the PS2's";
 			case PlayerSetting::Look:
 				return choice != 0 ? "Improved" : "As on the PS2";
 			case PlayerSetting::FrameRate:

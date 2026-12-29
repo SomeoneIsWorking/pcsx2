@@ -281,10 +281,11 @@ TEST(GameRun, Steps)
 	if (Is("AVPE_TEST_WINDOW", "1"))
 	{
 		ASSERT_TRUE(TestWindow::Open());
+		const u32 width = TestWindow::Get()->surface_width;
 		const u32 height = TestWindow::Get()->surface_height;
 		run.on_graphics_card = run.as_the_player_has_it = true;
-		run.scale = static_cast<float>(AVPE::RenderScale::ForSurfaceHeight(height));
-		std::printf("a window of %u to %u, drawn at %.0f times the PS2's resolution\n", TestWindow::Get()->surface_width, height, run.scale);
+		run.scale = static_cast<float>(AVPE::RenderScale::ForSurface(width, height));
+		std::printf("a window of %u to %u, drawn at %.0f times the PS2's resolution\n", width, height, run.scale);
 	}
 	bool was_seen = true;
 #endif

@@ -15,7 +15,7 @@ namespace AVPE
 	enum class PlayerSetting : u8
 	{
 		FullScreen,
-		// 0 fits the window, else a multiple of the PS2's.
+		// 0 covers the window, else a multiple of the PS2's.
 		Resolution,
 		// 0 for the PS2's: then none of those down to SmoothEdges counts.
 		Look,

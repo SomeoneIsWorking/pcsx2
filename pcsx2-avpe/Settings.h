@@ -20,6 +20,6 @@ namespace AVPE::Settings
 	void Shutdown();
 	void Save();
 
-	// Emulation thread. Draws the guest at a resolution that fills a surface this high, unless the player chose one.
-	void FitResolution(u32 surface_height);
+	// Emulation thread. Draws the guest at a resolution that covers a surface of this size, unless the player chose one.
+	void FitResolution(u32 surface_width, u32 surface_height);
 } // namespace AVPE::Settings

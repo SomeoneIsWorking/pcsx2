@@ -143,7 +143,7 @@ namespace AVPE
 			[](const u32 width, const u32 height, const float scale) {
 				if (MTGS::IsOpen())
 					MTGS::ResizeDisplayWindow(width, height, scale);
-				Settings::FitResolution(height);
+				Settings::FitResolution(width, height);
 			});
 		connect(&surface, &RenderSurface::WindowRestored, m_emulation_thread.get(), []() {
 			if (VMManager::HasValidVM() && VMManager::GetState() != VMState::Running)

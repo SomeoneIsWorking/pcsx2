@@ -8,12 +8,16 @@
 
 namespace AVPE::RenderScale
 {
+	inline constexpr u32 GuestWidth = 640;
 	inline constexpr u32 GuestHeight = 448;
 	inline constexpr u32 Maximum = 8;
 
-	// The smallest whole multiple of the guest's height that fills the surface.
-	constexpr u32 ForSurfaceHeight(const u32 height)
+	// The smallest whole multiple of the guest's picture that covers the surface both ways. The picture is stretched over
+	// the whole of a wide window, so its width has to do for all of it.
+	constexpr u32 ForSurface(const u32 width, const u32 height)
 	{
-		return std::clamp((height + GuestHeight - 1) / GuestHeight, 1u, Maximum);
+		const u32 across = (width + GuestWidth - 1) / GuestWidth;
+		const u32 down = (height + GuestHeight - 1) / GuestHeight;
+		return std::clamp(std::max(across, down), 1u, Maximum);
 	}
 } // namespace AVPE::RenderScale

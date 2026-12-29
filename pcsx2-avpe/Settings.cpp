@@ -82,6 +82,7 @@ namespace AVPE::Settings
 	static constexpr const char* PlayerSection = "AVPE/Settings";
 	static constexpr const char* DrawingSection = "EmuCore/GS";
 	// Emulation thread.
+	static u32 s_surface_width = 0;
 	static u32 s_surface_height = 0;
 
 	static u32 ReadPlayerSetting(const PlayerSetting setting, const u32 fallback)
@@ -144,7 +145,7 @@ namespace AVPE::Settings
 				break;
 			case PlayerSetting::Resolution:
 				Host::SetBaseUIntSettingValue(PlayerSection, "Resolution", value);
-				FitResolution(s_surface_height);
+				FitResolution(s_surface_width, s_surface_height);
 				break;
 			case PlayerSetting::Look:
 				Host::SetBaseUIntSettingValue(PlayerSection, "Look", value);
@@ -306,11 +307,12 @@ namespace AVPE::Settings
 			lucent::error("avpe-settings", "could not save settings: {}", error.GetDescription());
 	}
 
-	void FitResolution(const u32 surface_height)
+	void FitResolution(const u32 surface_width, const u32 surface_height)
 	{
+		s_surface_width = surface_width;
 		s_surface_height = surface_height;
 		const u32 chosen = PlayerSettings::Process().ValueOf(PlayerSetting::Resolution);
-		const float scale = static_cast<float>(chosen != 0 ? chosen : RenderScale::ForSurfaceHeight(surface_height));
+		const float scale = static_cast<float>(chosen != 0 ? chosen : RenderScale::ForSurface(surface_width, surface_height));
 		if (Host::GetBaseFloatSettingValue("EmuCore/GS", "upscale_multiplier", 1.0f) == scale)
 			return;
 		Host::SetBaseFloatSettingValue("EmuCore/GS", "upscale_multiplier", scale);

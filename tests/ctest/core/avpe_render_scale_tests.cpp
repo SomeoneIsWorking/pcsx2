@@ -4,17 +4,19 @@
 
 namespace
 {
-	TEST(RenderScaleTest, FillsTheSurfaceWithWholeMultiples)
+	// Else the picture is blurred: it has fewer pixels than the screen, in width at 4K and on a 21:9 screen.
+	TEST(RenderScaleTest, CoversTheWindowBothWays)
 	{
-		EXPECT_EQ(AVPE::RenderScale::ForSurfaceHeight(1), 1u);
-		EXPECT_EQ(AVPE::RenderScale::ForSurfaceHeight(448), 1u);
-		EXPECT_EQ(AVPE::RenderScale::ForSurfaceHeight(449), 2u);
-		EXPECT_EQ(AVPE::RenderScale::ForSurfaceHeight(1080), 3u);
-		EXPECT_EQ(AVPE::RenderScale::ForSurfaceHeight(2160), 5u);
+		EXPECT_EQ(AVPE::RenderScale::ForSurface(640, 448), 1u);
+		EXPECT_EQ(AVPE::RenderScale::ForSurface(640, 449), 2u);
+		EXPECT_EQ(AVPE::RenderScale::ForSurface(1920, 1080), 3u);
+		EXPECT_EQ(AVPE::RenderScale::ForSurface(3840, 2160), 6u);
+		EXPECT_EQ(AVPE::RenderScale::ForSurface(3440, 1440), 6u);
+		EXPECT_EQ(AVPE::RenderScale::ForSurface(800, 1280), 3u);
 	}
 
 	TEST(RenderScaleTest, StopsAtTheMaximum)
 	{
-		EXPECT_EQ(AVPE::RenderScale::ForSurfaceHeight(20000), AVPE::RenderScale::Maximum);
+		EXPECT_EQ(AVPE::RenderScale::ForSurface(20000, 20000), AVPE::RenderScale::Maximum);
 	}
 } // namespace
