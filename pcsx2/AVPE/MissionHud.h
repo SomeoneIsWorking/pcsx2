@@ -48,14 +48,12 @@ namespace AVPE
 		// CGatherResourcesMessage, whose places follow with the reach of the first between them.
 		static inline constexpr std::array<u32, 3> GatherMessage{0x7A, 0, 8};
 		static inline constexpr float GatherReach = 10.0f;
-		// GUnit's virtuals to tell its class and to take an upgrade, its two marks that exclude it, and
-		// the player's list of units.
+		// GUnit's virtuals to tell its class and to take an upgrade, and its two marks that exclude it.
 		static inline constexpr u32 IsDerivedVirtual = 0x24;
 		static inline constexpr u32 UpgradeVirtual = 0x118;
 		static inline constexpr u32 UpgradeMarksOffset = 0x268;
 		// Set on a unit that sees by vision modes.
 		static inline constexpr u32 VisionOffset = 0xA08;
-		static inline constexpr u32 PlayerUnitsOffset = 0x4E4;
 
 		struct Guest
 		{
@@ -81,9 +79,10 @@ namespace AVPE
 		// The primary button is up.
 		void Release();
 		bool Key(u32 key, bool shift = false);
-		// Both do nothing and tell so while this HUD is away.
+		// These do nothing and tell so while this HUD is away.
 		bool AddToGroup(u32 group) const;
 		bool SelectOnScreen();
+		bool SelectArmy();
 		// Esc: drops an order that waits for its place, or closes the shop.
 		bool Cancel();
 		// Shift is up: the units go the way that was clicked with it held.

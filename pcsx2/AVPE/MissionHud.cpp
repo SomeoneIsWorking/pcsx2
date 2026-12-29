@@ -396,6 +396,15 @@ namespace AVPE
 		return true;
 	}
 
+	bool MissionHud::SelectArmy()
+	{
+		if (!Capture().model.shown)
+			return false;
+		Cancel();
+		MissionSelection::SelectArmy();
+		return true;
+	}
+
 	bool MissionHud::Cancel()
 	{
 		std::lock_guard lock(m_mutex);
@@ -780,7 +789,7 @@ namespace AVPE
 			u32 node = 0;
 			if (!GuestObjects::ReadWord(MissionHudModel::WorldInstance, &world) || !GuestObjects::IsPlausibleObject(world) ||
 				!GuestObjects::ReadWord(world + MissionHudModel::PlayerOffset, &player) || !GuestObjects::IsPlausibleObject(player) ||
-				!GuestObjects::ReadWord(player + PlayerUnitsOffset, &node))
+				!GuestObjects::ReadWord(player + MissionSelection::UnitsOffset, &node))
 			{
 				return;
 			}
@@ -795,7 +804,7 @@ namespace AVPE
 				u32 vision = 0;
 				u32 marks = 0;
 				u32 other_marks = 0;
-				if (!GuestObjects::ReadWord(node + 4, &unit) || !GuestObjects::ReadWord(node + 0xC, &next) ||
+				if (!GuestObjects::ReadWord(node + MissionSelection::EntryUnitOffset, &unit) || !GuestObjects::ReadWord(node + MissionSelection::EntryNextOffset, &next) ||
 					!GuestObjects::IsPlausibleObject(unit) || !GuestObjects::ReadWord(unit, &vtable) ||
 					!GuestObjects::ReadWord(vtable + IsDerivedVirtual, &is_derived) ||
 					!GuestObjects::ReadWord(vtable + UpgradeVirtual, &upgrade) ||

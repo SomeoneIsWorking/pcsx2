@@ -69,6 +69,12 @@ namespace
 		KeyBindings keys;
 		keys.Load(read);
 		EXPECT_EQ(keys.KeyOf(Attack), u32{'T'});
+		// It is Stop's default key, which nothing saved moves.
+		saved["Attack"] = 'S';
+		keys.Load(read);
+		EXPECT_EQ(keys.KeyOf(Attack), u32{'S'});
+		EXPECT_EQ(keys.LabelOf(KeyBindings::For(HudCommand::Stop)), "F1");
+		saved["Attack"] = 'T';
 		saved["Stop"] = 'T';
 		keys.Load(read);
 		EXPECT_EQ(keys.KeyOf(Attack), u32{'A'});

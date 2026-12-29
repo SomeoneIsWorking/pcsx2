@@ -26,6 +26,7 @@ namespace AVPE
 		Base,
 		QuickSave,
 		QuickLoad,
+		AllUnits,
 		FirstOrder,
 	};
 
@@ -73,7 +74,8 @@ namespace AVPE
 		std::optional<GameKey> Bind(GameKey action, u32 key);
 		void Reset();
 
-		// From saved settings; keys that cannot be, or are there twice, give all of them back their defaults.
+		// From saved settings; keys that cannot be, or are there twice, give all of them back their defaults. An action newer
+		// than the settings gets a key that is free.
 		void Load(const std::function<u32(std::string_view name, u32 fallback)>& read);
 		void OnChange(std::function<void()> save) { m_save = std::move(save); }
 

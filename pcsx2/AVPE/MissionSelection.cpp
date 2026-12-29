@@ -118,6 +118,46 @@ namespace AVPE::MissionSelection
 		});
 	}
 
+	std::vector<u32> ArmyOf(const NativeInputCallbacks::Access& read, const u32 player)
+	{
+		constexpr std::array Kept{Symbol::__vt__6GQueen, Symbol::__vt__14GTutorialQueen, Symbol::__vt__12GSkullKeeper,
+			Symbol::__vt__15GMarineCommTech, Symbol::__vt__11GAlienDrone, Symbol::__vt__15GAtmosProcessor};
+		std::vector<u32> army;
+		u32 entry = 0;
+		read.word(player + UnitsOffset, &entry);
+		for (u32 seen = 0; entry != 0 && seen < MissionHudModel::MaxItems && army.size() < MissionHudModel::MaxUnits; seen++)
+		{
+			u32 unit = 0;
+			u32 next = 0;
+			u32 vtable = 0;
+			u32 mover = 0;
+			u32 handle = 0;
+			if (!read.is_address(entry) || !read.word(entry + EntryUnitOffset, &unit) || !read.word(entry + EntryNextOffset, &next))
+				break;
+			entry = next;
+			if (!read.is_object(unit) || !read.word(unit, &vtable) || !read.word(unit + MissionHudModel::MoverOffset, &mover) ||
+				!read.word(unit + MissionHudModel::ObjectHandleOffset, &handle) || mover == 0 || std::ranges::find(Kept, vtable) != Kept.end())
+			{
+				continue;
+			}
+			const bool selectable = std::ranges::all_of(UnselectableMarks, [&read, unit](const Unselectable& mark) {
+				u32 word = 0;
+				return read.word(unit + mark.offset, &word) && (word & mark.mask) == 0;
+			});
+			if (selectable)
+				army.push_back(handle);
+		}
+		return army;
+	}
+
+	void SelectArmy()
+	{
+		Run([](EECallShuttle::Transaction&, const Owners& owners) -> std::vector<EECallShuttle::Request> {
+			const std::vector<u32> army = ArmyOf({}, owners.player);
+			return army.empty() ? std::vector<EECallShuttle::Request>{} : SelectCalls(army, owners);
+		});
+	}
+
 	void SelectOnScreen(const float bottom)
 	{
 		Run([bottom](EECallShuttle::Transaction&, const Owners& owners) -> std::vector<EECallShuttle::Request> {

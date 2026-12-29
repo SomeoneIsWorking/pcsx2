@@ -21,7 +21,7 @@ namespace AVPE
 		// In the units of MenuPage.
 		constexpr float Width = 1120.0f;
 		constexpr float Margin = MenuPage::Margin;
-		constexpr float RowHeight = 24.5f;
+		constexpr float RowHeight = 23.4f;
 		constexpr float KeySize = 15.0f;
 		constexpr float TextSize = 17.0f;
 		constexpr float TitleSize = 19.0f;
@@ -72,6 +72,8 @@ namespace AVPE
 					return "Quick save";
 				case GameKey::QuickLoad:
 					return "Quick load";
+				case GameKey::AllUnits:
+					return "Select all your fighters";
 				default:
 					break;
 			}
@@ -101,7 +103,7 @@ namespace AVPE
 							own(GameKey::LastBattle), own(GameKey::Base), {"Minimap", "Click to go there"}}},
 				{"Game", {{"Esc", "Pause, back"}, {"Enter", "Select, skip"}, own(GameKey::QuickSave), own(GameKey::QuickLoad), {"F11", "Full screen or window"}}}},
 			{{"Mouse and groups", {{"Click, drag", "Select a unit, all in a box"}, {"Double-click", "Select all of a kind"},
-									  {"Shift+click", "Add or remove a unit"}, {"Wheel", "Zoom"}, {"Middle drag", "Turn; click to straighten"}, {"Ctrl+A", "Select all on the screen"}, {"Ctrl, Shift+1 - 4", "Make, add to a group"}, {"1 - 4", "Select it, twice to go there"}}},
+									  {"Shift+click", "Add or remove a unit"}, {"Wheel", "Zoom"}, {"Middle drag", "Turn; click to straighten"}, {"Ctrl+A", "Select all on the screen"}, own(GameKey::AllUnits), {"Ctrl, Shift+1 - 4", "Make, add to a group"}, {"1 - 4", "Select it, twice to go there"}}},
 				{"Stances", {order(HudCommand::Aggressive), order(HudCommand::Defensive), order(HudCommand::StandGround), order(HudCommand::NoAttack)}}},
 			{{"Orders", {{"Right-click", "Move, attack, use"}, {"Shift+right-click", "Add to the route"}, order(HudCommand::Move),
 							order(HudCommand::Attack), order(HudCommand::Patrol), order(HudCommand::Follow), order(HudCommand::Waypoints),

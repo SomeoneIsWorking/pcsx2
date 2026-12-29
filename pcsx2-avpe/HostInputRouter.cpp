@@ -183,6 +183,7 @@ namespace AVPE
 		// Before the bar and the camera, which have the plain keys.
 		if ((group.has_value() && shift && MissionHud::Process().AddToGroup(*group)) ||
 			(key == Qt::Key_A && control && MissionHud::Process().SelectOnScreen()) ||
+			(!control && KeyBindings::Process().ActionOf(static_cast<u32>(key)) == GameKey::AllUnits && MissionHud::Process().SelectArmy()) ||
 			MissionHud::Process().Key(static_cast<u32>(key), shift))
 		{
 			m_consumed_keys.insert(key);
