@@ -281,6 +281,16 @@ namespace AVPE::Settings
 		Firmware::Use(bios.empty() ? Path::Combine(EmuFolders::Resources, Firmware::BuiltIn) : bios,
 			Path::Combine(EmuFolders::DataRoot, bios.empty() ? "console.bin" : Path::Combine("bios", Path::GetFileName(bios))));
 
+#ifdef _WIN32
+		// Up to 0.4.1 Vulkan was not tried first. Nobody chose what is kept here: it is what worked when something else had failed.
+		constexpr const char* VulkanFirst = "VulkanFirst";
+		if (!Host::GetBaseBoolSettingValue(PlayerSection, VulkanFirst, false))
+		{
+			Host::SetBaseBoolSettingValue(PlayerSection, VulkanFirst, true);
+			Host::SetBaseIntSettingValue(DrawingSection, "Renderer", static_cast<int>(GSRendererType::Auto));
+		}
+#endif
+
 		LoadKeys();
 		LoadPlayerSettings();
 		VMManager::Internal::LoadStartupSettings();

@@ -6,9 +6,11 @@
 
 #include "pcsx2/AVPE/GuestClock.h"
 #include "pcsx2/AVPE/LoadPace.h"
+#include "pcsx2/GS/GS.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/VMManager.h"
 
+#include "common/Console.h"
 #include "common/Error.h"
 
 #include <lucent/log.h>
@@ -117,7 +119,16 @@ namespace AVPE
 
 	static VMBootResult Boot(const VMBootParameters& parameters, Error* const error)
 	{
+#ifdef _WIN32
+		if (const int kept = Host::GetBaseIntSettingValue("EmuCore/GS", "Renderer", static_cast<int>(GSRendererType::Auto)); kept != static_cast<int>(GSRendererType::Auto))
+		{
+			Console.WarningFmt("AVPE: {} is kept from an earlier start, where what comes before it failed. Without the line Renderer in PCSX2.ini all are tried again.",
+				Pcsx2Config::GSOptions::GetRendererName(static_cast<GSRendererType>(kept)));
+		}
+#endif
 		VMBootResult result = VMManager::Initialize(parameters, error);
+		if (result == VMBootResult::StartupSuccess)
+			Console.WriteLnFmt("AVPE: The pictures are drawn with {}.", Pcsx2Config::GSOptions::GetRendererName(GSGetCurrentRenderer()));
 #if defined(_WIN32) || defined(__APPLE__)
 #ifdef _WIN32
 		constexpr std::array Renderers{GSRendererType::Auto, GSRendererType::VK, GSRendererType::DX11};
@@ -134,11 +145,13 @@ namespace AVPE
 		{
 			if (renderer == failed)
 				continue;
-			lucent::warn("avpe-core", "no start: {}; trying {}", error->GetDescription(), Pcsx2Config::GSOptions::GetRendererName(renderer));
+			// In the log file, which a player can send.
+			Console.WarningFmt("AVPE: No start: {} Trying {}.", error->GetDescription(), Pcsx2Config::GSOptions::GetRendererName(renderer));
 			Host::SetBaseIntSettingValue("EmuCore/GS", "Renderer", static_cast<int>(renderer));
 			result = VMManager::Initialize(parameters, error);
 			if (result == VMBootResult::StartupSuccess)
 			{
+				Console.WriteLnFmt("AVPE: The pictures are drawn with {}, which is kept.", Pcsx2Config::GSOptions::GetRendererName(renderer));
 				Host::CommitBaseSettingChanges();
 				return result;
 			}

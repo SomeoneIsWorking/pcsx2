@@ -55,7 +55,7 @@ namespace AVPE
 
 	std::string_view PlayerSettings::Advice(const PlayerSetting setting) const
 	{
-		return IsPossible(setting) ? InfoOf(setting).advice : "Needs Vulkan, which the graphics card's driver has to offer.";
+		return IsPossible(setting) ? InfoOf(setting).advice : "Needs Vulkan, which is not in use here. The log file says why.";
 	}
 
 	bool PlayerSettings::IsPossible(const PlayerSetting setting) const
