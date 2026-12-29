@@ -29,6 +29,12 @@ namespace AVPE
 		// SetInputType(1): the absolute pointer the mouse drives.
 		static inline constexpr u32 AbsoluteInputType = 1;
 
+		struct Point
+		{
+			float x;
+			float y;
+		};
+
 		struct Access
 		{
 			std::function<bool(u32, u32*)> read;
@@ -41,15 +47,12 @@ namespace AVPE
 		void ObserveGrowBox(const Access& access);
 		void Reset();
 
+		// EE thread: the press point, in guest pixels, while a box grows.
+		std::optional<Point> From() const { return m_anchor; }
+
 		static NativeDragSelect& Process();
 
 	private:
-		struct Point
-		{
-			float x;
-			float y;
-		};
-
 		std::optional<Point> m_anchor;
 	};
 } // namespace AVPE

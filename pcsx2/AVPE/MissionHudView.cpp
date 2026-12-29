@@ -2,6 +2,8 @@
 
 #include "AVPE/MissionHudView.h"
 
+#include "AVPE/GameCursor.h"
+
 #include "AVPE/KeyBindings.h"
 #include "AVPE/MissionHudSpecials.h"
 #include "AVPE/MissionHudTheme.h"
@@ -701,24 +703,22 @@ namespace AVPE::MissionHudView
 			p.draw->AddRect({drag.left, drag.top}, corner, IM_COL32(110, 240, 130, 255), 0.0f, 1.5f * p.s);
 		}
 
-		// The guest's own cursor is not drawn.
-		void DrawCursor(const Painter& p, const NormalizedPoint& at, const HudTarget& hot, const MissionHudModel& model, const State& state)
+		// Around the origin.
+		void DrawCursor(ImDrawList& draw, const GameCursor::Look& look)
 		{
-			const float s = p.s;
-			const bool on_world = hot.kind == HudTarget::Kind::None;
-			const bool attacks = on_world && !model.units.empty() &&
-			                     (state.armed == HudCommand::Attack || (!state.armed.has_value() && model.on_enemy));
-			if (attacks)
+			const float s = look.scale;
+			const Painter p{&draw, nullptr, MissionHudTheme::Of(look.faction), s, {}, {}};
+			if (look.attacks)
 			{
-				Icon{p, {at.x, at.y}}.Aim(0.0f, 0.0f, 11.0f, p.t.bad);
+				Icon{p, {0.0f, 0.0f}}.Aim(0.0f, 0.0f, 11.0f, p.t.bad);
 				return;
 			}
-			const auto point = [&at, s](const float x, const float y) { return ImVec2(at.x + x * s, at.y + y * s); };
+			const auto point = [s](const float x, const float y) { return ImVec2(x * s, y * s); };
 			const std::array<ImVec2, 4> outline{{point(0.0f, 0.0f), point(17.0f, 16.0f), point(7.5f, 16.5f), point(0.0f, 24.0f)}};
 			p.draw->AddConcavePolyFilled(outline.data(), static_cast<int>(outline.size()), p.t.text);
 			p.draw->AddPolyline(outline.data(), static_cast<int>(outline.size()), p.t.panel, 1.8f * s, ImDrawFlags_Closed);
-			if (on_world && state.armed.has_value())
-				Icon{p, {at.x + 30.0f * s, at.y + 28.0f * s}}.Draw(*state.armed);
+			if (look.armed.has_value())
+				Icon{p, {30.0f * s, 28.0f * s}}.Draw(*look.armed);
 		}
 	} // namespace
 
@@ -743,7 +743,8 @@ namespace AVPE::MissionHudView
 		DrawResources(p, layout, model);
 		if (const std::optional<Hint> hint = HintFor(model, shop, hot))
 			DrawHint(p, layout, *hint);
-		if (state.cursor.has_value())
-			DrawCursor(p, *state.cursor, hot, model, state);
+		const bool on_world = hot.kind == HudTarget::Kind::None;
+		const bool attacks = on_world && !model.units.empty() && (state.armed == HudCommand::Attack || (!state.armed.has_value() && model.on_enemy));
+		GameCursor::Process().Show(GameCursor::Look{model.faction, layout.scale, attacks, on_world && !attacks ? state.armed : std::nullopt}, DrawCursor);
 	}
 } // namespace AVPE::MissionHudView

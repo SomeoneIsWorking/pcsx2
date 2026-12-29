@@ -28,6 +28,8 @@ add_pcsx2_test(core_test
 	avpe_save_slots_tests.cpp
 	avpe_native_mission_end_tests.cpp
 	avpe_native_profile_name_tests.cpp
+	avpe_camera_scroll_tests.cpp
+	avpe_game_cursor_tests.cpp
 	avpe_mission_hud_tests.cpp
 	avpe_svg_art_tests.cpp
 	avpe_glyph_trace_tests.cpp
@@ -106,7 +108,7 @@ target_link_libraries(core_test PUBLIC
 )
 
 if(TARGET avpe-host-pointer)
-	target_sources(core_test PRIVATE avpe_host_pointer_input_tests.cpp avpe_render_scale_tests.cpp)
+	target_sources(core_test PRIVATE avpe_host_pointer_input_tests.cpp avpe_input_queue_tests.cpp avpe_render_scale_tests.cpp)
 	target_link_libraries(core_test PRIVATE avpe-host-pointer)
 endif()
 

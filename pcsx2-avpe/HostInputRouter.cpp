@@ -5,7 +5,6 @@
 #include "pcsx2-avpe/HostMenuBindings.h"
 
 #include "AVPE/ControlsPage.h"
-#include "AVPE/InputLayout.h"
 #include "AVPE/KeyBindings.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativeUnitCommands.h"
@@ -98,7 +97,6 @@ namespace AVPE
 
 	bool HostInputRouter::HandleKeyPress(const QKeyEvent& event)
 	{
-		InputLayout::Process().SeeKeyboardOrMouse();
 		if (TypeName(event))
 			return true;
 		if (ControlsPage::Process().Key(static_cast<u32>(event.key()), event.isAutoRepeat()) || SettingsPage::Process().Key(static_cast<u32>(event.key())))
@@ -185,10 +183,11 @@ namespace AVPE
 			m_consumed_keys.insert(key);
 			return true;
 		}
-		if (const std::optional<CameraVector> camera = CameraMoveForKey(key))
+		if (CameraMoveForKey(key).has_value())
 		{
+			// The tick of this frame begins it.
 			m_camera_keys.insert(key);
-			return ApplyCameraMove(camera->x, camera->y);
+			return true;
 		}
 		NativeUnitCommands& commands = NativeUnitCommands::Process();
 		const std::optional<GameKey> action = KeyBindings::Process().ActionOf(static_cast<u32>(key));
@@ -213,7 +212,7 @@ namespace AVPE
 		else
 			return false;
 		if (!accepted)
-			lucent::info("avpe-host-input", "unit command is busy; key {} ignored", key);
+			lucent::info("avpe-host-input", "too many commands wait; key {} ignored", key);
 		m_consumed_keys.insert(key);
 		return true;
 	}
@@ -225,22 +224,15 @@ namespace AVPE
 		if (event.isAutoRepeat())
 			return m_consumed_keys.contains(event.key()) || m_camera_keys.contains(event.key());
 		if (m_camera_keys.erase(event.key()) != 0)
-		{
-			// What other keys still hold goes on with the next tick.
-			NativeCameraInput::LetGo();
 			return true;
-		}
 		return m_consumed_keys.erase(event.key()) != 0;
 	}
 
-	bool HostInputRouter::ApplyCameraMove(const float x, const float y)
+	void HostInputRouter::LetGo()
 	{
-		const NativeCameraInput::Result result = NativeCameraInput::Apply(
-			NativeCameraInput::Action::Move, x, y);
-		if (result.Succeeded() || result.status == NativeCameraInput::Status::CameraUnavailable)
-			return true;
-		lucent::warn("avpe-host-input", "native camera move refused: {}", result.error);
-		return true;
+		m_consumed_keys.clear();
+		m_camera_keys.clear();
+		MissionHud::Process().EndRoute();
 	}
 
 	void HostInputRouter::Tick()
@@ -256,11 +248,8 @@ namespace AVPE
 				y += camera->y;
 			}
 		}
-		if (x != 0.0f || y != 0.0f)
-		{
-			const NativeMenuInput::Result menu = NativeMenuInput::Inspect();
-			if (menu.status == NativeMenuInput::Status::MenuUnavailable)
-				ApplyCameraMove(x, y);
-		}
+		if ((x != 0.0f || y != 0.0f) && NativeMenuInput::Inspect().status != NativeMenuInput::Status::MenuUnavailable)
+			x = y = 0.0f;
+		NativeCameraInput::Scroll(CameraScroll::Source::Keys, x, y);
 	}
 } // namespace AVPE

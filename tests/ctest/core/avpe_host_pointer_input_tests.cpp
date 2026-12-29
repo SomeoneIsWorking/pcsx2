@@ -33,6 +33,7 @@ namespace
 		bool menu_open = false;
 		bool mission = true;
 		NativeMenuInput::Source menu_source = NativeMenuInput::Source::CallbackRegistry;
+		u32 menu_vtable = 0;
 		bool item_has_focus = true;
 		bool on_minimap = false;
 		int jumps = 0;
@@ -52,8 +53,8 @@ namespace
 		std::vector<NativeMenuInput::Action> menu_actions;
 		std::vector<Edge> edges;
 		std::vector<std::pair<float, float>> pointer_moves;
-		std::vector<std::pair<float, float>> camera_moves;
-		int camera_stops = 0;
+		std::pair<float, float> scroll;
+		static constexpr std::pair Still{0.0f, 0.0f};
 		HostPointerInput input{Guest()};
 
 		HostPointerInput::Guest Guest()
@@ -63,6 +64,7 @@ namespace
 					NativeMenuInput::Result result;
 					result.status = menu_open ? NativeMenuInput::Status::Success : NativeMenuInput::Status::MenuUnavailable;
 					result.source = menu_source;
+					result.menu_vtable = menu_vtable;
 					result.menu = 0x01234560;
 					result.before.object = item_has_focus ? 0x01300000 : 0;
 					return result; },
@@ -95,11 +97,7 @@ namespace
 					NativeInput::ButtonResult result;
 					result.status = mission ? NativeInput::Status::Success : NativeInput::Status::PointerUnavailable;
 					return result; },
-				.camera = [this](const NativeCameraInput::Action action, const float x, const float y) {
-					if (action == NativeCameraInput::Action::Move)
-					{
-						camera_moves.emplace_back(x, y);
-					}
+				.camera = [this](const NativeCameraInput::Action action, float, float) {
 					NativeCameraInput::Result result;
 					result.status = NativeCameraInput::Status::Success;
 					if (action == NativeCameraInput::Action::Jump)
@@ -108,7 +106,7 @@ namespace
 						result.status = on_minimap ? NativeCameraInput::Status::Success : NativeCameraInput::Status::OffMinimap;
 					}
 					return result; },
-				.let_go_camera = [this] { camera_stops++; },
+				.scroll = [this](const float right, const float down) { scroll = {right, down}; },
 				.zoom = [this](const float steps) { zoomed += steps; },
 				.turn = [this](const float left, const float up) { turns.emplace_back(left, up); },
 				.straighten = [this] { straightened++; },
@@ -160,10 +158,10 @@ namespace
 		on_hud = true;
 		input.Move(0.01f, 0.95f);
 		input.Tick();
-		EXPECT_TRUE(camera_moves.empty());
+		EXPECT_EQ(scroll, Still);
 		input.Move(0.0f, 0.95f);
 		input.Tick();
-		EXPECT_EQ(camera_moves.size(), 1u);
+		EXPECT_EQ(scroll, std::pair(-1.0f, 0.0f));
 	}
 
 	TEST_F(HostPointerInputTest, MissionClicksReachTheGuestPointer)
@@ -182,6 +180,33 @@ namespace
 			{MouseButton::Secondary, ButtonEdge::Release},
 		};
 		EXPECT_EQ(edges, expected);
+	}
+
+	TEST_F(HostPointerInputTest, ARightClickOfAMouseAtRestWaitsForNothing)
+	{
+		input.Move(0.3f, 0.4f);
+		WaitForContext();
+		input.Press(HostPointerInput::Button::Secondary);
+		EXPECT_EQ(edges.size(), 1u);
+	}
+
+	TEST_F(HostPointerInputTest, ARightClickGoesToWhereItWasThoughTheMouseGoesOn)
+	{
+		input.Move(0.3f, 0.4f);
+		input.Press(HostPointerInput::Button::Secondary);
+		input.Release(HostPointerInput::Button::Secondary, Replace);
+		pointer_moves.clear();
+		input.Move(0.6f, 0.4f);
+		input.Tick();
+		EXPECT_TRUE(pointer_moves.empty());
+		input.Tick();
+		EXPECT_EQ(edges.size(), 2u);
+		EXPECT_EQ(pointer_moves, (std::vector<std::pair<float, float>>{{0.6f, 0.4f}}));
+		// Another click does not wait behind it.
+		input.Press(HostPointerInput::Button::Secondary);
+		input.Move(0.7f, 0.4f);
+		input.Press(HostPointerInput::Button::Primary);
+		EXPECT_EQ(edges.size(), 4u);
 	}
 
 	TEST_F(HostPointerInputTest, MissionDoubleClickIsASecondClick)
@@ -204,14 +229,13 @@ namespace
 	{
 		input.Move(0.999f, 0.5f);
 		input.Tick();
+		EXPECT_EQ(scroll, std::pair(1.0f, 0.0f));
 		input.Move(0.0f, 0.0f);
 		input.Tick();
+		EXPECT_EQ(scroll, std::pair(-1.0f, -1.0f));
 		input.Move(0.5f, 0.5f);
 		input.Tick();
-		input.Tick();
-		const std::vector<std::pair<float, float>> expected{{1.0f, 0.0f}, {-1.0f, -1.0f}};
-		EXPECT_EQ(camera_moves, expected);
-		EXPECT_EQ(camera_stops, 1);
+		EXPECT_EQ(scroll, Still);
 	}
 
 	TEST_F(HostPointerInputTest, EdgeScrollStopsOutsideTheWindowAndInMenus)
@@ -222,7 +246,7 @@ namespace
 		input.Move(0.0f, 0.5f);
 		menu_open = true;
 		input.Tick();
-		EXPECT_TRUE(camera_moves.empty());
+		EXPECT_EQ(scroll, Still);
 	}
 
 	TEST_F(HostPointerInputTest, MinimapClickAndDragMoveTheCameraNotTheSelection)
@@ -409,7 +433,7 @@ namespace
 		EXPECT_NEAR(turns[0].first, 0.4f * HostPointerInput::TurnPerWidth, 0.001f);
 		EXPECT_NEAR(turns[0].second, 0.2f * HostPointerInput::TiltPerHeight, 0.001f);
 		input.Tick();
-		EXPECT_TRUE(camera_moves.empty());
+		EXPECT_EQ(scroll, Still);
 		input.EndTurn();
 		EXPECT_EQ(straightened, 0);
 		input.Move(0.5f, 0.5f);

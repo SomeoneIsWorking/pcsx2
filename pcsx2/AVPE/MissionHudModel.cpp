@@ -188,6 +188,8 @@ namespace AVPE
 				(std::min(box.top, box.bottom) + offset.y) / NativeWideView::FrameHeight,
 				(std::max(box.left, box.right) + offset.x) / NativeWideView::FrameWidth,
 				(std::max(box.top, box.bottom) + offset.y) / NativeWideView::FrameHeight};
+			if (const std::optional<NativeDragSelect::Point> from = NativeDragSelect::Process().From())
+				model->drag_from = NormalizedPoint{(from->x + offset.x) / NativeWideView::FrameWidth, (from->y + offset.y) / NativeWideView::FrameHeight};
 		}
 	} // namespace
 

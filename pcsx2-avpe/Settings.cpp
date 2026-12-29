@@ -5,6 +5,7 @@
 #include "pcsx2-avpe/RenderScale.h"
 #include "pcsx2-avpe/Runtime.h"
 
+#include "pcsx2/AVPE/CameraScroll.h"
 #include "pcsx2/AVPE/DecorFog.h"
 #include "pcsx2/AVPE/Firmware.h"
 #include "pcsx2/AVPE/FramePace.h"
@@ -113,6 +114,8 @@ namespace AVPE::Settings
 				return Host::GetBaseUIntSettingValue(PlayerSection, "FrameRate", fallback);
 			case PlayerSetting::Autosaves:
 				return Host::GetBaseBoolSettingValue(PlayerSection, "Autosaves", fallback != 0) ? 1 : 0;
+			case PlayerSetting::ScrollSpeed:
+				return Host::GetBaseUIntSettingValue(PlayerSection, "ScrollSpeed", fallback);
 		}
 		return fallback;
 	}
@@ -178,6 +181,10 @@ namespace AVPE::Settings
 				Host::SetBaseBoolSettingValue(PlayerSection, "Autosaves", value != 0);
 				QuickSave::Process().EnableAutosaves(value != 0);
 				break;
+			case PlayerSetting::ScrollSpeed:
+				Host::SetBaseUIntSettingValue(PlayerSection, "ScrollSpeed", value);
+				CameraScroll::Process().SetPace(PlayerSettings::ScrollPace(value));
+				break;
 		}
 		Save();
 		const bool draws = setting == PlayerSetting::Look || PlayerSettings::BelongsToLook(setting) || setting == PlayerSetting::VerticalSync;
@@ -193,6 +200,7 @@ namespace AVPE::Settings
 		ApplyLook();
 		QuickSave::Process().EnableAutosaves(settings.IsOn(PlayerSetting::Autosaves));
 		FramePace::Process().RunAtSixty(settings.IsOn(PlayerSetting::FrameRate));
+		CameraScroll::Process().SetPace(PlayerSettings::ScrollPace(settings.ValueOf(PlayerSetting::ScrollSpeed)));
 		// Never in the middle of the guest's own code, where a controller's choice comes from.
 		settings.OnChange([](const PlayerSetting setting) {
 			Runtime::Get()->GetEmulationThread().Post([setting] { ApplyPlayerSetting(setting); });

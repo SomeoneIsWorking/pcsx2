@@ -229,7 +229,7 @@ namespace AVPE::EECallShuttle
 				.staging_address = stack_frame.DataAddress(),
 				.stack_restored = restored,
 				.error = restored ? "guest stack frame is not writable main RAM" :
-			                        "guest stack staging failed and exact restoration could not be verified",
+				                    "guest stack staging failed and exact restoration could not be verified",
 			};
 		}
 

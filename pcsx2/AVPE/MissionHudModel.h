@@ -147,6 +147,8 @@ namespace AVPE
 		bool on_enemy = false;
 		// The selection being dragged, normalized to the picture.
 		std::optional<DisplayRect> drag;
+		// The corner of it where the button went down.
+		std::optional<NormalizedPoint> drag_from;
 		// The CRender nodes of the original HUD's pictures and labels, which the PC HUD replaces.
 		std::unordered_set<u32> replaced_nodes;
 
