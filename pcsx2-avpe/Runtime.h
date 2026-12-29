@@ -7,6 +7,7 @@
 #include <QtCore/QObject>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -53,6 +54,9 @@ namespace AVPE
 		std::optional<WindowInfo> GetWindowInfo(QWidget& window) const override;
 		void ResizeWindow(QWidget& window, s32 width, s32 height) const override;
 		void RequestExit() override;
+		void RunOnGameThread(std::function<void()> function) override;
+		// The game's thread, once a frame.
+		void PumpInput();
 
 	private:
 		std::unique_ptr<EmulationThread> m_emulation_thread;

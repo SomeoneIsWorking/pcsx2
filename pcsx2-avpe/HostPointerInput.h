@@ -48,7 +48,8 @@ namespace AVPE
 			std::function<NativeInput::ButtonResult(NativeInput::MouseButton, NativeInput::ButtonEdge, NativeInput::SelectionMode)>
 				button_edge;
 			std::function<NativeCameraInput::Result(NativeCameraInput::Action, float, float)> camera;
-			std::function<void()> let_go_camera;
+			// To the right and down, until told otherwise; 0 stops.
+			std::function<void(float, float)> scroll;
 			// In wheel steps; positive goes nearer.
 			std::function<void(float)> zoom;
 			// In radians, to the camera's left and up.
@@ -73,7 +74,7 @@ namespace AVPE
 		void EndTurn();
 		// The cursor left the window; edge scrolling stops until it returns.
 		void Leave();
-		// Each input tick: a mission cursor at the screen edge scrolls the camera.
+		// Once a frame: a mission cursor at the screen edge scrolls the camera.
 		void Tick();
 
 		// Fraction of the presented image at each edge that scrolls.
@@ -90,6 +91,9 @@ namespace AVPE
 		static inline constexpr int ContextTicks = 2;
 
 	private:
+		void ScrollAtEdge();
+		// Gives the guest a right press that waited, and then where the cursor went since.
+		void EndContextWait();
 		void ApplyMenuAction(NativeMenuInput::Action action);
 		bool PressWorld(Button button);
 		void ClickMenu(const NativeMenuInput::Result& menu);
@@ -115,7 +119,6 @@ namespace AVPE
 		};
 
 		void TurnTo(Position position);
-		void EndScroll();
 
 		Guest m_guest;
 		std::optional<Turning> m_turning;
@@ -123,14 +126,17 @@ namespace AVPE
 		std::optional<Position> m_position;
 		// The last mission cursor position; empty in menus and outside the window.
 		std::optional<Position> m_mission_position;
-		// The cursor at the edge moves the camera.
-		bool m_scrolls = false;
 		float m_menu_wheel = 0.0f;
 		// Input ticks left for a clicked menu item to take the focus.
 		int m_menu_click_ticks = 0;
 		// Input ticks until a right press reaches the guest, and whether it was let go meanwhile.
 		int m_context_ticks = 0;
 		bool m_context_released = false;
+		bool m_moved_on = false;
+		// Ticks since the guest got another place, or is another pointer.
+		int m_rested_ticks = 0;
+		u32 m_guest_pointer = 0;
+		Position m_guest_position{};
 		std::unordered_set<Button> m_menu_buttons;
 		// Pressed on a key cap or a HUD item: the ground must not see the click.
 		std::unordered_set<Button> m_item_buttons;

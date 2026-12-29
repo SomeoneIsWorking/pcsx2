@@ -167,6 +167,8 @@ set(pcsx2Sources
 	AVPE/NativeMenuInput.cpp
 	AVPE/NativeMenuItems.cpp
 	AVPE/InputLayout.cpp
+	AVPE/CameraScroll.cpp
+	AVPE/GameCursor.cpp
 	AVPE/MissionHud.cpp
 	AVPE/MissionHudLayout.cpp
 	AVPE/MissionHudModel.cpp

@@ -21,6 +21,8 @@
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
 
+#include <utility>
+
 namespace AVPE
 {
 	static Runtime* s_runtime = nullptr;
@@ -158,5 +160,16 @@ namespace AVPE
 	void Runtime::RequestExit()
 	{
 		m_emulation_thread->RequestShutdown();
+	}
+
+	void Runtime::RunOnGameThread(std::function<void()> function)
+	{
+		m_emulation_thread->Post(std::move(function));
+	}
+
+	void Runtime::PumpInput()
+	{
+		m_emulation_thread->PumpEvents();
+		m_window->StepInput();
 	}
 } // namespace AVPE

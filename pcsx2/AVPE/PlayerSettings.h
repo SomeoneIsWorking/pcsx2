@@ -29,13 +29,15 @@ namespace AVPE
 		// 0 for the PS2's 30, 1 for 60.
 		FrameRate,
 		Autosaves,
+		// How fast the keys and the picture's edges move the view, by ScrollPace.
+		ScrollSpeed,
 	};
 
 	// The choices alone; the host applies and keeps them.
 	class PlayerSettings final
 	{
 	public:
-		static inline constexpr size_t Count = static_cast<size_t>(PlayerSetting::Autosaves) + 1;
+		static inline constexpr size_t Count = static_cast<size_t>(PlayerSetting::ScrollSpeed) + 1;
 
 		PlayerSettings();
 
@@ -44,6 +46,8 @@ namespace AVPE
 		static u32 Default(PlayerSetting setting);
 		// Choices are the numbers from 0 to one below this.
 		static u32 Choices(PlayerSetting setting);
+		// Times the normal speed.
+		static float ScrollPace(u32 choice);
 		static std::string Label(PlayerSetting setting, u32 choice);
 		// What its row says: the choice, or what the PC lacks for it.
 		std::string Shown(PlayerSetting setting) const;

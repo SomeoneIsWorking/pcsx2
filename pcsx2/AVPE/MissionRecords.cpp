@@ -37,6 +37,19 @@ namespace AVPE
 		}
 	} // namespace
 
+	void MissionRecords::BattleAsked(const Guest& guest, const u32 minimap)
+	{
+		Stamp(guest, BattleTimeOffset);
+		u32 newest = 0;
+		u32 now = 0;
+		u32 ends = 0;
+		if (!guest.read.is_object(minimap) || !guest.read.word(minimap + BattleNewestOffset, &newest) || !guest.read.word(Symbol::tGameTime__10CGameTimer, &now))
+			return;
+		const u32 place = minimap + BattleEndsOffset + newest % Battles * BattleSize;
+		if (guest.read.word(place, &ends) && ends != 0 && std::bit_cast<float>(ends) <= std::bit_cast<float>(now))
+			guest.write(place, std::bit_cast<u32>(std::bit_cast<float>(now) + 0.1f));
+	}
+
 	void MissionRecords::CameraJumped(const Guest& guest, const Place& place)
 	{
 		if (const u32 camera = ReadObject(guest, Symbol::pThe__10GAvPCamera); camera != 0)

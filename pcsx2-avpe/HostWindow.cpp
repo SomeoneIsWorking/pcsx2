@@ -4,6 +4,7 @@
 #include "AVPE/InputLayout.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
+#include "AVPE/NativeHostYield.h"
 #include "AVPE/NativeProfileName.h"
 #include "AVPE/PlayerSettings.h"
 #include "AVPE/QuickSave.h"
@@ -24,12 +25,21 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEvent>
 #include <QtGui/QCloseEvent>
+#include <QtGui/QCursor>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPalette>
+#include <QtGui/QPixmap>
 #include <QtGui/QWheelEvent>
 #include <QtWidgets/QWidget>
+
+#include <utility>
+
+#ifdef _WIN32
+#include "common/RedtapeWindows.h"
+#endif
 
 namespace AVPE
 {
@@ -44,6 +54,7 @@ namespace AVPE
 	HostWindow::HostWindow(HostBackend& backend, QWidget* parent)
 		: QMainWindow(parent)
 		, m_backend(backend)
+		, m_input_queue({.asked = NativeHostYield::Request, .answered = NativeHostYield::CompleteRequest})
 	{
 		pxAssert(!g_host_window);
 		g_host_window = this;
@@ -56,13 +67,8 @@ namespace AVPE
 		m_input_timer.setInterval(16);
 		m_input_timer.setTimerType(Qt::PreciseTimer);
 		connect(&m_input_timer, &QTimer::timeout, this, [this]() {
-			m_input_router.Tick();
-			m_pointer_input.Tick();
-			MissionHud::Process().Tick();
-			MissionPortraits::Process().Tick();
-			NativeProfileName::Process().Tick();
-			QuickSave::Process().Tick();
-			SettingsPage::Process().Tick();
+			StepWithoutFrames();
+			ShowCursor();
 #ifdef __APPLE__
 			if (LoadPace::Process().HasPicture())
 				StartingSign::Hide();
@@ -76,6 +82,74 @@ namespace AVPE
 	{
 		destroyRenderSurface();
 		g_host_window = nullptr;
+	}
+
+	void HostWindow::Tick()
+	{
+		m_input_router.Tick();
+		m_pointer_input.Tick();
+		MissionHud::Process().Tick();
+		MissionPortraits::Process().Tick();
+		NativeProfileName::Process().Tick();
+		QuickSave::Process().Tick();
+		SettingsPage::Process().Tick();
+	}
+
+	void HostWindow::StepInput()
+	{
+		// What an event or a tick has the game do may come here again.
+		if (m_input_queue.IsRunning())
+			return;
+		m_last_step.store(Clock::now(), std::memory_order_relaxed);
+		m_input_queue.Add([this] { Tick(); });
+		m_input_queue.Run();
+	}
+
+	void HostWindow::StepWithoutFrames()
+	{
+		// Two frames of the PS2's thirty, and some.
+		constexpr std::chrono::milliseconds LongestFrame{80};
+		if (Clock::now() - m_last_step.load(std::memory_order_relaxed) < LongestFrame || !m_input_queue.IsEmpty())
+			return;
+		// The waiting event has the game's own waiting loops look here.
+		m_input_queue.Add([] {});
+		m_backend.RunOnGameThread([this] { StepInput(); });
+	}
+
+	void HostWindow::ShowCursor()
+	{
+		if (!m_surface)
+			return;
+		const bool controller = InputLayout::Process().IsController();
+#ifdef _WIN32
+		// With a second screen beside this one the cursor would run past the edge that scrolls. Windows forgets this by itself, with
+		// each change of the active window for one.
+		const bool stays = isFullScreen() && isActiveWindow() && !controller;
+		if (RECT window; stays && GetWindowRect(reinterpret_cast<HWND>(winId()), &window))
+			ClipCursor(&window);
+		else if (m_cursor_stays)
+			ClipCursor(nullptr);
+		m_cursor_stays = stays;
+#endif
+		const std::shared_ptr<const GameCursor::Picture> picture = controller ? nullptr : GameCursor::Process().Shown();
+		// It changes when the window goes to a screen with another scale.
+		const qreal scale = m_surface->devicePixelRatio();
+		if (m_cursor_set && picture == m_cursor && controller == m_cursor_hidden && scale == m_cursor_scale)
+			return;
+		m_cursor_set = true;
+		m_cursor = picture;
+		m_cursor_hidden = controller;
+		m_cursor_scale = scale;
+		if (picture == nullptr || picture->pixels.empty())
+		{
+			controller ? m_surface->setCursor(Qt::BlankCursor) : m_surface->unsetCursor();
+			return;
+		}
+		// The hot spot counts in the desktop's units, the picture in the screen's.
+		QPixmap pixmap = QPixmap::fromImage(QImage(reinterpret_cast<const uchar*>(picture->pixels.data()), picture->width, picture->height,
+			picture->width * static_cast<int>(sizeof(u32)), QImage::Format_RGBA8888_Premultiplied));
+		pixmap.setDevicePixelRatio(scale);
+		m_surface->setCursor(QCursor(pixmap, qRound(picture->hot_x / scale), qRound(picture->hot_y / scale)));
 	}
 
 	std::optional<WindowInfo> HostWindow::getWindowInfo()
@@ -115,6 +189,7 @@ namespace AVPE
 		m_surface_container->installEventFilter(this);
 		setCentralWidget(m_surface_container);
 		m_backend.ConnectRenderSurface(*m_surface);
+		m_cursor_set = false;
 		fullscreen ? showFullScreen() : showNormal();
 		QGuiApplication::sync();
 #ifdef __APPLE__
@@ -153,6 +228,8 @@ namespace AVPE
 		if (!m_surface)
 			return;
 		m_surface->SetMouseMode(relative_mode, hide_cursor);
+		// It puts the plain cursor back.
+		m_cursor_set = false;
 	}
 
 	void HostWindow::SetMouseLock(bool locked)
@@ -178,6 +255,37 @@ namespace AVPE
 		event->ignore();
 	}
 
+	bool HostWindow::HandleMouseButton(const QMouseEvent& event)
+	{
+		const QEvent::Type type = event.type();
+		if (event.button() == Qt::MiddleButton)
+		{
+			InputLayout::Process().SeeKeyboardOrMouse();
+			if (type == QEvent::MouseButtonRelease)
+				m_input_queue.Add([this] { m_pointer_input.EndTurn(); });
+			else
+				m_input_queue.Add([this] { m_pointer_input.BeginTurn(); });
+			return true;
+		}
+		if (event.button() != Qt::LeftButton && event.button() != Qt::RightButton)
+			return false;
+		const HostPointerInput::Button button =
+			event.button() == Qt::LeftButton ? HostPointerInput::Button::Primary : HostPointerInput::Button::Secondary;
+		InputLayout::Process().SeeKeyboardOrMouse();
+		NativeInput::SelectionMode selection = NativeInput::SelectionMode::Replace;
+		if (event.modifiers().testFlag(Qt::ShiftModifier))
+			selection = NativeInput::SelectionMode::Toggle;
+		else if (event.modifiers().testFlag(Qt::ControlModifier))
+			selection = NativeInput::SelectionMode::SameType;
+		if (type == QEvent::MouseButtonDblClick)
+			m_input_queue.Add([this, button, selection] { m_pointer_input.DoubleClick(button, selection); });
+		else if (type == QEvent::MouseButtonPress)
+			m_input_queue.Add([this, button, selection] { m_pointer_input.Press(button, selection); });
+		else
+			m_input_queue.Add([this, button, selection] { m_pointer_input.Release(button, selection); });
+		return true;
+	}
+
 	bool HostWindow::eventFilter(QObject* watched, QEvent* event)
 	{
 		if (watched == m_surface || watched == m_surface_container)
@@ -189,19 +297,29 @@ namespace AVPE
 					ToggleFullscreen();
 				return true;
 			}
-			if (event->type() == QEvent::KeyPress &&
-				m_input_router.HandleKeyPress(*static_cast<QKeyEvent*>(event)))
+			if (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)
 			{
+				const std::shared_ptr<const QKeyEvent> key(static_cast<const QKeyEvent*>(event)->clone());
+				if (event->type() == QEvent::KeyPress)
+				{
+					InputLayout::Process().SeeKeyboardOrMouse();
+					m_input_queue.Add([this, key] { m_input_router.HandleKeyPress(*key); });
+				}
+				else
+				{
+					m_input_queue.Add([this, key] { m_input_router.HandleKeyRelease(*key); });
+				}
 				return true;
 			}
-			if (event->type() == QEvent::KeyRelease &&
-				m_input_router.HandleKeyRelease(*static_cast<QKeyEvent*>(event)))
+			if (event->type() == QEvent::FocusOut)
 			{
-				return true;
+				// Another window has the keyboard now, and hears of the key that goes up.
+				m_input_queue.Add([this] { m_input_router.LetGo(); });
 			}
 			if (watched == m_surface && event->type() == QEvent::Leave)
 			{
-				m_pointer_input.Leave();
+				MissionHud::Process().SeeHand(std::nullopt, false);
+				m_input_queue.Add([this] { m_pointer_input.Leave(); });
 			}
 			if (watched == m_surface && event->type() == QEvent::MouseMove)
 			{
@@ -215,53 +333,23 @@ namespace AVPE
 					const NormalizedPoint point = PresentedDisplay::Normalize(*display,
 						static_cast<float>(mouse_event->position().x()) * scale,
 						static_cast<float>(mouse_event->position().y()) * scale);
-					if (m_pointer_input.Move(point.x, point.y))
-					{
-						return true;
-					}
+					MissionHud::Process().SeeHand(point, mouse_event->buttons().testFlag(Qt::LeftButton));
+					m_input_queue.Move([this, point] { m_pointer_input.Move(point.x, point.y); });
 				}
 			}
 			if (watched == m_surface &&
 				(event->type() == QEvent::MouseButtonPress ||
 					event->type() == QEvent::MouseButtonRelease ||
-					event->type() == QEvent::MouseButtonDblClick))
+					event->type() == QEvent::MouseButtonDblClick) &&
+				HandleMouseButton(*static_cast<const QMouseEvent*>(event)))
 			{
-				const QMouseEvent* const mouse_event = static_cast<QMouseEvent*>(event);
-				if (mouse_event->button() == Qt::MiddleButton)
-				{
-					InputLayout::Process().SeeKeyboardOrMouse();
-					if (event->type() == QEvent::MouseButtonRelease)
-						m_pointer_input.EndTurn();
-					else
-						m_pointer_input.BeginTurn();
-					return true;
-				}
-				std::optional<HostPointerInput::Button> button;
-				if (mouse_event->button() == Qt::LeftButton)
-					button = HostPointerInput::Button::Primary;
-				else if (mouse_event->button() == Qt::RightButton)
-					button = HostPointerInput::Button::Secondary;
-				if (button.has_value())
-				{
-					InputLayout::Process().SeeKeyboardOrMouse();
-					NativeInput::SelectionMode selection = NativeInput::SelectionMode::Replace;
-					if (mouse_event->modifiers().testFlag(Qt::ShiftModifier))
-						selection = NativeInput::SelectionMode::Toggle;
-					else if (mouse_event->modifiers().testFlag(Qt::ControlModifier))
-						selection = NativeInput::SelectionMode::SameType;
-					if (event->type() == QEvent::MouseButtonDblClick)
-						return m_pointer_input.DoubleClick(*button, selection);
-					if (event->type() == QEvent::MouseButtonPress)
-						return m_pointer_input.Press(*button, selection);
-					return m_pointer_input.Release(*button, selection);
-				}
+				return true;
 			}
 			if (watched == m_surface && event->type() == QEvent::Wheel)
 			{
-				const QWheelEvent* const wheel_event = static_cast<QWheelEvent*>(event);
-				const float steps = static_cast<float>(wheel_event->angleDelta().y()) / 120.0f;
-				if (m_pointer_input.Wheel(steps))
-					return true;
+				const float steps = static_cast<float>(static_cast<const QWheelEvent*>(event)->angleDelta().y()) / 120.0f;
+				m_input_queue.Add([this, steps] { m_pointer_input.Wheel(steps); });
+				return true;
 			}
 		}
 		return QMainWindow::eventFilter(watched, event);

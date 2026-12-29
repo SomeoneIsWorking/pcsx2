@@ -16,6 +16,7 @@
 #include "AVPE/MenuPanels.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
+#include "AVPE/MissionRecords.h"
 #include "AVPE/NativeBiosTrace.h"
 #include "AVPE/NativeUnitCommands.h"
 #include "AVPE/NativeGameLoadBoundary.h"
@@ -259,7 +260,7 @@ namespace AVPE::NativeEeExecutionHooks
 		       NativeWideView::ShouldInstrumentEePc(pc) || DecorFog::ShouldInstrumentEePc(pc) || NativeSaveCalls::Process().ShouldInstrumentEePc(pc) ||
 		       LoadPace::ShouldInstrumentEePc(pc) || pc == Symbol::CGameTimer_Stall_wait_loop || DrawListWait::IsWaitLoop(pc) || pc == FilmWaitPc || FramePace::ShouldInstrumentEePc(pc) || DrawnPlaces::ShouldInstrumentEePc(pc) ||
 		       pc == MissionSave::SavePc || pc == NativeClock::LocalTimePc ||
-		       pc == NativeMissionEnd::FirstFocusPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
+		       pc == NativeMissionEnd::FirstFocusPc || pc == MissionRecords::BattleAskedPc || SaveSlots::ShouldInstrumentEePc(pc) || pc == SettingsPage::InputPc ||
 		       pc == NativeTbdText::SetupPublicsExit || pc == NativeTbdText::DrawnTextPc || pc == NativeUnitCommands::InputProcessPc ||
 		       pc == MissionHud::RenderNodePc || pc == MissionPortraits::RenderReturnPc || pc == OverPicture::BeginLayerPc ||
 		       pc == NativeStatPanel::HoverResultPc || pc == NativeDrawnItems::TextLettersPc || pc == NativeDragSelect::GrowBoxReturnPc;
@@ -359,6 +360,8 @@ namespace AVPE::NativeEeExecutionHooks
 		}
 		if (pc == NativeMissionEnd::FirstFocusPc)
 			NativeMissionEnd::ChooseFirst(NativeProfileName::Guest::Live(), cpuRegs.GPR.n.s1.UL[0]);
+		if (pc == MissionRecords::BattleAskedPc)
+			MissionRecords::BattleAsked(MissionRecords::Guest::Live(), cpuRegs.GPR.n.a0.UL[0]);
 		if (pc == NativeUnitCommands::InputProcessPc)
 			NativeUnitCommands::Process().Step(cpuRegs.GPR.n.a0.UL[0], NativeInputDispatch::LiveCallbackQueue());
 		if (NativeMenuInput::ShouldObserveEePc(pc))

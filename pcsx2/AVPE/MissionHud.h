@@ -74,6 +74,9 @@ namespace AVPE
 
 		// Host thread, with points normalized to the picture. True when the HUD took the input.
 		void Point(std::optional<NormalizedPoint> point);
+		// Any thread. Where the hand has the cursor now, with the primary button down or not. The game hears of it by Point, with
+		// what the buttons do there; this is for what is drawn.
+		void SeeHand(std::optional<NormalizedPoint> point, bool selects);
 		bool Press(bool primary, NativeInput::SelectionMode mode);
 		// The primary button is up.
 		void Release();
@@ -117,6 +120,9 @@ namespace AVPE
 		{
 			MissionHudModel model;
 			std::optional<NormalizedPoint> cursor;
+			// What is newer than that, and where it last was with the primary button down.
+			std::optional<NormalizedPoint> hand;
+			std::optional<NormalizedPoint> selects_to;
 			std::optional<HudCommand> armed;
 			// What the primary button went down on, while it is.
 			HudTarget held;

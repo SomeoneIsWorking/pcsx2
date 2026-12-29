@@ -18,6 +18,8 @@ namespace AVPE
 			u32 choices = 2;
 		};
 
+		constexpr std::array ScrollPercents{50u, 75u, 100u, 150u, 200u};
+
 		// By PlayerSetting.
 		constexpr std::array<Info, PlayerSettings::Count> Infos{{
 			{"Picture", "F11 changes this at any time.", 1},
@@ -31,6 +33,7 @@ namespace AVPE
 			{"Vertical sync", "Waits for the screen, against tearing when the picture moves."},
 			{"Frames a second", "The PS2 stopped at 30. 60 is smoother and asks more of the processor.", 1},
 			{"Autosaves", "Saves after every five minutes of play and keeps the last three.", 1},
+			{"Scroll speed", "Of the view, by the keys and at the edges of the screen.", 2, ScrollPercents.size()},
 		}};
 
 		const Info& InfoOf(const PlayerSetting setting)
@@ -52,7 +55,7 @@ namespace AVPE
 
 	std::string_view PlayerSettings::Advice(const PlayerSetting setting) const
 	{
-		return IsPossible(setting) ? InfoOf(setting).advice : "Needs Vulkan, which the graphics card's driver has to offer.";
+		return IsPossible(setting) ? InfoOf(setting).advice : "Needs Vulkan, which is not in use here. The log file says why.";
 	}
 
 	bool PlayerSettings::IsPossible(const PlayerSetting setting) const
@@ -90,9 +93,16 @@ namespace AVPE
 				return choice != 0 ? "60" : "30";
 			case PlayerSetting::TextureFilter:
 				return choice == 0 ? "Off" : std::to_string(1u << choice) + "x";
+			case PlayerSetting::ScrollSpeed:
+				return std::to_string(ScrollPercents[choice]) + "%";
 			default:
 				return choice != 0 ? "On" : "Off";
 		}
+	}
+
+	float PlayerSettings::ScrollPace(const u32 choice)
+	{
+		return static_cast<float>(ScrollPercents[choice]) / 100.0f;
 	}
 
 	u32 PlayerSettings::InForce(const PlayerSetting setting) const

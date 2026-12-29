@@ -3,6 +3,7 @@
 #include "AVPE/OverPicture.h"
 
 #include "AVPE/ControlsPage.h"
+#include "AVPE/GameCursor.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionPortraits.h"
 #include "AVPE/PadControlsPage.h"
@@ -156,6 +157,8 @@ namespace AVPE
 		MenuPanels::Process().Render(display);
 		SharpText::Process().Render(display);
 		NativePromptOverlay::Process().Render(PresentedDisplay::Flat(display));
+		if (!m_bar || m_own.strength >= 1.0f)
+			GameCursor::Process().Show(std::nullopt, {});
 		if (m_own.strength < 1.0f)
 		{
 			const int first = draw->VtxBuffer.Size;

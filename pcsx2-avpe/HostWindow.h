@@ -3,16 +3,23 @@
 
 #include "pcsx2-avpe/HostInputRouter.h"
 #include "pcsx2-avpe/HostPointerInput.h"
+#include "pcsx2-avpe/InputQueue.h"
+
+#include "AVPE/GameCursor.h"
 
 #include "common/WindowInfo.h"
 
 #include <QtCore/QTimer>
 #include <QtWidgets/QMainWindow>
 
+#include <atomic>
+#include <chrono>
+#include <memory>
 #include <optional>
 
 class QCloseEvent;
 class QEvent;
+class QMouseEvent;
 class QObject;
 class QWidget;
 
@@ -31,6 +38,9 @@ namespace AVPE
 
 		std::optional<WindowInfo> getWindowInfo();
 
+		// The game's thread, once a frame: what the player did since the last one, and what the port has to do in the game.
+		void StepInput();
+
 	public Q_SLOTS:
 		std::optional<WindowInfo> AcquireRenderWindow(
 			bool recreate_window, bool fullscreen, bool render_to_main, bool surfaceless);
@@ -44,6 +54,14 @@ namespace AVPE
 		bool eventFilter(QObject* watched, QEvent* event) override;
 
 	private:
+		using Clock = std::chrono::steady_clock;
+
+		void Tick();
+		// Has the game's thread step also where it shows no frames.
+		void StepWithoutFrames();
+		// The mission's cursor, none for a controller, and the system's own anywhere else.
+		void ShowCursor();
+		bool HandleMouseButton(const QMouseEvent& event);
 		void ToggleFullscreen();
 		void createRenderSurface(bool fullscreen);
 		void destroyRenderSurface();
@@ -51,8 +69,19 @@ namespace AVPE
 		HostBackend& m_backend;
 		RenderSurface* m_surface = nullptr;
 		QWidget* m_surface_container = nullptr;
+		InputQueue m_input_queue;
+		// The game's thread.
 		HostInputRouter m_input_router;
 		HostPointerInput m_pointer_input;
+		std::atomic<Clock::time_point> m_last_step{Clock::time_point{}};
+		// What is on the surface now.
+		std::shared_ptr<const GameCursor::Picture> m_cursor;
+		bool m_cursor_set = false;
+		bool m_cursor_hidden = false;
+		qreal m_cursor_scale = 0.0;
+#ifdef _WIN32
+		bool m_cursor_stays = false;
+#endif
 		QTimer m_input_timer;
 		bool m_closing = false;
 	};

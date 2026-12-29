@@ -5,6 +5,7 @@
 #include "GS/GSExtra.h"
 #include "GS/GSUtil.h"
 #include "MultiISA.h"
+#include "common/Console.h"
 #include "common/StringUtil.h"
 
 #include <array>
@@ -291,8 +292,14 @@ GSRendererType GSUtil::GetPreferredRenderer()
 		// Default to DX12 on Windows-on-ARM.
 		preferred_renderer = GSRendererType::DX12;
 #elif defined(_WIN32)
-		// Use D3D device info to select renderer.
-		preferred_renderer = D3D::GetPreferredRenderer();
+		// Vulkan first, as anywhere else: only there are light and soft mist. Else D3D device info selects.
+#if defined(ENABLE_VULKAN)
+		if (GSDeviceVK::IsSuitableDefaultRenderer())
+			preferred_renderer = GSRendererType::VK;
+		else
+#endif
+			preferred_renderer = D3D::GetPreferredRenderer();
+		Console.WriteLn("GS: %s chosen by itself", Pcsx2Config::GSOptions::GetRendererName(preferred_renderer));
 #else
 		// Linux: Prefer Vulkan if the driver isn't buggy.
 #if defined(ENABLE_VULKAN)

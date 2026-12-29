@@ -6,7 +6,10 @@
 #include "AVPE/NativeInputDispatch.h"
 
 #include <array>
+#include <deque>
+#include <initializer_list>
 #include <mutex>
+#include <vector>
 
 namespace AVPE
 {
@@ -85,16 +88,23 @@ namespace AVPE
 			bool card_shown = false;
 		};
 
-		static constexpr size_t MaxActions = 3;
+		struct Command
+		{
+			std::vector<Action> actions;
+			u32 hotkey = 0;
+		};
+
+		// Keys pressed faster than the guest takes them.
+		static constexpr size_t MostWaiting = 8;
 
 		bool Begin(std::initializer_list<Action> actions, u32 hotkey);
+		void Drop();
 		// False when the rest of the sequence must not run.
-		bool Run(Action action, const Frame& frame, const Guest& guest, bool* queued);
+		bool Run(Action action, u32 hotkey, const Frame& frame, const Guest& guest, bool* queued);
 
 		std::mutex m_mutex;
-		std::array<Action, MaxActions> m_actions{};
-		size_t m_count = 0;
+		std::deque<Command> m_waiting;
+		// Of the first one's actions.
 		size_t m_next = 0;
-		u32 m_hotkey = 0;
 	};
 } // namespace AVPE

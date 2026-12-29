@@ -97,6 +97,8 @@ namespace AVPE::NativeMenuInput
 		const char* error = "";
 
 		bool Succeeded() const { return status == Status::Success; }
+		// It comes up in the middle of play, so what is pressed for the mission does not answer it.
+		bool InterruptsPlay() const { return Succeeded() && menu_vtable == ContinueMessageVtable; }
 	};
 
 	// What the action means in a menu of this kind.

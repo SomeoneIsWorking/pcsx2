@@ -103,7 +103,7 @@ namespace AVPE
 			.move_pointer = [](const float x, const float y) { return NativeInput::MoveAbsolute(x, y); },
 			.button_edge = [](const NativeInput::MouseButton button, const NativeInput::ButtonEdge edge, const NativeInput::SelectionMode selection) { return NativeInput::ApplyButtonEdge(button, edge, selection); },
 			.camera = [](const NativeCameraInput::Action action, const float x, const float y) { return NativeCameraInput::Apply(action, x, y); },
-			.let_go_camera = [] { NativeCameraInput::LetGo(); },
+			.scroll = [](const float right, const float down) { NativeCameraInput::Scroll(CameraScroll::Source::Edge, right, down); },
 			.zoom = [](const float steps) { NativeCameraOrbit::Process().Wheel(steps); },
 			.turn = [](const float left, const float up) { NativeCameraOrbit::Process().Turn(left, up); },
 			.straighten = [] { NativeCameraOrbit::Process().Straighten(); },
@@ -118,6 +118,12 @@ namespace AVPE
 	bool HostPointerInput::Move(const float normalized_x, const float normalized_y)
 	{
 		m_position = Position{normalized_x, normalized_y};
+		if (m_context_ticks > 0)
+		{
+			// The order goes to where the click was.
+			m_moved_on = true;
+			return true;
+		}
 		m_guest.point_controls(NormalizedPoint{normalized_x, normalized_y});
 		m_guest.point_mission_hud(NormalizedPoint{normalized_x, normalized_y});
 		m_mission_position.reset();
@@ -147,6 +153,9 @@ namespace AVPE
 		if (result.Succeeded())
 		{
 			m_mission_position = Position{normalized_x, normalized_y};
+			if (std::exchange(m_guest_pointer, result.pointer) != result.pointer || m_guest_position.x != normalized_x || m_guest_position.y != normalized_y)
+				m_rested_ticks = 0;
+			m_guest_position = *m_mission_position;
 			if (m_minimap_buttons.contains(Button::Primary))
 			{
 				JumpToMinimapPointer();
@@ -168,6 +177,8 @@ namespace AVPE
 		{
 			return true;
 		}
+		if (m_context_ticks > 0)
+			EndContextWait();
 		if (button == Button::Primary && m_position.has_value() && m_guest.activate_prompt(m_position->x, m_position->y))
 		{
 			m_item_buttons.insert(button);
@@ -182,6 +193,9 @@ namespace AVPE
 		if (menu.Succeeded())
 		{
 			m_menu_buttons.insert(button);
+			// A click on its prompt was taken above.
+			if (menu.InterruptsPlay())
+				return true;
 			if (button == Button::Secondary)
 			{
 				ApplyMenuAction(NativeMenuInput::Action::Cancel);
@@ -219,9 +233,11 @@ namespace AVPE
 		}
 		if (button == Button::Secondary)
 		{
-			m_context_ticks = ContextTicks;
+			m_context_ticks = ContextTicks - m_rested_ticks;
 			m_context_released = false;
 			m_gameplay_buttons.insert(button);
+			if (m_context_ticks <= 0)
+				return PressWorld(button);
 			return true;
 		}
 		return PressWorld(button);
@@ -267,8 +283,7 @@ namespace AVPE
 	{
 		// These only wait for the player to go on.
 		if (menu.source != NativeMenuInput::Source::CallbackRegistry ||
-			menu.menu_vtable == Symbol::__vt__15GPressStartMenu ||
-			menu.menu_vtable == Symbol::__vt__23GPressKeyToContinueMenu)
+			menu.menu_vtable == Symbol::__vt__15GPressStartMenu)
 		{
 			ApplyMenuAction(NativeMenuInput::Action::Activate);
 			return;
@@ -432,12 +447,11 @@ namespace AVPE
 
 	void HostPointerInput::Tick()
 	{
-		if (m_context_ticks > 0 && --m_context_ticks == 0)
-		{
-			PressWorld(Button::Secondary);
-			if (std::exchange(m_context_released, false))
-				Release(Button::Secondary, NativeInput::SelectionMode::Replace);
-		}
+		m_rested_ticks = std::min(m_rested_ticks + 1, ContextTicks);
+		if (m_context_ticks == 1)
+			EndContextWait();
+		else if (m_context_ticks > 0)
+			m_context_ticks--;
 		if (m_menu_click_ticks > 0)
 		{
 			const NativeMenuInput::Result menu = m_guest.inspect_menu();
@@ -451,9 +465,27 @@ namespace AVPE
 			}
 			return;
 		}
+		ScrollAtEdge();
+	}
+
+	void HostPointerInput::EndContextWait()
+	{
+		m_context_ticks = 0;
+		PressWorld(Button::Secondary);
+		if (std::exchange(m_context_released, false))
+			Release(Button::Secondary, NativeInput::SelectionMode::Replace);
+		if (std::exchange(m_moved_on, false) && m_position.has_value())
+		{
+			const Position position = *m_position;
+			Move(position.x, position.y);
+		}
+	}
+
+	void HostPointerInput::ScrollAtEdge()
+	{
 		if (!m_mission_position.has_value())
 		{
-			EndScroll();
+			m_guest.scroll(0.0f, 0.0f);
 			return;
 		}
 		const float band = m_guest.on_mission_hud() ? HudEdgeBand : EdgeBand;
@@ -466,21 +498,10 @@ namespace AVPE
 		if ((x == 0.0f && y == 0.0f) ||
 			m_guest.inspect_menu().status != NativeMenuInput::Status::MenuUnavailable)
 		{
-			EndScroll();
+			m_guest.scroll(0.0f, 0.0f);
 			return;
 		}
-		m_scrolls = true;
-		const NativeCameraInput::Result result = m_guest.camera(NativeCameraInput::Action::Move, x, y);
-		if (!result.Succeeded() && result.status != NativeCameraInput::Status::CameraUnavailable)
-		{
-			lucent::warn("avpe-host-input", "edge scroll refused: {}", result.error);
-		}
-	}
-
-	void HostPointerInput::EndScroll()
-	{
-		if (std::exchange(m_scrolls, false))
-			m_guest.let_go_camera();
+		m_guest.scroll(x, y);
 	}
 
 	bool HostPointerInput::JumpToMinimapPointer()

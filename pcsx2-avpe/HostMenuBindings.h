@@ -56,6 +56,17 @@ namespace AVPE::HostMenuBindings
 		return {};
 	}
 
+	// Whether prompts show this key; the others are orders in a mission.
+	constexpr bool IsPrompted(const int key)
+	{
+		for (const Binding& binding : Bindings)
+		{
+			if (binding.key == key)
+				return binding.label == PromptLabel(binding.action);
+		}
+		return false;
+	}
+
 	static_assert(ActionForKey(Qt::Key_Up) == NativeMenuInput::Action::Up);
 	static_assert(ActionForKey(Qt::Key_Down) == NativeMenuInput::Action::Down);
 	static_assert(ActionForKey(Qt::Key_Left) == NativeMenuInput::Action::Left);
@@ -67,6 +78,9 @@ namespace AVPE::HostMenuBindings
 	static_assert(!ActionForKey(Qt::Key_F12).has_value());
 	static_assert(PromptLabel(NativeMenuInput::Action::Activate) == "Enter");
 	static_assert(PromptLabel(NativeMenuInput::Action::Cancel) == "Esc");
+
+	static_assert(IsPrompted(Qt::Key_Return) && IsPrompted(Qt::Key_Enter) && IsPrompted(Qt::Key_Escape));
+	static_assert(!IsPrompted(Qt::Key_Space) && !IsPrompted(Qt::Key_Backspace));
 
 	// Names every action's prompt after its bound key.
 	void PublishPromptLabels();

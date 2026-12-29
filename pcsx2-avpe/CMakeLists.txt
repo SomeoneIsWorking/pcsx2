@@ -15,6 +15,8 @@ target_compile_definitions(avpe-menu-bindings PRIVATE QT_NO_EXCEPTIONS)
 add_library(avpe-host-pointer STATIC
 	HostPointerInput.cpp
 	HostPointerInput.h
+	InputQueue.cpp
+	InputQueue.h
 )
 target_include_directories(avpe-host-pointer PUBLIC "${CMAKE_SOURCE_DIR}")
 target_link_libraries(avpe-host-pointer PUBLIC PCSX2_FLAGS PCSX2 lucent::lucent)

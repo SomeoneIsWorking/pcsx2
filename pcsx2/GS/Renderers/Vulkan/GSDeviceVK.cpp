@@ -255,6 +255,9 @@ GSDeviceVK::GPUList GSDeviceVK::EnumerateGPUs(VkInstance instance)
 		physical_devices.resize(gpu_count);
 
 	gpus.reserve(physical_devices.size());
+#ifdef _WIN32
+	size_t cards = 0;
+#endif
 	for (VkPhysicalDevice device : physical_devices)
 	{
 		VkPhysicalDeviceProperties props = {};
@@ -322,6 +325,11 @@ GSDeviceVK::GPUList GSDeviceVK::EnumerateGPUs(VkInstance instance)
 		}
 
 		gpus.emplace_back(device, std::move(ai));
+#ifdef _WIN32
+		// Beside a graphics card the processor's own graphics may come first here, and the first is what is used.
+		if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
+			std::rotate(gpus.begin() + cards++, gpus.end() - 1, gpus.end());
+#endif
 	}
 
 	return gpus;
@@ -339,7 +347,11 @@ GSDeviceVK::GPUList GSDeviceVK::EnumerateGPUs()
 	}
 	else
 	{
-		if (Vulkan::LoadVulkanLibrary(nullptr))
+		if (Error error; !Vulkan::LoadVulkanLibrary(&error))
+		{
+			Console.Warning(fmt::format("VK: The Vulkan library does not load: {}", error.GetDescription()));
+		}
+		else
 		{
 			OptionalExtensions oe = {};
 			const VkInstance instance = CreateVulkanInstance(WindowInfo(), &oe, false, false);
@@ -2133,6 +2145,7 @@ bool GSDeviceVK::IsSuitableDefaultRenderer()
 	if (gpus.empty())
 	{
 		// No adapters, not gonna be able to use VK.
+		Console.Warning("VK: No graphics card to use with Vulkan; the lines before this one say why.");
 		return false;
 	}
 

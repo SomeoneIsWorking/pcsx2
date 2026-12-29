@@ -2,6 +2,7 @@
 
 #include "AVPE/MissionHud.h"
 
+#include "AVPE/GameCursor.h"
 #include "AVPE/InputLayout.h"
 #include "AVPE/KeyBindings.h"
 #include "AVPE/MissionHudTheme.h"
@@ -161,6 +162,9 @@ namespace AVPE
 				model = MissionHudModel::Read(guest.read);
 			model.map = m_map;
 			m_replaced = std::exchange(model.replaced_nodes, {});
+			// The window has a cursor of its own, in a pause and an intro too.
+			if (u32 pointer = 0; !InputLayout::Process().IsController() && guest.read.word(MissionHudModel::PointerInstance, &pointer) && pointer != 0)
+				m_replaced.insert(pointer + MissionHudModel::PointerSpriteNode);
 			std::lock_guard lock(m_mutex);
 			if (model.units.empty())
 				m_view.armed.reset();
@@ -206,6 +210,14 @@ namespace AVPE
 	{
 		std::lock_guard lock(m_mutex);
 		m_view.cursor = point;
+	}
+
+	void MissionHud::SeeHand(const std::optional<NormalizedPoint> point, const bool selects)
+	{
+		std::lock_guard lock(m_mutex);
+		m_view.hand = point;
+		if (selects)
+			m_view.selects_to = point;
 	}
 
 	MissionHud::View MissionHud::Capture() const
@@ -813,20 +825,29 @@ namespace AVPE
 	{
 		const View view = Capture();
 		if (!view.model.shown)
+		{
+			GameCursor::Process().Show(std::nullopt, {});
 			return;
-		MissionHudView::State state{.cursor = view.cursor, .armed = view.armed, .held = view.held};
+		}
+		MissionHudView::State state{.cursor = view.hand, .armed = view.armed, .held = view.held};
 		state.portrait = [](const u32 model, const u32 unit) {
 			const GSTexture* const picture = MissionPortraits::Process().Find({model, unit});
 			return picture == nullptr ? ImTextureID_Invalid : reinterpret_cast<ImTextureID>(picture->GetNativeHandle());
 		};
 		if (state.cursor.has_value())
 		{
-			state.cursor = NormalizedPoint{std::lerp(display.left, display.right, view.cursor->x),
-				std::lerp(display.top, display.bottom, view.cursor->y)};
+			state.cursor = NormalizedPoint{std::lerp(display.left, display.right, view.hand->x),
+				std::lerp(display.top, display.bottom, view.hand->y)};
 		}
 		if (view.model.drag.has_value())
 		{
-			const DisplayRect& drag = *view.model.drag;
+			DisplayRect drag = *view.model.drag;
+			// The game's own box ends where the cursor was some frames ago.
+			if (const std::optional<NormalizedPoint>& to = view.selects_to; to.has_value() && view.model.drag_from.has_value())
+			{
+				const NormalizedPoint& from = *view.model.drag_from;
+				drag = {std::min(from.x, to->x), std::min(from.y, to->y), std::max(from.x, to->x), std::max(from.y, to->y)};
+			}
 			state.drag = DisplayRect{std::lerp(display.left, display.right, drag.left), std::lerp(display.top, display.bottom, drag.top),
 				std::lerp(display.left, display.right, drag.right), std::lerp(display.top, display.bottom, drag.bottom)};
 		}
