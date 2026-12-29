@@ -25,14 +25,16 @@ namespace AVPE
 
 	bool NativeUnitCommands::Begin(const std::initializer_list<Action> actions, const u32 hotkey)
 	{
-		if (m_next < m_count)
+		if (m_waiting.size() >= MostWaiting)
 			return false;
-		m_count = 0;
-		for (const Action action : actions)
-			m_actions[m_count++] = action;
-		m_next = 0;
-		m_hotkey = hotkey;
+		m_waiting.push_back({actions, hotkey});
 		return true;
+	}
+
+	void NativeUnitCommands::Drop()
+	{
+		m_waiting.clear();
+		m_next = 0;
 	}
 
 	bool NativeUnitCommands::RecallGroup(const u32 group)
@@ -101,7 +103,7 @@ namespace AVPE
 	void NativeUnitCommands::Step(const u32 input_device, const Guest& guest)
 	{
 		std::lock_guard lock(m_mutex);
-		if (m_next >= m_count || !guest.dispatch_idle())
+		if (m_waiting.empty() || !guest.dispatch_idle())
 			return;
 
 		const NativeInputCallbacks::Access& read = guest.read;
@@ -109,7 +111,7 @@ namespace AVPE
 		u32 hud = 0;
 		if (!read.word(InGameMenuPointer, &hud) || !read.is_object(hud))
 		{
-			m_next = m_count;
+			Drop();
 			return;
 		}
 		u32 menu_vtable = 0;
@@ -119,7 +121,7 @@ namespace AVPE
 			!NativeInputCallbacks::ReadRegistry(input_device, read, &registry))
 		{
 			lucent::warn("avpe-unit-commands", "in-game menu or callback registry is unreadable");
-			m_next = m_count;
+			Drop();
 			return;
 		}
 		frame.entries = registry.entries;
@@ -127,19 +129,24 @@ namespace AVPE
 		// Until the mission's intro ends the player has no orders to give.
 		if (MissionIntro::Runs(read.word))
 		{
-			m_next = m_count;
+			Drop();
 			return;
 		}
 		frame.card_shown = menu_vtable == CardVtable;
 		bool queued = false;
-		while (m_next < m_count && !queued)
+		while (!m_waiting.empty() && !queued)
 		{
-			if (!Run(m_actions[m_next++], frame, guest, &queued))
-				m_next = m_count;
+			const Command& command = m_waiting.front();
+			const bool goes_on = Run(command.actions[m_next++], command.hotkey, frame, guest, &queued);
+			if (!goes_on || m_next == command.actions.size())
+			{
+				m_waiting.pop_front();
+				m_next = 0;
+			}
 		}
 	}
 
-	bool NativeUnitCommands::Run(const Action action, const Frame& frame, const Guest& guest, bool* queued)
+	bool NativeUnitCommands::Run(const Action action, const u32 hotkey, const Frame& frame, const Guest& guest, bool* queued)
 	{
 		NativeInputCallbacks::Target target;
 		switch (action)
@@ -189,19 +196,19 @@ namespace AVPE
 			{
 				if (frame.card_shown)
 				{
-					lucent::info("avpe-unit-commands", "event {:08x} ignored while the order card is shown", m_hotkey);
+					lucent::info("avpe-unit-commands", "event {:08x} ignored while the order card is shown", hotkey);
 					return true;
 				}
 				const char* error = "";
-				if (NativeMenuItems::FindHotkeyItem(frame.entries, frame.count, frame.menu, m_hotkey, &target, &error,
+				if (NativeMenuItems::FindHotkeyItem(frame.entries, frame.count, frame.menu, hotkey, &target, &error,
 						guest.read) != NativeMenuItems::Status::Success)
 				{
-					lucent::info("avpe-unit-commands", "no unit-menu item for event {:08x}: {}", m_hotkey, error);
+					lucent::info("avpe-unit-commands", "no unit-menu item for event {:08x}: {}", hotkey, error);
 					return true;
 				}
 				*queued = guest.queue(target);
 				if (!*queued)
-					lucent::warn("avpe-unit-commands", "item {:08x} for event {:08x} was not queued", target.object, m_hotkey);
+					lucent::warn("avpe-unit-commands", "item {:08x} for event {:08x} was not queued", target.object, hotkey);
 				return true;
 			}
 		}
@@ -211,9 +218,7 @@ namespace AVPE
 	void NativeUnitCommands::Reset()
 	{
 		std::lock_guard lock(m_mutex);
-		m_count = 0;
-		m_next = 0;
-		m_hotkey = 0;
+		Drop();
 	}
 
 	NativeUnitCommands& NativeUnitCommands::Process()

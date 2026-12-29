@@ -138,10 +138,23 @@ namespace
 	{
 		words.erase(NativeUnitCommands::InGameMenuPointer);
 		ASSERT_TRUE(commands.RecallGroup(1));
-		EXPECT_FALSE(commands.JumpToBase());
 		Step();
 		EXPECT_TRUE(queued.empty());
-		EXPECT_TRUE(commands.JumpToBase());
+		GuestShowsUnitMenu();
+		Step();
+		EXPECT_TRUE(queued.empty());
+	}
+
+	TEST_F(NativeUnitCommandsTest, KeysPressedInARowAllCount)
+	{
+		GuestShowsUnitMenu();
+		ASSERT_TRUE(commands.AssignGroup(1));
+		ASSERT_TRUE(commands.RecallGroup(1));
+		for (int frame = 0; frame < 5; frame++)
+			Step();
+		ASSERT_EQ(queued.size(), 4u);
+		EXPECT_EQ(queued[2].function, NativeUnitCommands::GroupingReleaseFunction);
+		EXPECT_EQ(queued[3].object, group_two);
 	}
 
 	TEST_F(NativeUnitCommandsTest, TheContextItemTellsAnEnemy)
