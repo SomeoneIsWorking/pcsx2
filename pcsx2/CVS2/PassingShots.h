@@ -29,6 +29,9 @@ namespace CVS2
 			u32 work;
 			s16 x;
 			s16 y;
+			// Since its drawing before: the game checks a shot before it moves it, so its place when it leaves says nothing of its way.
+			int step_x = 0;
+			int step_y = 0;
 		};
 		struct Leaver
 		{
@@ -51,6 +54,7 @@ namespace CVS2
 			u8 count;
 		};
 
+		static std::vector<Drawn>::const_iterator Find(const std::vector<Drawn>& drawn, u32 work);
 		void LetFly(const std::vector<Drawn>& now);
 
 		std::vector<Drawn> m_drawn;

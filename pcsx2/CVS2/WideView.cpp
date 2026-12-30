@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstdlib>
+#include <utility>
 
 namespace CVS2
 {
@@ -24,6 +25,9 @@ namespace CVS2
 		constexpr u32 ScissorIsWritten = Game::flPS2SendRenderState_SCISSOR + 0x288;
 		// Inside camera_set_on_gauge_grid, all is set.
 		constexpr u32 GaugeCameraIsSet = Game::camera_set_on_gauge_grid + 0xd0;
+
+		// Inside camera_set_on_cockpit_grid, all is set.
+		constexpr u32 FlatCameraIsSet = Game::camera_set_on_cockpit_grid + 0xd8;
 
 		// Inside draw_work_stack, all is drawn.
 		constexpr u32 ShotsAreDrawn = Game::draw_work_stack + 0x168;
@@ -37,7 +41,7 @@ namespace CVS2
 			u32 pc;
 			u32 code;
 		};
-		constexpr std::array<StepAt, 14> Steps{{
+		constexpr std::array<StepAt, 16> Steps{{
 			{Game::draw_game, 0x27bdfff0},
 			{Game::flFlip, 0x27bdfff0},
 			{Game::SerifuDraw, 0x27bdffa0},
@@ -45,6 +49,8 @@ namespace CVS2
 			{Game::camera_set_on_player_grid, 0x27bdff40},
 			{Game::camera_set_on_gauge_grid, 0x27bdff60},
 			{GaugeCameraIsSet, 0x7bbf0000},
+			{Game::draw_wipe, 0x27bdfff0},
+			{FlatCameraIsSet, 0x7bbf0000},
 			{ScissorIsWritten, 0x0002213c},
 			{Game::draw_work_model_sub, 0x27bdff40},
 			{Game::FontPut, 0x27bdfe90},
@@ -144,6 +150,12 @@ namespace CVS2
 			case GaugeCameraIsSet:
 				KeepGaugeCamera();
 				break;
+			case Game::draw_wipe:
+				m_camera = Camera::Wipe;
+				break;
+			case FlatCameraIsSet:
+				EnlargeWipe();
+				break;
 			case ScissorIsWritten:
 				MarkScissor(cpuRegs.GPR.n.v0.UL[0]);
 				break;
@@ -212,6 +224,24 @@ namespace CVS2
 		m_camera = Camera::Gauges;
 		vtlb_memSafeReadBytes(Game::flPS2VIEWPROJ, m_to_screen.data(), sizeof(m_to_screen));
 		vtlb_memSafeReadBytes(Game::flACRVIEWPROJ, m_to_flat_screen.data(), sizeof(m_to_flat_screen));
+	}
+
+	void WideView::EnlargeWipe()
+	{
+		if (std::exchange(m_camera, Camera::Other) != Camera::Wipe || !m_frame.IsWide())
+			return;
+		// Its first two rows are the way across and down, from the middle of the picture.
+		const float by = 2.0f * Reach() / static_cast<float>(WideFrame::Columns);
+		for (const u32 address : {Game::flPS2VIEWPROJ, Game::flACRVIEWPROJ})
+		{
+			Matrix matrix;
+			vtlb_memSafeReadBytes(address, matrix.data(), sizeof(matrix));
+			for (float& across : matrix[0])
+				across *= by;
+			for (float& down : matrix[1])
+				down *= by;
+			vtlb_memSafeWriteBytes(address, matrix.data(), sizeof(matrix));
+		}
 	}
 
 	void WideView::PlaceGauge(const u32 work) const

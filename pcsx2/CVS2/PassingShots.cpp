@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <cstring>
 
 namespace CVS2
 {
@@ -30,14 +29,12 @@ namespace CVS2
 		constexpr float ColumnsPerPlace = 1.625f;
 		// Farther than any shot reaches from its own place.
 		constexpr float ShotSize = 100.0f;
-
-		s16 Whole(const std::array<u8, 0x140>& work, const u32 at)
-		{
-			s16 value = 0;
-			std::memcpy(&value, work.data() + at, sizeof(value));
-			return value;
-		}
 	} // namespace
+
+	std::vector<PassingShots::Drawn>::const_iterator PassingShots::Find(const std::vector<Drawn>& drawn, const u32 work)
+	{
+		return std::find_if(drawn.begin(), drawn.end(), [work](const Drawn& one) { return one.work == work; });
+	}
 
 	void PassingShots::Leave(const u32 work)
 	{
@@ -48,20 +45,16 @@ namespace CVS2
 
 	void PassingShots::LetFly(const std::vector<Drawn>& now)
 	{
-		const auto find = [](const std::vector<Drawn>& drawn, const u32 work) {
-			return std::find_if(drawn.begin(), drawn.end(), [work](const Drawn& one) { return one.work == work; });
-		};
 		const int camera = static_cast<s16>(memRead16(Game::scroll_work + CameraX));
 		for (const Leaver& leaver : m_leavers)
 		{
-			const auto before = find(m_drawn, leaver.work);
-			if (before == m_drawn.end() || find(now, leaver.work) != now.end())
+			const auto before = Find(m_drawn, leaver.work);
+			if (before == m_drawn.end() || Find(now, leaver.work) != now.end())
 				continue;
-			const int x = Whole(leaver.kept, PlaceX);
-			const int y = Whole(leaver.kept, PlaceY);
-			const Shot shot{.kept = leaver.kept, .x = x, .y = y, .step_x = x - before->x, .step_y = y - before->y};
+			const Shot shot{
+				.kept = leaver.kept, .x = before->x + before->step_x, .y = before->y + before->step_y, .step_x = before->step_x, .step_y = before->step_y};
 			// Outwards.
-			if ((x - camera) * shot.step_x > 0)
+			if ((shot.x - camera) * shot.step_x > 0)
 				m_shots.push_back(shot);
 		}
 		m_leavers.clear();
@@ -76,7 +69,13 @@ namespace CVS2
 			for (u32 i = 0; i < count; i++)
 			{
 				const u32 work = memRead32(Game::Trans_stk_ptr + (layer * LayerSize + i) * 4);
-				now.push_back({work, static_cast<s16>(memRead16(work + PlaceX)), static_cast<s16>(memRead16(work + PlaceY))});
+				Drawn drawn{.work = work, .x = static_cast<s16>(memRead16(work + PlaceX)), .y = static_cast<s16>(memRead16(work + PlaceY))};
+				if (const auto before = Find(m_drawn, work); before != m_drawn.end())
+				{
+					drawn.step_x = drawn.x - before->x;
+					drawn.step_y = drawn.y - before->y;
+				}
+				now.push_back(drawn);
 			}
 		}
 		for (Shot& shot : m_shots)

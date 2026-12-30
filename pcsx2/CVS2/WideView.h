@@ -29,12 +29,16 @@ namespace CVS2
 			// The stage, or the fighters, shots and effects in it.
 			Stage,
 			Gauges,
+			// The diamonds that cover a change of screen.
+			Wipe,
 		};
 
 		void BeginFight();
 		void MarkScissor(u32 packet) const;
 		// The gauges' camera is set.
 		void KeepGaugeCamera();
+		// The diamonds grow evenly about the middle until they cover the sides.
+		void EnlargeWipe();
 		void PlaceGauge(u32 work) const;
 		void PlaceName(u32 text) const;
 		// A plain rectangle over the whole original picture covers the wide one.
