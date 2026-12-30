@@ -3,19 +3,22 @@
 #include "CVS2/GameSteps.h"
 
 #include "CVS2/PictureSwap.h"
+#include "CVS2/SilentSaves.h"
 #include "CVS2/WideView.h"
 
 namespace CVS2
 {
 	bool GameSteps::Has(const u32 pc)
 	{
-		return PictureSwap::IsStep(pc) || WideView::IsStep(pc);
+		return PictureSwap::IsStep(pc) || SilentSaves::IsStep(pc) || WideView::IsStep(pc);
 	}
 
 	void GameSteps::Take(const u32 pc)
 	{
 		if (PictureSwap::IsStep(pc))
 			PictureSwap::Step(pc);
+		else if (SilentSaves::IsStep(pc))
+			SilentSaves::Process().Step(pc);
 		else
 			WideView::Process().Step(pc);
 	}

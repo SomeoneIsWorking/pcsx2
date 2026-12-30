@@ -1700,6 +1700,9 @@ void recompileNextInstruction(bool delayslot, bool swapped_delay_slot)
 	{
 		iFlushCall(FLUSH_EVERYTHING | FLUSH_PC);
 		xFastCall((void*)CVS2::GameSteps::Take, pc);
+		// The step returned from the function.
+		xCMP(ptr32[&cpuRegs.pc], pc);
+		xJNE(DispatcherReg);
 	}
 
 	if (EmuConfig.EnablePatches)

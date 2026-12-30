@@ -6,6 +6,7 @@
 #include "pcsx2/AVPE/Firmware.h"
 #include "pcsx2/AVPE/PlayerDataFolder.h"
 #include "pcsx2/CVS2/GameIdentity.h"
+#include "pcsx2/CVS2/SaveCard.h"
 #include "pcsx2/CVS2/WideFrame.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/GS/Renderers/Common/GSDevice.h"
@@ -108,6 +109,10 @@ namespace CVS2::Settings
 		// The game draws every field whole, a half line lower each second time, so each is shown as it is and none is mixed.
 		settings.SetIntValue("EmuCore/GS", "deinterlace_mode", static_cast<int>(GSInterlaceMode::BobBFF));
 		settings.SetIntValue("EmuCore/GS", "TVShader", static_cast<int>(PresentShader::EVEN_PIXELS));
+		// One card; the game looks for its save on both.
+		settings.SetBoolValue("MemoryCards", "Slot1_Enable", true);
+		settings.SetStringValue("MemoryCards", "Slot1_Filename", SaveCard::FileName);
+		settings.SetBoolValue("MemoryCards", "Slot2_Enable", false);
 		if (!settings.ContainsValue("UI", FullscreenKey))
 			settings.SetBoolValue("UI", FullscreenKey, true);
 	}
@@ -145,7 +150,7 @@ namespace CVS2::Settings
 		AVPE::Firmware::Use(bios.empty() ? Path::Combine(EmuFolders::Resources, AVPE::Firmware::BuiltIn) : bios,
 			Path::Combine(EmuFolders::DataRoot, bios.empty() ? "console.bin" : Path::Combine("bios", Path::GetFileName(bios))));
 		VMManager::Internal::LoadStartupSettings();
-		return true;
+		return SaveCard::Prepare();
 	}
 
 	std::string CacheFolder(const std::string& data_path)
