@@ -353,7 +353,7 @@ namespace AVPE::NativeInputDispatch
 			.queue =
 				[](const NativeInputCallbacks::Target& target) {
 					return QueueMenuAction({.target = target.object, .callback = target.callback, .function = target.function})
-					    .Succeeded();
+			            .Succeeded();
 				},
 			.write_byte = [](const u32 address, const u8 value) { return vtlb_memSafeWriteBytes(address, &value, sizeof(value)); },
 		};

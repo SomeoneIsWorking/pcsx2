@@ -166,7 +166,8 @@ namespace AVPE
 			if (GameCommands::Refusal refusal = GameCommands::OnlyInMission())
 				return refusal;
 			const auto button = name == "primary" ? HostPointerInput::Button::Primary : HostPointerInput::Button::Secondary;
-			const Mode mode = selection == "toggle" ? Mode::Toggle : selection == "type" ? Mode::SameType : Mode::Replace;
+			const Mode mode = selection == "toggle" ? Mode::Toggle : selection == "type" ? Mode::SameType :
+			                                                                               Mode::Replace;
 			if (edge != "release")
 				pointer.Press(button, mode);
 			if (edge != "press")
@@ -263,8 +264,7 @@ namespace AVPE
 			std::string error;
 			if (!lucent::clip::write_avi(clip, ClipRecorder::Rate, std::filesystem::path(fields.Text("file")), error))
 				return Refused(error);
-			return Response::json(200, "OK", fmt::format(R"({{"seconds":{:.3f},"pictures":{},"width":{},"height":{},"bytes":{}}})", clip.seconds,
-				clip.frames.size(), clip.width, clip.height, clip.bytes()));
+			return Response::json(200, "OK", fmt::format(R"({{"seconds":{:.3f},"pictures":{},"width":{},"height":{},"bytes":{}}})", clip.seconds, clip.frames.size(), clip.width, clip.height, clip.bytes()));
 		}
 	} // namespace
 
