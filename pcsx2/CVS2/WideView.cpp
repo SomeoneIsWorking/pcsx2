@@ -3,6 +3,7 @@
 #include "CVS2/WideView.h"
 
 #include "CVS2/StageSides.h"
+#include "CVS2/StepAt.h"
 
 #include "Memory.h"
 #include "R5900.h"
@@ -36,11 +37,6 @@ namespace CVS2
 
 		constexpr u32 SizeOfNames = 0x1b4;
 
-		struct StepAt
-		{
-			u32 pc;
-			u32 code;
-		};
 		constexpr std::array<StepAt, 16> Steps{{
 			{Game::draw_game, 0x27bdfff0},
 			{Game::flFlip, 0x27bdfff0},
@@ -125,7 +121,7 @@ namespace CVS2
 
 	bool WideView::IsStep(const u32 pc)
 	{
-		return std::any_of(Steps.begin(), Steps.end(), [pc](const StepAt& step) { return step.pc == pc && memRead32(pc) == step.code; });
+		return IsOneOf(Steps, pc);
 	}
 
 	void WideView::Step(const u32 pc)

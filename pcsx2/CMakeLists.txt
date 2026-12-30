@@ -101,6 +101,7 @@ set(pcsx2Sources
 	CVS2/StageSides.cpp
 	CVS2/PictureTextures.cpp
 	CVS2/GameSteps.cpp
+	CVS2/OptionMenu.cpp
 	CVS2/SaveCard.cpp
 	CVS2/SilentSaves.cpp
 	CVS2/WideFrame.cpp

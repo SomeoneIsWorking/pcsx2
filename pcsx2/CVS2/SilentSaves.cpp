@@ -3,6 +3,7 @@
 #include "CVS2/SilentSaves.h"
 
 #include "CVS2/SaveCard.h"
+#include "CVS2/StepAt.h"
 
 #include "Memory.h"
 #include "R5900.h"
@@ -12,7 +13,6 @@
 
 #include <lucent/log.h>
 
-#include <algorithm>
 #include <array>
 #include <string>
 #include <string_view>
@@ -23,11 +23,6 @@ namespace CVS2
 	{
 		namespace Game = Symbols::slus_202_46;
 
-		struct StepAt
-		{
-			u32 pc;
-			u32 code;
-		};
 		constexpr std::array<StepAt, 14> Steps{{
 			{Game::auto_load, 0x8f83a900},
 			{Game::auto_load_disp, 0x27bdff50},
@@ -66,7 +61,6 @@ namespace CVS2
 		constexpr u32 CardResult = Game::mc_w + 3;
 
 		// The kinds of memory_card_move, without the lowest four bits, which are 0 for loading.
-		constexpr u32 SystemFile = 0x00;
 		constexpr u32 Replays = 0x10;
 		constexpr u32 Colors = 0x20;
 		constexpr u32 OtherColors = 0x30;
@@ -127,7 +121,7 @@ namespace CVS2
 
 	bool SilentSaves::IsStep(const u32 pc)
 	{
-		return std::any_of(Steps.begin(), Steps.end(), [pc](const StepAt& step) { return step.pc == pc && memRead32(pc) == step.code; });
+		return IsOneOf(Steps, pc);
 	}
 
 	SilentSaves& SilentSaves::Process()
@@ -188,7 +182,7 @@ namespace CVS2
 		switch (memRead8(SysAt(LoadState)))
 		{
 			case 0x00:
-				// Off in a new system file otherwise. What a loaded one says stays.
+				// Off in a new system file otherwise.
 				memWrite8(AutoSaveIsOn, 1);
 				for (const Line& line : EditLines)
 				{
@@ -208,6 +202,8 @@ namespace CVS2
 				memWrite16(SysAt(Wait), 1);
 				break;
 			case 0x10:
+				// The loaded system file may have it off.
+				memWrite8(AutoSaveIsOn, 1);
 				memWrite8(SysAt(Slot), 0);
 				break;
 			default:
@@ -303,16 +299,7 @@ namespace CVS2
 				break;
 			case 8:
 				lucent::info("cvs2-saves", "{} {:#x}", saves ? "saved, kind" : "loaded, kind", kind);
-				if (kind == SystemFile)
-				{
-					memWrite8(SysAt(Pulled), 0);
-					memWrite8(SysAt(Slot), memRead8(CardSlot));
-				}
 				memWrite8(CardResult, 1);
-				memWrite16(SysAt(CardState), 11);
-				break;
-			case 9:
-			case 10:
 				memWrite16(SysAt(CardState), 11);
 				break;
 			case 12:
