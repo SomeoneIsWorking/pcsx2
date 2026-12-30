@@ -80,6 +80,8 @@ namespace AVPE
 		void Release();
 		bool Key(u32 key, bool shift = false);
 		// These do nothing and tell so while this HUD is away.
+		// As the order's button: false too when the selected units do not have it, or the shop is in its place.
+		bool Order(HudCommand command);
 		bool AddToGroup(u32 group) const;
 		bool SelectOnScreen();
 		bool SelectArmy();

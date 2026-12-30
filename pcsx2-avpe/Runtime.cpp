@@ -62,6 +62,7 @@ namespace AVPE
 	{
 		m_control = std::make_unique<ControlChannel>(ControlChannel::Host{
 			.in_the_game = [this](std::function<void()> work) { m_window->Do(std::move(work)); },
+			.pointer = [this]() -> HostPointerInput& { return m_window->Pointer(); },
 			.quit = [this] { QMetaObject::invokeMethod(m_window.get(), &QWidget::close, Qt::QueuedConnection); },
 		});
 		return m_control->Open(file);

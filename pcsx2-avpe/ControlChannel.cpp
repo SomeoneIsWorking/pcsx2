@@ -1,10 +1,13 @@
 // The way for the port's own checks and agents to give the running game commands. Fork-local; not for upstream PCSX2.
 #include "pcsx2-avpe/ControlChannel.h"
 
+#include "pcsx2-avpe/HostPointerInput.h"
+
 #include "AVPE/ClipRecorder.h"
 #include "AVPE/FinishedPicture.h"
 #include "AVPE/GameCommands.h"
 #include "AVPE/LoadPace.h"
+#include "AVPE/MissionHud.h"
 #include "pcsx2/MTGS.h"
 
 #include "common/Image.h"
@@ -137,23 +140,63 @@ namespace AVPE
 			return choice.has_value() ? GameCommands::Choose(fields.Text("setting"), *choice) : GameCommands::Refusal("choice is a number from 0");
 		}
 
+		// Where the mouse would be, from 0 to 1 of the game's picture. Only this program hears of it: the computer's own pointer stays where it is.
+		GameCommands::Refusal Point(const Fields& fields, HostPointerInput& pointer)
+		{
+			const std::optional<float> x = fields.Number("x");
+			const std::optional<float> y = fields.Number("y");
+			if (!x.has_value() || !y.has_value() || *x < 0.0f || *x > 1.0f || *y < 0.0f || *y > 1.0f)
+				return "x and y are 0 to 1";
+			if (GameCommands::Refusal refusal = GameCommands::OnlyInMission())
+				return refusal;
+			return pointer.Move(*x, *y) ? GameCommands::Refusal() : "the game has no pointer now";
+		}
+
+		GameCommands::Refusal Button(const Fields& fields, HostPointerInput& pointer)
+		{
+			using Mode = NativeInput::SelectionMode;
+			const std::string name = fields.Text("name");
+			const std::string edge = fields.Text("do");
+			const std::string selection = fields.Text("selection");
+			if ((name != "primary" && name != "secondary") || (edge != "click" && edge != "press" && edge != "release"))
+				return "name=primary or secondary, do=click, press or release";
+			if (!selection.empty() && selection != "replace" && selection != "toggle" && selection != "type")
+				return "selection=replace, toggle or type";
+			if (GameCommands::Refusal refusal = GameCommands::OnlyInMission())
+				return refusal;
+			const auto button = name == "primary" ? HostPointerInput::Button::Primary : HostPointerInput::Button::Secondary;
+			const Mode mode = selection == "toggle" ? Mode::Toggle : selection == "type" ? Mode::SameType : Mode::Replace;
+			if (edge != "release")
+				pointer.Press(button, mode);
+			if (edge != "press")
+				pointer.Release(button, mode);
+			// Shift is let go with the button.
+			if (edge != "press" && mode == Mode::Toggle)
+				MissionHud::Process().EndRoute();
+			return {};
+		}
+
 		struct Command
 		{
 			std::string_view path;
-			GameCommands::Refusal (*run)(const Fields& fields);
+			GameCommands::Refusal (*run)(const Fields& fields, HostPointerInput& pointer);
 		};
 		constexpr std::array Commands{
-			Command{"/profile", [](const Fields& fields) { return GameCommands::UseProfile(fields.Text("name")); }},
-			Command{"/level", [](const Fields& fields) { return GameCommands::OpenLevel(fields.Text("name")); }},
-			Command{"/go-on", [](const Fields& fields) { return GameCommands::GoOn(fields.Text("past")); }},
-			Command{"/pause", [](const Fields&) { return GameCommands::Pause(); }},
-			Command{"/item", [](const Fields& fields) { return GameCommands::OpenItem(fields.Text("name")); }},
-			Command{"/back", [](const Fields&) { return GameCommands::Back(); }},
-			Command{"/save", [](const Fields&) { return GameCommands::Save(); }},
-			Command{"/load", [](const Fields&) { return GameCommands::Load(); }},
-			Command{"/select", [](const Fields& fields) { return GameCommands::Select(fields.Text("units")); }},
-			Command{"/camera", &LookAt},
-			Command{"/setting", &Choose},
+			Command{"/profile", [](const Fields& fields, HostPointerInput&) { return GameCommands::UseProfile(fields.Text("name")); }},
+			Command{"/level", [](const Fields& fields, HostPointerInput&) { return GameCommands::OpenLevel(fields.Text("name")); }},
+			Command{"/go-on", [](const Fields& fields, HostPointerInput&) { return GameCommands::GoOn(fields.Text("past")); }},
+			Command{"/pause", [](const Fields&, HostPointerInput&) { return GameCommands::Pause(); }},
+			Command{"/item", [](const Fields& fields, HostPointerInput&) { return GameCommands::OpenItem(fields.Text("name")); }},
+			Command{"/back", [](const Fields&, HostPointerInput&) { return GameCommands::Back(); }},
+			Command{"/save", [](const Fields&, HostPointerInput&) { return GameCommands::Save(); }},
+			Command{"/load", [](const Fields&, HostPointerInput&) { return GameCommands::Load(); }},
+			Command{"/select", [](const Fields& fields, HostPointerInput&) { return GameCommands::Select(fields.Text("units")); }},
+			Command{"/order", [](const Fields& fields, HostPointerInput&) { return GameCommands::Order(fields.Text("name")); }},
+			Command{"/group", [](const Fields& fields, HostPointerInput&) { return GameCommands::Group(fields.Count("number").value_or(0), fields.Text("do")); }},
+			Command{"/point", &Point},
+			Command{"/button", &Button},
+			Command{"/camera", [](const Fields& fields, HostPointerInput&) { return LookAt(fields); }},
+			Command{"/setting", [](const Fields& fields, HostPointerInput&) { return Choose(fields); }},
 		};
 
 		Response Refused(const std::string& why)
@@ -292,7 +335,7 @@ namespace AVPE
 			if (LoadPace::Process().IsStarting())
 				return Refused("the game shows: starting");
 			const auto done = std::make_shared<Awaited<GameCommands::Refusal>>();
-			m_host.in_the_game([done, run = command.run, fields] { done->Give(run(fields)); });
+			m_host.in_the_game([done, run = command.run, fields, pointer = m_host.pointer] { done->Give(run(fields, pointer())); });
 			const std::optional<GameCommands::Refusal> refusal = done->Wait(LongestCommand);
 			if (!refusal.has_value())
 				return Response::json(202, "Accepted", "{\"waits\":true}");

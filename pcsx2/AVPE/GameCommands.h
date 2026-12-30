@@ -4,6 +4,7 @@
 
 #include "common/Pcsx2Defs.h"
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,6 +46,9 @@ namespace AVPE
 		{
 			std::string name;
 			float health = 0.0f;
+			// In the world, as LookAt takes it.
+			float x = 0.0f;
+			float y = 0.0f;
 		};
 
 		struct State
@@ -66,6 +70,8 @@ namespace AVPE
 			float camera_x = 0.0f;
 			float camera_y = 0.0f;
 			std::vector<Unit> selected;
+			// How many units each group has.
+			std::array<size_t, 4> groups{};
 
 			// Quick saves and loads.
 			bool save_busy = false;
@@ -100,6 +106,12 @@ namespace AVPE
 
 		// "army", "screen" for those in the picture, or "none".
 		static Refusal Select(std::string_view which);
+		// One of the bar's orders by its name in KeyBindings, such as "Attack". Where it needs a place, the next click gives it.
+		static Refusal Order(std::string_view name);
+		// Group 1 to 4: "recall", "assign" the selected units, or "add" them.
+		static Refusal Group(u32 number, std::string_view what);
+		// Before a point or a click, which would do something else in a menu.
+		static Refusal OnlyInMission();
 		static Refusal LookAt(float x, float y);
 		// "base" or "battle", the last one.
 		static Refusal LookAt(std::string_view what);

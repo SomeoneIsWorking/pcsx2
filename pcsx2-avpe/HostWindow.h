@@ -47,6 +47,8 @@ namespace AVPE
 		void StepInput();
 		// Any thread: done on the game's thread among the player's keys, in their order.
 		void Do(std::function<void()> work);
+		// The game's thread: what the mouse does in the game.
+		HostPointerInput& Pointer() { return m_pointer_input; }
 
 	public Q_SLOTS:
 		std::optional<WindowInfo> AcquireRenderWindow(

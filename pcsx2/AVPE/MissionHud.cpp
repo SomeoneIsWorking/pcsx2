@@ -371,6 +371,15 @@ namespace AVPE
 		return action.has_value() || letter;
 	}
 
+	bool MissionHud::Order(const HudCommand command)
+	{
+		const View view = Capture();
+		if (!view.model.shown || view.shop.open || !MissionHudLayout::Offers(view.model, command))
+			return false;
+		Choose(command, view);
+		return true;
+	}
+
 	bool MissionHud::AddToGroup(const u32 group) const
 	{
 		const View view = Capture();

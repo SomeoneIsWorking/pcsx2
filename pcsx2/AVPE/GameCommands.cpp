@@ -2,8 +2,10 @@
 
 #include "AVPE/GameCommands.h"
 
+#include "AVPE/DrawnPlaces.h"
 #include "AVPE/EECallShuttle.h"
 #include "AVPE/GuestSymbols.h"
+#include "AVPE/KeyBindings.h"
 #include "AVPE/LoadPace.h"
 #include "AVPE/MissionHud.h"
 #include "AVPE/MissionHudModel.h"
@@ -224,8 +226,13 @@ namespace AVPE
 			}
 			const MissionHudModel model = MissionHudModel::Read(read);
 			state.credits = model.credits;
+			std::ranges::transform(model.groups, state.groups.begin(), &std::vector<u32>::size);
 			for (const MissionHudUnit& unit : model.units)
-				state.selected.push_back({.name = MissionHudModel::ReadUnitName(read, unit.object), .health = unit.health});
+			{
+				Unit& seen = state.selected.emplace_back(Unit{.name = MissionHudModel::ReadUnitName(read, unit.object), .health = unit.health});
+				ReadFloat(read, unit.object + DrawnPlaces::PlaceOffset, &seen.x);
+				ReadFloat(read, unit.object + DrawnPlaces::PlaceOffset + 4, &seen.y);
+			}
 		}
 
 		const QuickSave& saves = QuickSave::Process();
@@ -247,8 +254,10 @@ namespace AVPE
 		json += fmt::format(R"(]}},"time":{},"won":{},"over":{},"credits":{},"camera":[{},{}],"selected":[)", number(time), won, over,
 			number(credits), number(camera_x), number(camera_y));
 		for (const Unit& unit : selected)
-			json += fmt::format(R"({}{{"name":{},"health":{}}})", &unit == selected.data() ? "" : ",", json_quote(unit.name), number(unit.health));
-		json += fmt::format(R"(],"saves":{{"busy":{},"saved":{},"loaded":{},"failed":{}}},"recorded":{:.3f},"settings":{{)", save_busy, saved, loaded, failed,
+			json += fmt::format(R"({}{{"name":{},"health":{},"at":[{},{}]}})", &unit == selected.data() ? "" : ",", json_quote(unit.name),
+				number(unit.health), number(unit.x), number(unit.y));
+		json += fmt::format(R"(],"groups":[{},{},{},{}])", groups[0], groups[1], groups[2], groups[3]);
+		json += fmt::format(R"(,"saves":{{"busy":{},"saved":{},"loaded":{},"failed":{}}},"recorded":{:.3f},"settings":{{)", save_busy, saved, loaded, failed,
 			recorded);
 		for (size_t index = 0; index < PlayerSettings::Count; index++)
 		{
@@ -414,6 +423,39 @@ namespace AVPE
 		if (which == "screen")
 			return MissionHud::Process().SelectOnScreen() ? Refusal() : "the bar is not there";
 		return "army, screen or none";
+	}
+
+	Refusal GameCommands::OnlyInMission()
+	{
+		const Screen screen = Now();
+		return screen == Screen::Mission ? Refusal() : NotFrom(screen);
+	}
+
+	Refusal GameCommands::Order(const std::string_view name)
+	{
+		if (Refusal refusal = OnlyInMission())
+			return refusal;
+		for (const HudCommandInfo& order : MissionHudLayout::Commands())
+		{
+			if (KeyBindings::NameOf(KeyBindings::For(order.command)) == name)
+				return MissionHud::Process().Order(order.command) ? Refusal() : "the bar does not offer it now";
+		}
+		return "there is no such order";
+	}
+
+	Refusal GameCommands::Group(const u32 number, const std::string_view what)
+	{
+		if (Refusal refusal = OnlyInMission())
+			return refusal;
+		if (number < 1 || number > NativeUnitCommands::GroupHotkeys.size())
+			return "number is 1 to 4";
+		const u32 group = number - 1;
+		if (what == "add")
+			return MissionHud::Process().AddToGroup(group) ? Refusal() : "the bar is not there";
+		if (what != "recall" && what != "assign")
+			return "recall, assign or add";
+		NativeUnitCommands& commands = NativeUnitCommands::Process();
+		return (what == "recall" ? commands.RecallGroup(group) : commands.AssignGroup(group)) ? Refusal() : "too many orders wait";
 	}
 
 	Refusal GameCommands::LookAt(const float x, const float y)
