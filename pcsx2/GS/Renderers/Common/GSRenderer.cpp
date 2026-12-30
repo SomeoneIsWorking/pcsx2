@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/FilmEdges.h"
 #include "AVPE/StartScene.h"
 #include "AVPE/SvgArt.h"
 #include "AVPE/LoadPace.h"
@@ -221,6 +222,8 @@ bool GSRenderer::Merge(int field)
 		}
 
 		dst[i] += GSVector4(0.0f, interlace_offset, 0.0f, interlace_offset);
+		if (interlace_offset > 0.0f && AVPE::NativeWideView::Process().IsFilm())
+			AVPE::FilmEdges::HoldFirstLine(src_gs_read[i], dst[i], interlace_offset);
 	}
 
 	if (feedback_merge && tex[2])

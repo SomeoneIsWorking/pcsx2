@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/FilmEdges.h"
 #include "AVPE/LeafEdges.h"
+#include "AVPE/NativeWideView.h"
 #include "AVPE/PlayerSettings.h"
 #include "AVPE/WorldLightDraws.h"
 #include "AVPE/WorldTextureCache.h"
@@ -2775,6 +2777,8 @@ void GSRendererHW::Draw()
 	m_cached_ctx.TEST = context->TEST;
 	m_cached_ctx.FRAME = context->FRAME;
 	m_cached_ctx.ZBUF = context->ZBUF;
+	if (PRIM->TME && m_vt.m_primclass == GS_SPRITE_CLASS && AVPE::NativeWideView::Process().IsFilm())
+		AVPE::FilmEdges::StayInside(m_cached_ctx.CLAMP, m_vt.m_max.t);
 
 	if (IsBadFrame())
 	{

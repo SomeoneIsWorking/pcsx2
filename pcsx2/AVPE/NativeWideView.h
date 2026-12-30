@@ -72,6 +72,7 @@ namespace AVPE
 		float Present(float window_shape);
 		// Any thread. Films are drawn for 4:3 and stay so.
 		void SetFilm(bool playing) { m_film.store(playing, std::memory_order_relaxed); }
+		bool IsFilm() const { return m_film.load(std::memory_order_relaxed); }
 
 		// EE thread.
 		void EndFrame(const Guest& guest);
