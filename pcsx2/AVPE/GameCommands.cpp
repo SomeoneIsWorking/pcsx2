@@ -248,7 +248,8 @@ namespace AVPE
 			number(credits), number(camera_x), number(camera_y));
 		for (const Unit& unit : selected)
 			json += fmt::format(R"({}{{"name":{},"health":{}}})", &unit == selected.data() ? "" : ",", json_quote(unit.name), number(unit.health));
-		json += fmt::format(R"(],"saves":{{"busy":{},"saved":{},"loaded":{},"failed":{}}},"settings":{{)", save_busy, saved, loaded, failed);
+		json += fmt::format(R"(],"saves":{{"busy":{},"saved":{},"loaded":{},"failed":{}}},"recorded":{:.3f},"settings":{{)", save_busy, saved, loaded, failed,
+			recorded);
 		for (size_t index = 0; index < PlayerSettings::Count; index++)
 		{
 			const auto setting = static_cast<PlayerSetting>(index);

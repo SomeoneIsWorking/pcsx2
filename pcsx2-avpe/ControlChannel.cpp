@@ -1,6 +1,7 @@
 // The way for the port's own checks and agents to give the running game commands. Fork-local; not for upstream PCSX2.
 #include "pcsx2-avpe/ControlChannel.h"
 
+#include "AVPE/ClipRecorder.h"
 #include "AVPE/FinishedPicture.h"
 #include "AVPE/GameCommands.h"
 #include "AVPE/LoadPace.h"
@@ -8,6 +9,9 @@
 
 #include "common/Image.h"
 
+#include "fmt/format.h"
+
+#include <lucent/clip.h>
 #include <lucent/http.h>
 #include <lucent/log.h>
 #include <lucent/text.h>
@@ -157,12 +161,41 @@ namespace AVPE
 			return Response::json(409, "Conflict", "{\"refused\":" + lucent::text::json_quote(why) + "}");
 		}
 
-		std::string StateWithoutTheGame()
+		GameCommands::State StateWithoutTheGame()
 		{
 			GameCommands::State state;
 			if (!LoadPace::Process().IsStarting())
 				state.screen = GameCommands::Screen::Loading;
-			return state.Json();
+			return state;
+		}
+
+		Response Answered(GameCommands::State state)
+		{
+			state.recorded = ClipRecorder::Process().Kept().seconds;
+			return Response::json(200, "OK", state.Json());
+		}
+
+		Response Record(const Fields& fields)
+		{
+			const std::string on = fields.Text("on");
+			if (on == "0")
+				ClipRecorder::Process().Stop();
+			else if (on != "1")
+				return Refused("on=1 or on=0");
+			else if (!ClipRecorder::Process().Start())
+				return Refused("the window's picture cannot be read");
+			return Response::json(200, "OK", "{}");
+		}
+
+		// The recording goes on.
+		Response WriteClip(const Fields& fields)
+		{
+			const lucent::clip::Clip clip = ClipRecorder::Process().Kept();
+			std::string error;
+			if (!lucent::clip::write_avi(clip, ClipRecorder::Rate, std::filesystem::path(fields.Text("file")), error))
+				return Refused(error);
+			return Response::json(200, "OK", fmt::format(R"({{"seconds":{:.3f},"pictures":{},"width":{},"height":{},"bytes":{}}})", clip.seconds,
+				clip.frames.size(), clip.width, clip.height, clip.bytes()));
 		}
 	} // namespace
 
@@ -216,10 +249,10 @@ namespace AVPE
 		{
 			// Nothing of the game's runs before its start is over, and a command would only wait there.
 			if (LoadPace::Process().IsStarting())
-				return Response::json(200, "OK", StateWithoutTheGame());
-			const auto state = std::make_shared<Awaited<std::string>>();
-			m_host.in_the_game([state] { state->Give(GameCommands::See().Json()); });
-			return Response::json(200, "OK", state->Wait(LongestCommand).value_or(StateWithoutTheGame()));
+				return Answered(StateWithoutTheGame());
+			const auto state = std::make_shared<Awaited<GameCommands::State>>();
+			m_host.in_the_game([state] { state->Give(GameCommands::See()); });
+			return Answered(state->Wait(LongestCommand).value_or(StateWithoutTheGame()));
 		}
 		if (request.method == "GET" && path == "/picture")
 		{
@@ -245,6 +278,10 @@ namespace AVPE
 			m_host.quit();
 			return Response::json(202, "Accepted", "{}");
 		}
+		if (path == "/record")
+			return Record(Fields(request));
+		if (path == "/clip")
+			return WriteClip(Fields(request));
 		for (const Command& command : Commands)
 		{
 			if (command.path != path)

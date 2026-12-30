@@ -4,6 +4,7 @@
 #pragma once
 
 #include "AVPE/PreparedPipelines.h"
+#include "AVPE/SmallPictureVK.h"
 #include "GS/Renderers/Common/GSDevice.h"
 #include "GS/GSVector.h"
 #include "GS/Renderers/Vulkan/GSTextureVK.h"
@@ -497,6 +498,9 @@ private:
 	std::array<VkPipeline, static_cast<size_t>(AVPE::WorldPass::Count)> m_world_pipelines = {};
 	bool CompileWorldPass(AVPE::WorldPass pass);
 	void DestroyWorldPasses();
+
+	// AVP:E: the last seconds are kept as a small film.
+	AVPE::SmallPictureVK m_small_picture;
 
 	// AVP:E: pipelines built before they are needed.
 	AVPE::PreparedPipelines m_prepared_pipelines;

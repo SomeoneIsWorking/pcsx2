@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "AVPE/ClipRecorder.h"
 #include "AVPE/FinishedPicture.h"
 #include "AVPE/StartScene.h"
 #include "GS/GS.h"
@@ -2549,6 +2550,8 @@ void GSDeviceVK::EndPresent()
 		copy = GSDownloadTextureVK::Create(whole.z, whole.w, shown->GetFormat());
 	if (copy)
 		copy->CopyFromTexture(whole, shown, whole, 0, true);
+	if (AVPE::ClipRecorder::Process().IsOn())
+		m_small_picture.Take(*shown);
 	shown->TransitionToLayout(cmdbuffer, GSTextureVK::Layout::PresentSrc);
 	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
 
@@ -4842,6 +4845,7 @@ void GSDeviceVK::DestroyResources()
 {
 	StopPreparedPipelines();
 	DestroyWorldPasses();
+	m_small_picture.Destroy();
 	if (m_tfx_ubo_descriptor_set != VK_NULL_HANDLE)
 		FreePersistentDescriptorSet(m_tfx_ubo_descriptor_set);
 

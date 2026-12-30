@@ -196,6 +196,7 @@ set(pcsx2Sources
 	AVPE/TextureMaker.cpp
 	AVPE/BackgroundThread.cpp
 	AVPE/FinishedPicture.cpp
+	AVPE/ClipRecorder.cpp
 	AVPE/PreparedPipelines.cpp
 	AVPE/WorldCamera.cpp
 	AVPE/DecorFog.cpp
@@ -764,6 +765,7 @@ endif()
 
 if(USE_VULKAN)
 	list(APPEND pcsx2GSSources
+		AVPE/SmallPictureVK.cpp
 		GS/Renderers/Vulkan/GSDeviceVK.cpp
 		GS/Renderers/Vulkan/GSDeviceVKWorld.cpp
 		GS/Renderers/Vulkan/GSDeviceVKPrepared.cpp

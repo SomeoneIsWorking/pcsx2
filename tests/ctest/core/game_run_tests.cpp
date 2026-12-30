@@ -22,12 +22,14 @@
 // AVPE_TEST_LOOK=1 puts light and soft mist on the world, which only Vulkan can. Without 0 plants are as light as their ground.
 // AVPE_TEST_PLAYER=1 has the filter, the smooth edges and the finer textures that a player who chose nothing has.
 // AVPE_TEST_SPEED=1 keeps to the game's own speed; else ten times that, where the computer can.
+// AVPE_TEST_RECORD=1 keeps the last seconds from the place on and writes them at the end, as last-seconds.avi: what that costs.
 // AVPE_TEST_WINDOW=1 shows it in a window on a Mac, at the resolution and with the look that the program has there by itself.
 // What it makes goes to the working directory.
 
 #include "TestWindow.h"
 #include "WholeConsole.h"
 
+#include "pcsx2/AVPE/ClipRecorder.h"
 #include "pcsx2/AVPE/DecorFog.h"
 #include "pcsx2/AVPE/FramePace.h"
 #include "pcsx2/AVPE/GameCommands.h"
@@ -47,6 +49,8 @@
 
 #include "common/HostSys.h"
 #include "common/Threading.h"
+
+#include <lucent/clip.h>
 
 #include <gtest/gtest.h>
 
@@ -267,6 +271,7 @@ TEST(GameRun, FromOnePlaceOn)
 	constexpr u32 BattleEvery = 150;
 	const u32 frames = static_cast<u32>(std::strtoul(ValueOf("AVPE_TEST_FRAMES", "1800").c_str(), nullptr, 10));
 	const bool battles = Is("AVPE_TEST_BATTLES", "1");
+	const bool records = Is("AVPE_TEST_RECORD", "1");
 	Way way;
 	u32 arrived = 0;
 	FrameTimes times;
@@ -341,6 +346,8 @@ TEST(GameRun, FromOnePlaceOn)
 			arrived = frame;
 			std::printf("way %u: %s\narrived at frame %u\n", frame, times.Second().c_str(), frame);
 			WholeConsole::TakePicture(std::filesystem::absolute("arrived.png"));
+			if (records)
+				EXPECT_TRUE(AVPE::ClipRecorder::Process().Start());
 			return true;
 		}
 		const u32 here = frame - arrived;
@@ -357,6 +364,11 @@ TEST(GameRun, FromOnePlaceOn)
 		return here < frames;
 	};
 	EXPECT_EQ(WholeConsole::Play(run), "");
+	if (records)
+	{
+		std::string error;
+		EXPECT_TRUE(lucent::clip::write_avi(AVPE::ClipRecorder::Process().Kept(), AVPE::ClipRecorder::Rate, "last-seconds.avi", error)) << error;
+	}
 #ifdef __APPLE__
 	TestWindow::Close();
 #endif

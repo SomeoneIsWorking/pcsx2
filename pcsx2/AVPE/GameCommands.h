@@ -73,6 +73,9 @@ namespace AVPE
 			u32 loaded = 0;
 			u32 failed = 0;
 
+			// Seconds that ClipRecorder has.
+			double recorded = 0.0;
+
 			std::string Json() const;
 		};
 		static State See();

@@ -55,6 +55,7 @@ add_pcsx2_test(core_test
 	avpe_native_cdvd_completion_tests.cpp
 	avpe_native_bios_trace_tests.cpp
 	avpe_native_window_tests.cpp
+	avpe_clip_recorder_tests.cpp
 	avpe_runtime_config_tests.cpp
 	avpe_game_disc_files_tests.cpp
 	avpe_native_asset_store_tests.cpp
