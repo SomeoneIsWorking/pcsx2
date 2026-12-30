@@ -4,6 +4,7 @@
 #include "pcsx2-avpe/HostInputRouter.h"
 #include "pcsx2-avpe/HostPointerInput.h"
 #include "pcsx2-avpe/InputQueue.h"
+#include "pcsx2-avpe/MouseHold.h"
 #include "pcsx2-avpe/Opening.h"
 
 #include "AVPE/GameCursor.h"
@@ -54,7 +55,7 @@ namespace AVPE
 		// The game's thread: what the mouse does in the game.
 		HostPointerInput& Pointer() { return m_pointer_input; }
 		// Any thread: a key for each letter, as if the keyboard of this window had been typed on.
-		void Type(std::string text);
+		void Type(const std::string& text);
 
 	public Q_SLOTS:
 		std::optional<WindowInfo> AcquireRenderWindow(
@@ -105,9 +106,7 @@ namespace AVPE
 		bool m_types = false;
 		bool m_cursor_hidden = false;
 		qreal m_cursor_scale = 0.0;
-#ifdef _WIN32
-		bool m_cursor_stays = false;
-#endif
+		MouseHold m_mouse_hold;
 		QTimer m_input_timer;
 		bool m_closing = false;
 	};

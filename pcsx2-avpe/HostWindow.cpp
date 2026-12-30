@@ -40,10 +40,6 @@
 
 #include <utility>
 
-#ifdef _WIN32
-#include "common/RedtapeWindows.h"
-#endif
-
 namespace AVPE
 {
 	HostWindow* g_host_window = nullptr;
@@ -188,7 +184,7 @@ namespace AVPE
 			release();
 	}
 
-	void HostWindow::Type(std::string text)
+	void HostWindow::Type(const std::string& text)
 	{
 		QMetaObject::invokeMethod(this, [this, text = QString::fromStdString(text)] {
 			for (const QChar letter : text)
@@ -235,16 +231,10 @@ namespace AVPE
 		const bool types = ProblemReport::Process().IsOpen();
 		if (std::exchange(m_types, types) != types)
 			QGuiApplication::inputMethod()->update(Qt::ImEnabled);
-#ifdef _WIN32
-		// With a second screen beside this one the cursor would run past the edge that scrolls. Windows forgets this by itself, with
-		// each change of the active window for one.
-		const bool stays = isFullScreen() && isActiveWindow() && !controller;
-		if (RECT window; stays && GetWindowRect(reinterpret_cast<HWND>(winId()), &window))
-			ClipCursor(&window);
-		else if (m_cursor_stays)
-			ClipCursor(nullptr);
-		m_cursor_stays = stays;
-#endif
+		if (isFullScreen() && isActiveWindow() && !controller)
+			m_mouse_hold.Keep(*windowHandle(), *m_surface);
+		else
+			m_mouse_hold.LetGo();
 		const std::shared_ptr<const GameCursor::Picture> picture = controller || types ? nullptr : GameCursor::Process().Shown();
 		// It changes when the window goes to a screen with another scale.
 		const qreal scale = m_surface->devicePixelRatio();
@@ -331,6 +321,7 @@ namespace AVPE
 #ifdef __APPLE__
 		StartingSign::Hide();
 #endif
+		m_mouse_hold.LetGo();
 		takeCentralWidget();
 		m_surface_container->deleteLater();
 		m_surface_container = nullptr;
@@ -462,7 +453,7 @@ namespace AVPE
 				// Another window has the keyboard now, and hears of the key that goes up.
 				m_input_queue.Add([this] { m_input_router.LetGo(); });
 			}
-			if (watched == m_surface && event->type() == QEvent::Leave)
+			if (watched == m_surface && event->type() == QEvent::Leave && !(MouseHold::PutsBack && m_mouse_hold.IsHeld()))
 			{
 				MissionHud::Process().SeeHand(std::nullopt, false);
 				m_input_queue.Add([this] {

@@ -45,6 +45,8 @@ add_executable(avpe
 	HostWindow.cpp
 	HostWindow.h
 	Main.cpp
+	MouseHold.cpp
+	MouseHold.h
 	NativeWindow.cpp
 	NativeWindow.h
 	Opening.h
@@ -78,7 +80,15 @@ target_link_libraries(avpe PRIVATE
 	Qt6::Widgets
 )
 if(NOT WIN32 AND NOT APPLE)
-	target_link_libraries(avpe PRIVATE Qt6::GuiPrivate)
+	find_package(Qt6 COMPONENTS WaylandClient WaylandScannerTools REQUIRED)
+	find_package(WaylandScanner REQUIRED)
+	# C, which the program's precompiled header is not for.
+	add_library(avpe-pointer-constraints STATIC)
+	qt6_generate_wayland_protocol_client_sources(avpe-pointer-constraints
+		FILES "${CMAKE_CURRENT_SOURCE_DIR}/linux/pointer-constraints-unstable-v1.xml")
+	target_include_directories(avpe-pointer-constraints PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
+	target_link_libraries(avpe-pointer-constraints PUBLIC Qt6::WaylandClient)
+	target_link_libraries(avpe PRIVATE Qt6::GuiPrivate avpe-pointer-constraints X11::X11)
 endif()
 if(WIN32)
 	target_sources(avpe PRIVATE windows/avpe.manifest windows/avpe.rc)
@@ -98,7 +108,7 @@ if(APPLE)
 	pcsx2_resource(avpe "${CMAKE_CURRENT_SOURCE_DIR}/mac/avpe.icns" "${CMAKE_CURRENT_SOURCE_DIR}/mac")
 	target_sources(avpe PRIVATE mac/StartingSign.h mac/StartingSign.mm)
 	set_source_files_properties(mac/StartingSign.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
-	target_link_libraries(avpe PRIVATE "-framework Cocoa" "-framework CoreText")
+	target_link_libraries(avpe PRIVATE "-framework ApplicationServices" "-framework Cocoa" "-framework CoreText")
 endif()
 
 # The console ROM the game runs on, built from source for the console's own processors.
