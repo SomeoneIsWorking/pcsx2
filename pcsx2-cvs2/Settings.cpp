@@ -81,7 +81,7 @@ namespace CVS2::Settings
 		// The keyboard alone: controllers are added as they are connected. It leaves out PCSX2's hotkeys (saved states, speed, pause).
 		Pad::SetDefaultControllerConfig(settings);
 		// The game draws every field whole, a half line lower each second time, so each is shown as it is and none is mixed.
-		settings.SetIntValue("EmuCore/GS", "deinterlace_mode", static_cast<int>(GSInterlaceMode::BobTFF));
+		settings.SetIntValue("EmuCore/GS", "deinterlace_mode", static_cast<int>(GSInterlaceMode::BobBFF));
 		settings.SetIntValue("EmuCore/GS", "TVShader", static_cast<int>(PresentShader::EVEN_PIXELS));
 		if (!settings.ContainsValue("UI", FullscreenKey))
 			settings.SetBoolValue("UI", FullscreenKey, true);
