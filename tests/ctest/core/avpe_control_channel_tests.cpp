@@ -22,7 +22,7 @@ TEST(ControlChannel, WithoutTheKeyOfThisRunNothingIsDone)
 	const std::string file = (folder / "control.json").string();
 	std::atomic_int quits = 0;
 	std::optional<AVPE::ControlChannel> channel;
-	channel.emplace(AVPE::ControlChannel::Host{.in_the_game = [](const std::function<void()>&) { ADD_FAILURE() << "the game was asked"; }, .quit = [&quits] { quits++; }});
+	channel.emplace().Use(AVPE::ControlChannel::Host{.in_the_game = [](const std::function<void()>&) { ADD_FAILURE() << "the game was asked"; }, .quit = [&quits] { quits++; }});
 	ASSERT_TRUE(channel->Open(file));
 #ifndef _WIN32
 	EXPECT_EQ(std::filesystem::status(file).permissions(), std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);

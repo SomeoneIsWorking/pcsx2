@@ -9,6 +9,11 @@
 
 class QApplication;
 
+namespace AVPE
+{
+	class ControlChannel;
+}
+
 namespace AVPE::FirstRun
 {
 	struct Ready
@@ -19,8 +24,8 @@ namespace AVPE::FirstRun
 	};
 
 	// The disc named, or else the one of the last time, where it is still the game's; else the one the player chooses in a window,
-	// which also says what was wrong. Nothing when that window fails.
-	std::optional<Ready> Prepare(QApplication& application, const std::string& named);
+	// which also says what was wrong. Nothing when that window fails. Commands reach that window through `control`, where there is one.
+	std::optional<Ready> Prepare(QApplication& application, const std::string& named, ControlChannel* control);
 	// Asks in that window, which says why the last one was refused, if it was.
-	std::optional<Ready> Ask(QApplication& application, const DiscRefusal& refusal);
+	std::optional<Ready> Ask(QApplication& application, const DiscRefusal& refusal, ControlChannel* control);
 } // namespace AVPE::FirstRun

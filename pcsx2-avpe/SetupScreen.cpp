@@ -1,6 +1,8 @@
 // The window that asks a player for the game's disc.
 #include "pcsx2-avpe/SetupScreen.h"
 
+#include "pcsx2-avpe/ControlChannel.h"
+
 #include "pcsx2/AVPE/GameDisc.h"
 #include "pcsx2/AVPE/SetupLook.h"
 #include "pcsx2/Config.h"
@@ -23,6 +25,7 @@
 #include <filesystem>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string_view>
 #include <thread>
@@ -45,6 +48,68 @@ namespace AVPE::SetupScreen
 			std::string disc;
 			std::optional<setup_ui::Session> session;
 			std::optional<setup_ui::View> view;
+		};
+
+		// Lets commands give the window a file, for as long as it is open.
+		class Hatch
+		{
+		public:
+			explicit Hatch(ControlChannel* const control)
+				: m_control(control)
+			{
+				if (control == nullptr)
+					return;
+				control->Use(ControlChannel::Setup{
+					.give = [this](std::string file) {
+						std::lock_guard lock(m_mutex);
+						m_waiting = std::move(file);
+						m_refused.clear(); },
+					.refused = [this] {
+						std::lock_guard lock(m_mutex);
+						return m_refused; },
+					.quit = [] {
+						SDL_Event event{};
+						event.type = SDL_EVENT_QUIT;
+						SDL_PushEvent(&event); },
+				});
+			}
+			~Hatch()
+			{
+				if (m_control != nullptr)
+					m_control->UseNone();
+			}
+			Hatch(const Hatch&) = delete;
+			Hatch& operator=(const Hatch&) = delete;
+
+			// Drops the file that waits on the window, whose next frame takes it as the desktop's.
+			void Drop()
+			{
+				std::lock_guard lock(m_mutex);
+				if (!m_waiting.has_value())
+					return;
+				// SDL reads the name until that frame is over.
+				m_dropped = *std::exchange(m_waiting, std::nullopt);
+				for (const SDL_EventType type : {SDL_EVENT_DROP_BEGIN, SDL_EVENT_DROP_FILE, SDL_EVENT_DROP_COMPLETE})
+				{
+					SDL_Event event{};
+					event.type = type;
+					event.drop.data = type == SDL_EVENT_DROP_FILE ? m_dropped.c_str() : nullptr;
+					SDL_PushEvent(&event);
+				}
+			}
+			void Tell(const std::string& refused)
+			{
+				std::lock_guard lock(m_mutex);
+				if (!m_waiting.has_value())
+					m_refused = refused;
+			}
+
+		private:
+			ControlChannel* const m_control;
+			std::mutex m_mutex;
+			std::optional<std::string> m_waiting;
+			std::string m_dropped;
+			std::string m_refused;
 		};
 
 		std::filesystem::path NativePath(const QString& name)
@@ -221,7 +286,7 @@ namespace AVPE::SetupScreen
 		s_drawn_ahead = DrawLook();
 	}
 
-	Answer Ask(QApplication& application, const DiscRefusal& refusal)
+	Answer Ask(QApplication& application, const DiscRefusal& refusal, ControlChannel* const control)
 	{
 		const Common::Timer timer;
 		const auto screen = std::make_shared<Screen>();
@@ -243,6 +308,7 @@ namespace AVPE::SetupScreen
 		view.frame();
 		lucent::info("avpe-setup", "the setup window is open after {:.0f} ms, {:.0f} of them for its look", timer.GetTimeMilliseconds(), dressed);
 
+		Hatch hatch(control);
 		std::unique_ptr<QFileDialog> picker;
 		std::chrono::steady_clock::time_point asked;
 		bool of_qt = qEnvironmentVariableIsSet(OwnFileWindow);
@@ -269,6 +335,8 @@ namespace AVPE::SetupScreen
 			// One chosen or dropped here has only its reason so far.
 			if (refused && session.selection_refused())
 				Show(session, std::exchange(refused, {}));
+			hatch.Tell(session.selection_refused() ? session.message() : std::string());
+			hatch.Drop();
 			view.frame();
 			if (session.status() == setup_ui::Status::Accepted)
 			{

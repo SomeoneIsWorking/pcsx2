@@ -26,19 +26,19 @@ namespace AVPE::FirstRun
 		return refusal;
 	}
 
-	std::optional<Ready> Prepare(QApplication& application, const std::string& named)
+	std::optional<Ready> Prepare(QApplication& application, const std::string& named, ControlChannel* const control)
 	{
 		const DiscToStart found = DiscToStart::Find(
 			named, Settings::Disc(), [](const std::string& disc) { return FileSystem::FileExists(disc.c_str()); }, &WhyNotTheDisc);
 		if (found.disc.empty())
-			return Ask(application, found.refusal);
+			return Ask(application, found.refusal, control);
 		Settings::KeepDisc(found.disc);
 		return Ready{.disc = found.disc};
 	}
 
-	std::optional<Ready> Ask(QApplication& application, const DiscRefusal& refusal)
+	std::optional<Ready> Ask(QApplication& application, const DiscRefusal& refusal, ControlChannel* const control)
 	{
-		SetupScreen::Answer answer = SetupScreen::Ask(application, refusal);
+		SetupScreen::Answer answer = SetupScreen::Ask(application, refusal, control);
 		if (answer.outcome == SetupScreen::Outcome::Dismissed)
 			return Ready{};
 		if (answer.outcome != SetupScreen::Outcome::Chosen)

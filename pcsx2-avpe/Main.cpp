@@ -1,4 +1,5 @@
 // Standalone AVPE frontend. PCSX2 is linked as an emulation-core library.
+#include "pcsx2-avpe/ControlChannel.h"
 #include "pcsx2-avpe/FirstRun.h"
 #include "pcsx2-avpe/Runtime.h"
 #include "pcsx2-avpe/Settings.h"
@@ -184,11 +185,20 @@ int main(int argc, char* argv[])
 		return Refuse(fmt::format("This computer's processor cannot run the game: {}", hardware_error ? hardware_error : "unknown reason"));
 	}
 
+	std::optional<AVPE::ControlChannel> channel;
+	if (!command->control.empty() && !channel.emplace().Open(command->control))
+	{
+		lucent::error("avpe", "the game cannot take commands: {} could not be written, or no port is free", command->control);
+		AVPE::Settings::Shutdown();
+		return EXIT_FAILURE;
+	}
+	AVPE::ControlChannel* const control = channel.has_value() ? &*channel : nullptr;
+
 	// The core asks it for the disc, and it takes a tenth of a second to read.
 	const std::future<void> games = std::async(std::launch::async, &GameDatabase::ensureLoaded);
 	AVPE::SetupScreen::DrawAhead();
 	std::optional<AVPE::FirstRun::Ready> ready = command->unjudged_game.empty() ?
-	                                                 AVPE::FirstRun::Prepare(application, command->game) :
+	                                                 AVPE::FirstRun::Prepare(application, command->game, control) :
 	                                                 AVPE::FirstRun::Ready{.disc = command->unjudged_game};
 	int result = EXIT_SUCCESS;
 	while (ready.has_value() && !ready->disc.empty())
@@ -196,17 +206,9 @@ int main(int argc, char* argv[])
 		command->boot.filename = ready->disc;
 		bool found_no_game;
 		{
-			AVPE::Runtime runtime(application);
+			AVPE::Runtime runtime(application, control);
 			runtime.Start(command->boot, std::move(ready->opening));
-			if (command->control.empty() || runtime.TakeCommands(command->control))
-			{
-				result = application.exec();
-			}
-			else
-			{
-				lucent::error("avpe", "the game cannot take commands: {} could not be written, or no port is free", command->control);
-				result = EXIT_FAILURE;
-			}
+			result = application.exec();
 			runtime.Stop();
 			found_no_game = runtime.FoundNoGame();
 		}
@@ -214,7 +216,8 @@ int main(int argc, char* argv[])
 			break;
 		ready = AVPE::FirstRun::Ask(application,
 			{.reason = fmt::format("{} may be damaged. Choose another copy of the disc.", Path::GetFileName(ready->disc)),
-				.kind = AVPE::DiscRefusal::Kind::NotStarted});
+				.kind = AVPE::DiscRefusal::Kind::NotStarted},
+			control);
 	}
 	AVPE::Settings::Shutdown();
 	if (!ready.has_value())

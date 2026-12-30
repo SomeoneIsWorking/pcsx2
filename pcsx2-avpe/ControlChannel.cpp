@@ -266,12 +266,59 @@ namespace AVPE
 				return Refused(error);
 			return Response::json(200, "OK", fmt::format(R"({{"seconds":{:.3f},"pictures":{},"width":{},"height":{},"bytes":{}}})", clip.seconds, clip.frames.size(), clip.width, clip.height, clip.bytes()));
 		}
+		Response AnswerOfSetup(const Request& request, const ControlChannel::Setup& setup)
+		{
+			const std::string_view path = request.path();
+			if (request.method == "GET" && path == "/state")
+			{
+				GameCommands::State state;
+				state.screen = GameCommands::Screen::Setup;
+				state.disc_refused = setup.refused();
+				return Response::json(200, "OK", state.Json());
+			}
+			if (request.method == "POST" && path == "/disc")
+			{
+				std::string file = Fields(request).Text("file");
+				if (file.empty())
+					return Refused("file=a whole path");
+				setup.give(std::move(file));
+				return Response::json(202, "Accepted", "{}");
+			}
+			if (request.method == "POST" && path == "/quit")
+			{
+				setup.quit();
+				return Response::json(202, "Accepted", "{}");
+			}
+			return Refused("the setup window is open");
+		}
+
+		Response AnswerOfNone(const Request& request)
+		{
+			if (request.method == "GET" && request.path() == "/state")
+				return Response::json(200, "OK", GameCommands::State().Json());
+			return Refused("the game shows: starting");
+		}
 	} // namespace
 
-	ControlChannel::ControlChannel(Host host)
-		: m_host(std::move(host))
+	void ControlChannel::Use(Setup setup)
 	{
+		std::unique_lock lock(m_using);
+		m_side = std::move(setup);
 	}
+
+	void ControlChannel::Use(Host host)
+	{
+		std::unique_lock lock(m_using);
+		m_side = std::move(host);
+	}
+
+	void ControlChannel::UseNone()
+	{
+		std::unique_lock lock(m_using);
+		m_side = std::monostate();
+	}
+
+	ControlChannel::ControlChannel() = default;
 
 	ControlChannel::~ControlChannel()
 	{
@@ -313,14 +360,22 @@ namespace AVPE
 	{
 		if (request.header(KeyHeader) != std::string_view(m_key))
 			return Response::text(403, "Forbidden", "");
+		std::shared_lock lock(m_using);
+		if (const Setup* const setup = std::get_if<Setup>(&m_side))
+			return AnswerOfSetup(request, *setup);
+		const Host* const host = std::get_if<Host>(&m_side);
+		if (host == nullptr)
+			return AnswerOfNone(request);
 		const std::string_view path = request.path();
+		if (request.method == "POST" && path == "/disc")
+			return Refused("the setup window is not open");
 		if (request.method == "GET" && path == "/state")
 		{
 			// Nothing of the game's runs before its start is over, and a command would only wait there.
 			if (LoadPace::Process().IsStarting())
 				return Answered(StateWithoutTheGame());
 			const auto state = std::make_shared<Awaited<GameCommands::State>>();
-			m_host.in_the_game([state] { state->Give(GameCommands::See()); });
+			host->in_the_game([state] { state->Give(GameCommands::See()); });
 			return Answered(state->Wait(LongestCommand).value_or(StateWithoutTheGame()));
 		}
 		if (request.method == "GET" && path == "/picture")
@@ -329,7 +384,7 @@ namespace AVPE
 			if (LoadPace::Process().IsStarting())
 				return Refused("the game shows nothing yet");
 			const auto picture = std::make_shared<Awaited<FinishedPicture::Picture>>();
-			m_host.in_the_game([picture] {
+			host->in_the_game([picture] {
 				MTGS::RunOnGSThread([picture] {
 					FinishedPicture::Process().Ask([picture](FinishedPicture::Picture shown) { picture->Give(std::move(shown)); });
 				});
@@ -347,7 +402,7 @@ namespace AVPE
 			return Response::text(404, "Not Found", "");
 		if (path == "/quit")
 		{
-			m_host.quit();
+			host->quit();
 			return Response::json(202, "Accepted", "{}");
 		}
 		if (path == "/record")
@@ -355,7 +410,7 @@ namespace AVPE
 		if (path == "/clip")
 			return WriteClip(Fields(request));
 		if (path == "/report")
-			return Report(Fields(request), m_host);
+			return Report(Fields(request), *host);
 		for (const Command& command : Commands)
 		{
 			if (command.path != path)
@@ -366,7 +421,7 @@ namespace AVPE
 			if (LoadPace::Process().IsStarting())
 				return Refused("the game shows: starting");
 			const auto done = std::make_shared<Awaited<GameCommands::Refusal>>();
-			m_host.in_the_game([done, run = command.run, fields, pointer = m_host.pointer] {
+			host->in_the_game([done, run = command.run, fields, pointer = host->pointer] {
 				done->Give(ProblemReport::Process().IsOpen() ? GameCommands::Refusal("the form of a report is open") : run(fields, pointer()));
 			});
 			return Answered(done->Wait(LongestCommand));

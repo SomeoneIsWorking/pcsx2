@@ -30,15 +30,14 @@ namespace AVPE
 		Q_OBJECT
 
 	public:
-		explicit Runtime(QApplication& application);
+		// `control` is the way in for the port's own checks and agents, where there is one.
+		Runtime(QApplication& application, ControlChannel* control);
 		~Runtime() override;
 
 		static Runtime* Get();
 		static void RequestApplicationExit(int exit_code);
 
 		void Start(VMBootParameters boot_parameters, Opening opening);
-		// After the start, as a command needs the game's thread: opens the channel for the port's own checks and agents, which this file tells of. Whether it is open.
-		bool TakeCommands(const std::string& file);
 		void Stop();
 		// After it stopped: the console started, but not the game.
 		bool FoundNoGame() const { return m_found_no_game.load(std::memory_order_relaxed); }
@@ -67,7 +66,7 @@ namespace AVPE
 		std::unique_ptr<EmulationThread> m_emulation_thread;
 		std::unique_ptr<HostWindow> m_window;
 		std::unique_ptr<HostTermination> m_termination;
-		std::unique_ptr<ControlChannel> m_control;
+		ControlChannel* const m_control;
 		std::atomic_bool m_found_no_game{false};
 	};
 } // namespace AVPE

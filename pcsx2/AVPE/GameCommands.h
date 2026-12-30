@@ -35,6 +35,8 @@ namespace AVPE
 			Mission,
 			// The message that a mission is won or lost.
 			Over,
+			// Before the game: the window that asks for its disc.
+			Setup,
 		};
 		static std::string_view NameOf(Screen screen);
 
@@ -83,6 +85,8 @@ namespace AVPE
 
 			// Seconds that ClipRecorder has.
 			double recorded = 0.0;
+			// Why the setup window did not take the last disc.
+			std::string disc_refused;
 			ProblemReport::State report;
 
 			std::string Json() const;

@@ -31,10 +31,11 @@ namespace AVPE
 {
 	static Runtime* s_runtime = nullptr;
 
-	Runtime::Runtime(QApplication& application)
+	Runtime::Runtime(QApplication& application, ControlChannel* const control)
 		: m_emulation_thread(std::make_unique<EmulationThread>(application.thread()))
 		, m_window(std::make_unique<HostWindow>(*this))
 		, m_termination(std::make_unique<HostTermination>([this]() { m_window->close(); }))
+		, m_control(control)
 	{
 		pxAssert(!s_runtime);
 		s_runtime = this;
@@ -58,17 +59,6 @@ namespace AVPE
 		QMetaObject::invokeMethod(QCoreApplication::instance(), [exit_code]() { QCoreApplication::exit(exit_code); }, Qt::QueuedConnection);
 	}
 
-	bool Runtime::TakeCommands(const std::string& file)
-	{
-		m_control = std::make_unique<ControlChannel>(ControlChannel::Host{
-			.in_the_game = [this](std::function<void()> work) { m_window->Do(std::move(work)); },
-			.pointer = [this]() -> HostPointerInput& { return m_window->Pointer(); },
-			.type = [this](std::string text) { m_window->Type(std::move(text)); },
-			.quit = [this] { QMetaObject::invokeMethod(m_window.get(), &QWidget::close, Qt::QueuedConnection); },
-		});
-		return m_control->Open(file);
-	}
-
 	void Runtime::Start(VMBootParameters boot_parameters, Opening opening)
 	{
 		const bool fullscreen = boot_parameters.fullscreen.value_or(PlayerSettings::Process().IsOn(PlayerSetting::FullScreen));
@@ -85,11 +75,21 @@ namespace AVPE
 			m_emulation_thread->Post([this]() { m_emulation_thread->RequestShutdown(); });
 		});
 		m_emulation_thread->Start(std::move(boot_parameters));
+		if (m_control == nullptr)
+			return;
+		// Only now, as a command needs the game's thread.
+		m_control->Use(ControlChannel::Host{
+			.in_the_game = [this](std::function<void()> work) { m_window->Do(std::move(work)); },
+			.pointer = [this]() -> HostPointerInput& { return m_window->Pointer(); },
+			.type = [this](std::string text) { m_window->Type(std::move(text)); },
+			.quit = [this] { QMetaObject::invokeMethod(m_window.get(), &QWidget::close, Qt::QueuedConnection); },
+		});
 	}
 
 	void Runtime::Stop()
 	{
-		m_control.reset();
+		if (m_control != nullptr)
+			m_control->UseNone();
 		if (m_emulation_thread)
 			m_emulation_thread->Stop();
 	}
