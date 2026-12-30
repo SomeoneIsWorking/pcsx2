@@ -29,6 +29,7 @@ public:
 	struct
 	{
 		GSVector4i in;
+		GSVector4i wide; // past the sides of `in` for a drawing marked so (CVS2/WideFrame.h), else the same
 		GSVector4i cull;
 		GSVector4i xyof;
 	} scissor;
@@ -43,6 +44,8 @@ public:
 	void Reset();
 
 	void UpdateScissor();
+	// The part of a drawing's rectangle in the frame buffer. One wholly past its side touches the nearest column.
+	GSVector4i InFrameBuffer(const GSVector4i& rect) const;
 
 	GIFRegTEX0 GetSizeFixedTEX0(const GSVector4& st, bool linear, bool mipmap = false) const;
 

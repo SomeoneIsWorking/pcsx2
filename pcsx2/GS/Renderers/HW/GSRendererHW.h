@@ -32,6 +32,11 @@ public:
 	static constexpr int MAX_FRAMEBUFFER_HEIGHT = 1280;
 
 private:
+	// The drawing at hand belongs in the wide picture (CVS2/WidePicture.h).
+	bool m_wide = false;
+	// A plain one over the whole picture that hides what was there: done to the wide picture at once.
+	bool WipeWide(bool no_rt, bool no_ds);
+
 	static constexpr float SSR_UV_TOLERANCE = 1.0f;
 
 	using GSC_Ptr = bool(*)(GSRendererHW& r, int& skip);	// GSC - Get Skip Count

@@ -5572,7 +5572,7 @@ __forceinline void GSState::HandleAutoFlush()
 			tex_rect += GSVector4i::cxpr(0, 0, 0, 1);
 
 		// If the current prim fails the scissor test then we don't need to flush.
-		if (xy_rect.rintersect(m_context->scissor.in).rempty())
+		if (xy_rect.rintersect(m_context->scissor.wide).rempty())
 			return;
 
 		// Get the last texture position from the last draw.
@@ -6086,7 +6086,7 @@ __forceinline void GSState::VertexKick(u32 skip)
 		temp_draw_rect = temp_draw_rect.runion(draw_rect);
 	else
 		temp_draw_rect = draw_rect;
-	temp_draw_rect = temp_draw_rect.rintersect(m_context->scissor.in);
+	temp_draw_rect = m_context->InFrameBuffer(temp_draw_rect);
 
 	constexpr u32 max_vertices = MaxVerticesForPrim(prim);
 	if (max_vertices != 0 && vtx_buff.tail >= max_vertices)
@@ -6248,7 +6248,7 @@ GSState::TextureMinMaxResult GSState::GetTextureMinMax(GIFRegTEX0 TEX0, GIFRegCL
 			// When coordinates are fractional, GS appears to draw to the right/bottom (effectively
 			// taking the ceiling), not to the top/left (taking the floor).
 			const GSVector4i int_rc(m_vt.m_min.p.ceil().xyxy(m_vt.m_max.p.floor()));
-			const GSVector4i scissored_rc(int_rc.rintersect(m_context->scissor.in));
+			const GSVector4i scissored_rc(int_rc.rintersect(m_context->scissor.wide));
 			if (!int_rc.eq(scissored_rc))
 			{
 				const GSVertex* vert_first = &m_vertex->buff[m_index->buff[0]];

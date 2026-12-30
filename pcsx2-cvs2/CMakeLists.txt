@@ -9,6 +9,8 @@ add_executable(cvs2
 	Main.cpp
 	PadHold.cpp
 	PadHold.h
+	Rehearsal.cpp
+	Rehearsal.h
 	Settings.cpp
 	Settings.h
 	../pcsx2-avpe/EmulationThread.cpp

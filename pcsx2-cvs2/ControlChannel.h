@@ -2,7 +2,9 @@
 #pragma once
 
 #include "pcsx2-cvs2/PadHold.h"
+#include "pcsx2-cvs2/Rehearsal.h"
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
@@ -35,13 +37,17 @@ namespace CVS2
 		// Whether it is open.
 		bool Open(const std::string& file);
 		// The game's thread, once a frame.
-		void Step() { m_pads.Step(); }
+		void Step();
 
 	private:
 		lucent::http::Response Answer(const lucent::http::Request& request);
+		// The game's thread. Empty when it began.
+		std::string Rehearse(const std::string& state, const std::string& list, const std::string& record);
 
 		Host m_host;
 		PadHold m_pads;
+		std::unique_ptr<Rehearsal> m_rehearsal;
+		std::atomic_bool m_rehearsing{false};
 		std::string m_key;
 		std::string m_file;
 		std::unique_ptr<lucent::http::Server> m_server;

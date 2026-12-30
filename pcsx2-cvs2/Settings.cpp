@@ -6,6 +6,7 @@
 #include "pcsx2/AVPE/Firmware.h"
 #include "pcsx2/AVPE/PlayerDataFolder.h"
 #include "pcsx2/CVS2/GameIdentity.h"
+#include "pcsx2/CVS2/WideFrame.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/GS/Renderers/Common/GSDevice.h"
 #include "pcsx2/Host.h"
@@ -143,6 +144,7 @@ namespace CVS2::Settings
 
 	void FitResolution(const u32 surface_width, const u32 surface_height)
 	{
+		WideFrame::FitSurface(surface_width, surface_height);
 		// Whole pixels for each of a finer picture's, in the half-line shift of every second field too.
 		const u32 step = std::lcm(2u, static_cast<u32>(cvs2::finer::Scale));
 		const float scale = static_cast<float>(AVPE::RenderScale::ForSurface(surface_width, surface_height, step));

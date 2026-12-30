@@ -6,6 +6,7 @@
 
 #include "pcsx2/AVPE/GameDisc.h"
 #include "pcsx2/CVS2/PictureSwap.h"
+#include "pcsx2/CVS2/WideFrame.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/VMManager.h"
 
@@ -33,6 +34,8 @@ namespace
 		std::string bios;
 		// Of the fighters: "original" or "finer".
 		std::string sprites = "original";
+		// Of the fight: "wide" fills the window, "original" is 4:3.
+		std::string picture = "wide";
 		// For the port's own checks: the file that says how to give the running game commands.
 		std::string control;
 		bool test_config = false;
@@ -41,7 +44,7 @@ namespace
 	void PrintUsage(const char* program)
 	{
 		std::fprintf(stderr,
-			"Usage: %s [-datapath PATH] [-logfile PATH] [-fullscreen|-nofullscreen] [--test-config] [--bios=BIOS] [--sprites=original|finer] DISC\n"
+			"Usage: %s [-datapath PATH] [-logfile PATH] [-fullscreen|-nofullscreen] [--test-config] [--bios=BIOS] [--sprites=original|finer] [--picture=wide|original] DISC\n"
 			"       (for tests: --control=FILE, with -datapath, takes commands as FILE then says)\n",
 			program);
 	}
@@ -51,7 +54,7 @@ namespace
 		CommandLine command;
 		command.boot.fast_boot = true;
 		const std::pair<std::string_view, std::string*> values[] = {
-			{"--bios=", &command.bios}, {"--sprites=", &command.sprites}, {"--control=", &command.control}, {"--game=", &command.boot.filename}};
+			{"--bios=", &command.bios}, {"--sprites=", &command.sprites}, {"--picture=", &command.picture}, {"--control=", &command.control}, {"--game=", &command.boot.filename}};
 		for (int index = 1; index < argc; ++index)
 		{
 			const std::string_view argument(argv[index]);
@@ -81,7 +84,7 @@ namespace
 			else
 				command.boot.filename = Path::ToNativePath(argument);
 		}
-		if (command.sprites != "original" && command.sprites != "finer")
+		if ((command.sprites != "original" && command.sprites != "finer") || (command.picture != "original" && command.picture != "wide"))
 		{
 			PrintUsage(argv[0]);
 			return std::nullopt;
@@ -133,6 +136,7 @@ int main(int argc, char* argv[])
 		else
 		{
 			AVPE::HostControllers::Process().SetPlayers(2);
+			CVS2::WideFrame::TurnOn(command->picture == "wide");
 			if (command->sprites == "finer")
 				CVS2::PictureSwap::Process().Start(CVS2::Settings::CacheFolder(command->data_path));
 			AVPE::Runtime runtime(application);

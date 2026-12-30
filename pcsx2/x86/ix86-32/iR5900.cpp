@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-#include "CVS2/PictureSwap.h"
+#include "CVS2/GameSteps.h"
 #include "Common.h"
 #include "CDVD/CDVD.h"
 #include "DebugTools/Breakpoints.h"
@@ -1696,10 +1696,10 @@ bool encodeMemcheck()
 
 void recompileNextInstruction(bool delayslot, bool swapped_delay_slot)
 {
-	if (!delayslot && CVS2::PictureSwap::IsStep(pc))
+	if (!delayslot && CVS2::GameSteps::Has(pc))
 	{
 		iFlushCall(FLUSH_EVERYTHING | FLUSH_PC);
-		xFastCall((void*)CVS2::PictureSwap::Step, pc);
+		xFastCall((void*)CVS2::GameSteps::Take, pc);
 	}
 
 	if (EmuConfig.EnablePatches)

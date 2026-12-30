@@ -5,6 +5,7 @@
 #include "ImGui/FullscreenUI.h"
 #include "ImGui/ImGuiManager.h"
 #include "GS/Renderers/Common/GSRenderer.h"
+#include "CVS2/WidePicture.h"
 #include "GS/GSCapture.h"
 #include "GS/GSDump.h"
 #include "GS/GSGL.h"
@@ -172,6 +173,10 @@ bool GSRenderer::Merge(int field)
 		mode = ((static_cast<int>(GSConfig.InterlaceMode) - 2) >> 1);
 	}
 
+	// A wide picture has more columns than the game's circuits show.
+	const int more_columns = 2 * CVS2::WidePicture::Process().ShownMargin();
+	const GSVector4 wider(0.0f, 0.0f, static_cast<float>(more_columns), 0.0f);
+
 	for (int i = 0; i < 2; i++)
 	{
 		 const GSPCRTCRegs::PCRTCDisplay& curCircuit = PCRTCDisplays.PCRTCDisplays[i];
@@ -182,10 +187,10 @@ bool GSRenderer::Merge(int field)
 		const GSVector4 scale = GSVector4(tex_scale[i]);
 
 		// dst is the final destination rect with offset on the screen.
-		dst[i] = scale * GSVector4(curCircuit.displayRect);
+		dst[i] = scale * (GSVector4(curCircuit.displayRect) + wider);
 
 		// src_gs_read is the size which we're really reading from GS memory.
-		src_gs_read[i] = ((GSVector4(curCircuit.framebufferRect) + GSVector4(0, y_offset[i], 0, y_offset[i])) * scale) / GSVector4(tex[i]->GetSize()).xyxy();
+		src_gs_read[i] = ((GSVector4(curCircuit.framebufferRect) + wider + GSVector4(0, y_offset[i], 0, y_offset[i])) * scale) / GSVector4(tex[i]->GetSize()).xyxy();
 
 		float interlace_offset = 0.0f;
 		if (isReallyInterlaced() && m_regs->SMODE2.FFMD && !is_bob && !GSConfig.DisableInterlaceOffset && GSConfig.InterlaceMode != GSInterlaceMode::Off)
@@ -223,7 +228,7 @@ bool GSRenderer::Merge(int field)
 	}
 
 	const GSVector2i resolution = PCRTCDisplays.GetResolution();
-	fs = GSVector2i(static_cast<int>(static_cast<float>(resolution.x) * GetUpscaleMultiplier()),
+	fs = GSVector2i(static_cast<int>(static_cast<float>(resolution.x + more_columns) * GetUpscaleMultiplier()),
 		static_cast<int>(static_cast<float>(resolution.y) * GetUpscaleMultiplier()));
 
 	m_real_size = GSVector2i(fs.x, fs.y);
@@ -342,6 +347,8 @@ static GSVector4 CalculateDrawDstRect(s32 window_width, s32 window_height, const
 	{
 		targetAr = 10.0f / 7.0f;
 	}
+
+	targetAr *= CVS2::WidePicture::Process().Widening();
 
 	const float crop_adjust = (static_cast<float>(src_rect.width()) / static_cast<float>(src_size.x)) /
 		(static_cast<float>(src_rect.height()) / static_cast<float>(src_size.y));
@@ -1056,7 +1063,7 @@ bool GSRenderer::SaveSnapshotToMemory(u32 window_width, u32 window_height, bool 
 		if (apply_aspect)
 		{
 			// use internal resolution of the texture
-			const float aspect = GetCurrentAspectRatioFloat(is_progressive);
+			const float aspect = GetCurrentAspectRatioFloat(is_progressive) * CVS2::WidePicture::Process().Widening();
 			const int tex_width = current->GetWidth();
 			const int tex_height = current->GetHeight();
 

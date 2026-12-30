@@ -7,6 +7,7 @@
 #include "GS/GSPerfMon.h"
 #include "GS/GSUtil.h"
 #include "Host.h"
+#include "CVS2/WidePicture.h"
 #include "common/Console.h"
 #include "common/BitUtils.h"
 #include "common/StringUtil.h"
@@ -48,6 +49,7 @@ GSRendererHW::~GSRendererHW()
 
 void GSRendererHW::Destroy()
 {
+	CVS2::WidePicture::Process().Release();
 	g_texture_cache->RemoveAll(true, true, true);
 	GSRenderer::Destroy();
 }
@@ -83,6 +85,7 @@ void GSRendererHW::Reset(bool hardware_reset)
 	if (!hardware_reset)
 		g_texture_cache->ReadbackAll();
 
+	CVS2::WidePicture::Process().Release();
 	g_texture_cache->RemoveAll(true, true, true);
 
 	GSRenderer::Reset(hardware_reset);
@@ -182,6 +185,9 @@ GSTexture* GSRendererHW::GetOutput(int i, float& scale, int& y_offset)
 			y_offset = y_pages * GSLocalMemory::m_psm[curFramebuffer.PSM].pgs.y;
 			GL_CACHE("HW: Frame y offset %d pixels, unit %d", y_offset, i);
 		}
+
+		if (GSTexture* const wide = CVS2::WidePicture::Process().Show(TEX0.TBP0))
+			t = wide;
 
 		if (GSConfig.SaveFrame && GSConfig.ShouldDump(s_n, g_perfmon.GetFrame()))
 		{
@@ -3054,7 +3060,7 @@ void GSRendererHW::Draw()
 	m_r = GSVector4i((m_vt.m_min.p.upld(m_vt.m_max.p) + GSVector4::cxpr(0.4f)).round<Round_NearestInt>());
 	m_r = m_r.blend8(m_r + GSVector4i::cxpr(0, 0, 1, 1), (m_r.xyxy() == m_r.zwzw()));
 	m_r_no_scissor = m_r;
-	m_r = m_r.rintersect(context->scissor.in);
+	m_r = context->InFrameBuffer(m_r);
 
 	// Draw is too small, just skip it.
 	if (m_r.rempty())
@@ -3062,6 +3068,10 @@ void GSRendererHW::Draw()
 		GL_INS("HW: Draw %lld skipped due to having an empty rect", s_n);
 		return;
 	}
+
+	m_wide = m_cached_ctx.FRAME.FBW * 64 == CVS2::WideFrame::Columns && CVS2::WidePicture::Process().Begin(m_cached_ctx.FRAME.Block(), context->SCISSOR.U64);
+	if (m_cached_ctx.FRAME.FBW * 64 == CVS2::WideFrame::Columns && WipeWide(no_rt, no_ds) && m_wide)
+		return;
 
 	m_process_texture = PRIM->TME && !(NeedsBlending() && m_context->ALPHA.IsBlack() && !m_cached_ctx.TEX0.TCC) && !(no_rt && (!m_cached_ctx.TEST.ATE || m_cached_ctx.TEST.ATST <= ATST_ALWAYS));
 
@@ -9527,6 +9537,9 @@ __ri void GSRendererHW::DrawPrims(GSTextureCache::Target* rt, GSTextureCache::Ta
 		GSHWDrawConfig::DumpConfig(GetDrawDumpPath("%05d_hwconfig.txt", s_n), m_conf);
 	}
 
+	if (m_wide)
+		CVS2::WidePicture::Process().Redirect(m_conf, rtscale, m_context->SCISSOR.U64, m_context->scissor.in, m_vt.m_min.p.upld(m_vt.m_max.p) + GSVector4(-1.0f, -1.0f, 1.0f, 1.0f));
+
 	if (!m_channel_shuffle_width)
 		g_gs_device->RenderHW(m_conf);
 	else
@@ -10203,6 +10216,21 @@ bool GSRendererHW::DetectRedundantBufferClear(bool& no_rt, bool& no_ds, u32 fm_m
 		no_rt = false;
 	}
 
+	return true;
+}
+
+bool GSRendererHW::WipeWide(const bool no_rt, const bool no_ds)
+{
+	const bool plain = m_vt.m_primclass == GS_SPRITE_CLASS && !PRIM->TME && !PRIM->FGE && m_vt.m_eq.rgba == 0xFFFF && m_vt.m_eq.z &&
+		!m_cached_ctx.TEST.ATE && !m_cached_ctx.TEST.DATE && IsDepthAlwaysPassing() && (no_rt || IsOpaque());
+	if (!plain || !m_r_no_scissor.rintersect(m_context->scissor.in).eq(m_context->scissor.in) || m_context->scissor.in.width() != CVS2::WideFrame::Columns)
+		return false;
+	CVS2::WidePicture::Clear clear;
+	if (!no_rt)
+		clear.colour = GetConstantDirectWriteMemClearColor();
+	if (!no_ds && !m_cached_ctx.ZBUF.ZMSK)
+		clear.depth = static_cast<float>(GetConstantDirectWriteMemClearDepth()) * 0x1p-32f;
+	CVS2::WidePicture::Process().Wipe(clear);
 	return true;
 }
 

@@ -96,8 +96,14 @@ set(pcsx2Sources
 	AVPE/PlayerDataFolder.cpp
 	AVPE/RomCover.cpp
 	AVPE/StartScene.cpp
+	CVS2/PassingShots.cpp
 	CVS2/PictureSwap.cpp
+	CVS2/StageSides.cpp
 	CVS2/PictureTextures.cpp
+	CVS2/GameSteps.cpp
+	CVS2/WideFrame.cpp
+	CVS2/WidePicture.cpp
+	CVS2/WideView.cpp
 	Mdec.cpp
 	Memory.cpp
 	MMI.cpp

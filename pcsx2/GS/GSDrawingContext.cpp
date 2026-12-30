@@ -5,6 +5,7 @@
 #include "GS/GSGL.h"
 #include "GS/GS.h"
 #include "GS/GSUtil.h"
+#include "CVS2/WidePicture.h"
 
 static int findmax(int tl, int br, int limit, int wm, int minuv, int maxuv)
 {
@@ -89,13 +90,27 @@ void GSDrawingContext::UpdateScissor()
 	const GSVector4i rscissor = GSVector4i(static_cast<int>(SCISSOR.SCAX0), static_cast<int>(SCISSOR.SCAY0),
 		static_cast<int>(SCISSOR.SCAX1), static_cast<int>(SCISSOR.SCAY1));
 	scissor.in = rscissor + GSVector4i::cxpr(0, 0, 1, 1);
+	scissor.wide = CVS2::WidePicture::Reach(SCISSOR.U64, scissor.in);
 
 	// Fixed-point scissor min/max, used for rejecting primitives which are entirely outside.
 	// Add half a pixel around the edges for upscaling and lines/points.
-	scissor.cull = rscissor.sll32<4>() + GSVector4i(-8, -8, 8, 8);
+	scissor.cull = (scissor.wide - GSVector4i::cxpr(0, 0, 1, 1)).sll32<4>() + GSVector4i(-8, -8, 8, 8);
 
 	// Offset applied to vertices for culling.
 	scissor.xyof = GSVector4i::loadl(&XYOFFSET.U64).xyxy();
+}
+
+GSVector4i GSDrawingContext::InFrameBuffer(const GSVector4i& rect) const
+{
+	GSVector4i touched = rect.rintersect(scissor.in);
+	if (!touched.rempty() || scissor.wide.eq(scissor.in))
+		return touched;
+	touched = rect.rintersect(scissor.wide);
+	if (touched.rempty())
+		return touched;
+	touched.x = touched.z <= scissor.in.x ? scissor.in.x : scissor.in.z - 1;
+	touched.z = touched.x + 1;
+	return touched;
 }
 
 GIFRegTEX0 GSDrawingContext::GetSizeFixedTEX0(const GSVector4& st, bool linear, bool mipmap) const

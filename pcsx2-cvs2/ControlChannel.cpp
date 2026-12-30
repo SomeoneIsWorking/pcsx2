@@ -2,6 +2,7 @@
 #include "pcsx2-cvs2/ControlChannel.h"
 
 #include "CVS2/PictureSwap.h"
+#include "CVS2/WideFrame.h"
 #include "pcsx2-avpe/HostControllers.h"
 
 #include "pcsx2/GS/GS.h"
@@ -142,13 +143,13 @@ namespace CVS2
 			return mapping;
 		}
 
-		std::string See()
+		std::string See(const bool rehearsing)
 		{
 			const PictureSwap& pictures = PictureSwap::Process();
-			return fmt::format(R"({{"game":{},"booted":{},"frame":{},"speed":{:.1f},"fps":{:.2f},"cpu":{:.1f},"gs":{:.1f},"vu":{:.1f},"gpu":{:.1f},"swapped":{},"kept":{},"new_pictures":{}}})",
+			return fmt::format(R"({{"game":{},"booted":{},"frame":{},"speed":{:.1f},"fps":{:.2f},"cpu":{:.1f},"gs":{:.1f},"vu":{:.1f},"gpu":{:.1f},"swapped":{},"kept":{},"new_pictures":{},"margin":{},"rehearsing":{}}})",
 				lucent::text::json_quote(VMManager::GetDiscSerial()), VMManager::Internal::HasBootedELF(), PerformanceMetrics::GetFrameNumber(),
 				PerformanceMetrics::GetSpeed(), PerformanceMetrics::GetFPS(), PerformanceMetrics::GetCPUThreadUsage(), PerformanceMetrics::GetGSThreadUsage(),
-				PerformanceMetrics::GetVUThreadUsage(), PerformanceMetrics::GetGPUUsage(), pictures.Swapped(), pictures.Kept(), pictures.IsOn());
+				PerformanceMetrics::GetVUThreadUsage(), PerformanceMetrics::GetGPUUsage(), pictures.Swapped(), pictures.Kept(), pictures.IsOn(), WideFrame::MarginOfWindow(), rehearsing);
 		}
 
 		// The game's thread: the picture the game shows, at the resolution it is drawn in.
@@ -191,6 +192,32 @@ namespace CVS2
 		std::filesystem::remove(m_file, error);
 	}
 
+	void ControlChannel::Step()
+	{
+		if (m_rehearsal)
+		{
+			m_rehearsal->Step(m_pads);
+			if (!m_rehearsal->IsRunning())
+				m_rehearsal.reset();
+		}
+		m_rehearsing = m_rehearsal != nullptr;
+		m_pads.Step();
+	}
+
+	std::string ControlChannel::Rehearse(const std::string& state, const std::string& list, const std::string& record)
+	{
+		auto rehearsal = std::make_unique<Rehearsal>();
+		if (std::string why = rehearsal->Read(list); !why.empty())
+			return why;
+		if (!rehearsal->Record(record))
+			return "no record can be written there";
+		if (std::string why = KeepState(state, true); !why.empty())
+			return why;
+		m_rehearsal = std::move(rehearsal);
+		m_rehearsing = true;
+		return {};
+	}
+
 	bool ControlChannel::Open(const std::string& file)
 	{
 		m_key = MakeKey();
@@ -223,7 +250,7 @@ namespace CVS2
 			return Response::text(403, "Forbidden", "");
 		const std::string_view path = request.path();
 		if (request.method == "GET" && path == "/state")
-			return Response::json(200, "OK", See());
+			return Response::json(200, "OK", See(m_rehearsing));
 		if (request.method == "GET" && path == "/picture")
 		{
 			const auto picture = std::make_shared<Awaited<std::optional<std::string>>>();
@@ -275,6 +302,12 @@ namespace CVS2
 			PictureSwap::Process().TurnOn(fields.Text("on") != "0");
 			return Done();
 		}
+		if (path == "/wide")
+		{
+			WideFrame::TurnOn(fields.Text("on") != "0");
+			WideFrame::FitSurface(fields.Number("width").value_or(0), fields.Number("height").value_or(0));
+			return Done();
+		}
 		if (path == "/record-graphics")
 		{
 			// PCSX2 names its files after a picture it takes along with them.
@@ -292,6 +325,15 @@ namespace CVS2
 			const std::optional<std::string> answer = why->Wait();
 			return !answer ? Refused("no answer") : answer->empty() ? Done() :
 			                                                          Refused(*answer);
+		}
+		if (path == "/rehearse")
+		{
+			const auto why = std::make_shared<Awaited<std::string>>();
+			m_host.in_the_game([this, why, state = fields.Text("state"), list = fields.Text("list"), record = fields.Text("record")] {
+				why->Give(Rehearse(state, list, record));
+			});
+			const std::optional<std::string> answer = why->Wait();
+			return answer && answer->empty() ? Done() : Refused(answer.value_or("no answer"));
 		}
 		if (path == "/memory")
 		{
