@@ -8,6 +8,7 @@
 #include "pcsx2/AVPE/GameDisc.h"
 
 #include "common/FileSystem.h"
+#include "common/Path.h"
 #include "common/Timer.h"
 
 #include <lucent/log.h>
@@ -20,7 +21,8 @@ namespace AVPE::FirstRun
 	{
 		const Common::Timer timer;
 		DiscRefusal refusal = GameDisc::WhyNotTheDisc(disc);
-		lucent::info("avpe-setup", "looked at {} for {:.0f} ms: {}", disc, timer.GetTimeMilliseconds(), refusal ? refusal.reason : "the game");
+		// Not where it lies: the log goes along with a player's report.
+		lucent::info("avpe-setup", "looked at {} for {:.0f} ms: {}", Path::GetFileName(disc), timer.GetTimeMilliseconds(), refusal ? refusal.reason : "the game");
 		return refusal;
 	}
 

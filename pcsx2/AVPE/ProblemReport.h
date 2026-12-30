@@ -69,7 +69,7 @@ namespace AVPE
 		void Render(float width, float height);
 		void Release();
 
-		// The log as it goes along: its beginning and its end, where the disc has its file's name only. Its other names are lucent's to take out.
+		// The log as it goes along: its beginning and its end, where the disc has its file's name only and its folder none. Its other names are lucent's to take out.
 		static std::string PartsOf(std::string log, const std::string& disc);
 
 		static ProblemReport& Process();

@@ -84,6 +84,18 @@ namespace AVPE
 			return name;
 		}
 
+		// Every way a program writes a path.
+		void ReplacePath(std::string* log, const std::string& path, const std::string_view with)
+		{
+			for (const auto& [from, to] : {std::pair{'\\', '\\'}, std::pair{'\\', '/'}, std::pair{'/', '\\'}})
+			{
+				std::string written = path;
+				std::ranges::replace(written, from, to);
+				if (written != with)
+					StringUtil::ReplaceAll(log, written, with);
+			}
+		}
+
 		std::string SettingsNow()
 		{
 			std::string all;
@@ -101,13 +113,16 @@ namespace AVPE
 
 	std::string ProblemReport::PartsOf(std::string log, const std::string& disc)
 	{
-		const std::string name = disc.substr(disc.find_last_of("/\\") + 1);
-		for (const auto& [from, to] : {std::pair{'\\', '\\'}, std::pair{'\\', '/'}, std::pair{'/', '\\'}})
+		// The core also names the file that a link leads to, and the folder alone.
+		for (const std::string& path : {disc, Path::RealPath(disc)})
 		{
-			std::string written = disc;
-			std::ranges::replace(written, from, to);
-			if (written != name && !written.empty())
-				StringUtil::ReplaceAll(&log, written, name);
+			const size_t end = path.find_last_of("/\\");
+			if (end == std::string::npos)
+				continue;
+			ReplacePath(&log, path, std::string_view(path).substr(end + 1));
+			// A whole drive tells nothing, and its name is in every path.
+			if (end != 0 && path[end - 1] != ':')
+				ReplacePath(&log, path.substr(0, end), "<folder of the disc>");
 		}
 		if (log.size() <= FirstOfLog + LastOfLog)
 			return log;
