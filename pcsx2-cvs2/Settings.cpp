@@ -12,6 +12,7 @@
 #include "pcsx2/Host.h"
 #include "pcsx2/INISettingsInterface.h"
 #include "pcsx2/ImGui/ImGuiManager.h"
+#include "pcsx2/Input/InputManager.h"
 #include "pcsx2/SIO/Pad/Pad.h"
 #include "pcsx2/VMManager.h"
 
@@ -76,6 +77,24 @@ namespace CVS2::Settings
 
 	static constexpr const char* FullscreenKey = "StartFullscreen";
 
+	// The game's own setup is Square, Triangle, R1 punch and Cross, Circle, R2 kick, light to hard; L1 and L2 are all three at once.
+	static const InputManager::GenericInputBindingMapping KEYS = {
+		{GenericInputBinding::DPadUp, "Keyboard/Up"},
+		{GenericInputBinding::DPadDown, "Keyboard/Down"},
+		{GenericInputBinding::DPadLeft, "Keyboard/Left"},
+		{GenericInputBinding::DPadRight, "Keyboard/Right"},
+		{GenericInputBinding::Square, "Keyboard/A"},
+		{GenericInputBinding::Triangle, "Keyboard/S"},
+		{GenericInputBinding::R1, "Keyboard/D"},
+		{GenericInputBinding::Cross, "Keyboard/Z"},
+		{GenericInputBinding::Circle, "Keyboard/X"},
+		{GenericInputBinding::R2, "Keyboard/C"},
+		{GenericInputBinding::L1, "Keyboard/F"},
+		{GenericInputBinding::L2, "Keyboard/V"},
+		{GenericInputBinding::Start, "Keyboard/Return"},
+		{GenericInputBinding::Select, "Keyboard/Space"},
+	};
+
 	// What a player cannot choose, whatever the file says.
 	static void SetFixed(SettingsInterface& settings)
 	{
@@ -84,6 +103,8 @@ namespace CVS2::Settings
 		settings.SetBoolValue("EmuCore/GS", "OsdShowIndicators", false);
 		// The keyboard alone: controllers are added as they are connected. It leaves out PCSX2's hotkeys (saved states, speed, pause).
 		Pad::SetDefaultControllerConfig(settings);
+		Pad::ClearPortBindings(settings, 0);
+		Pad::MapController(settings, 0, KEYS);
 		// The game draws every field whole, a half line lower each second time, so each is shown as it is and none is mixed.
 		settings.SetIntValue("EmuCore/GS", "deinterlace_mode", static_cast<int>(GSInterlaceMode::BobBFF));
 		settings.SetIntValue("EmuCore/GS", "TVShader", static_cast<int>(PresentShader::EVEN_PIXELS));
