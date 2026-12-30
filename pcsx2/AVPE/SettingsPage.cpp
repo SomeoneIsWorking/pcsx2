@@ -7,6 +7,7 @@
 #include "AVPE/MissionHud.h"
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/PortVersion.h"
+#include "AVPE/ProblemReport.h"
 #include "ImGui/ImGuiManager.h"
 
 #include "imgui.h"
@@ -29,9 +30,9 @@ namespace AVPE
 		// In the units of MenuPage.
 		constexpr float Width = 760.0f;
 		constexpr float Bottom = MenuPage::Bottom;
-		constexpr float FirstRow = 12.0f;
-		constexpr float RowHeight = 28.0f;
-		constexpr float TextSize = 21.0f;
+		constexpr float FirstRow = 8.0f;
+		constexpr float RowHeight = 24.0f;
+		constexpr float TextSize = 19.0f;
 		constexpr float AdviceSize = 16.0f;
 		constexpr float VersionSize = 12.0f;
 		constexpr float ValueWidth = 330.0f;
@@ -89,6 +90,12 @@ namespace AVPE
 			return 0;
 		}
 
+		std::string ReportAdvice()
+		{
+			const std::string what = "Saves a folder on this computer and sends nothing.";
+			return KeyBindings::Process().ActionOf(KeyBindings::Report).has_value() ? what : what + " Key: " + KeyBindings::Label(KeyBindings::Report);
+		}
+
 		EECallShuttle::Request Call(const u32 menu, const u32 function, const u32 object, const u32 argument)
 		{
 			// Nothing is made or shown once the player has gone on.
@@ -100,15 +107,20 @@ namespace AVPE
 	{
 		const MenuPage page(display, Width, Bottom);
 		std::vector<Target> targets;
-		for (size_t index = 0; index < PlayerSettings::Count; index++)
+		for (size_t index = 0; index <= ReportRow; index++)
 		{
 			const float top = page.area.top + (FirstRow + static_cast<float>(index) * RowHeight) * page.s;
-			targets.push_back({static_cast<PlayerSetting>(index), {page.area.left + Inset * page.s, top, page.area.right - Inset * page.s, top + RowHeight * page.s}});
+			targets.push_back({index < ReportRow ? std::optional(static_cast<PlayerSetting>(index)) : std::nullopt, {page.area.left + Inset * page.s, top, page.area.right - Inset * page.s, top + RowHeight * page.s}});
 		}
 		const float right = page.area.right - MenuPage::Margin * page.s;
-		const float bottom = page.area.bottom - 12.0f * page.s;
+		const float bottom = page.area.bottom - 15.0f * page.s;
 		targets.push_back({std::nullopt, {right - ButtonWidth * page.s, bottom - ButtonHeight * page.s, right, bottom}});
 		return targets;
+	}
+
+	void SettingsPage::AskForReport()
+	{
+		ProblemReport::Process().Ask();
 	}
 
 	void SettingsPage::Show(const bool shown)
@@ -312,7 +324,7 @@ namespace AVPE
 			m_moved = now;
 		}
 		std::lock_guard lock(m_mutex);
-		const size_t last = PlayerSettings::Count;
+		const size_t last = DefaultsButton;
 		switch (action)
 		{
 			case 0:
@@ -324,10 +336,10 @@ namespace AVPE
 			case 2:
 			case 3:
 			case 4:
-				if (m_choice < last)
+				if (m_choice < PlayerSettings::Count)
 					m_settings.Turn(static_cast<PlayerSetting>(m_choice), action != 2);
 				else if (action == 4)
-					m_settings.Reset();
+					m_choice == ReportRow ? m_report() : m_settings.Reset();
 				break;
 			default:
 				break;
@@ -353,11 +365,14 @@ namespace AVPE
 			return false;
 		const NormalizedPoint at = MenuPage::InWindow(point, display);
 		const MenuPage page(display, Width, Bottom);
-		for (const Target& target : Targets(display))
+		const std::vector<Target> targets = Targets(display);
+		for (const Target& target : targets)
 		{
 			if (!MenuPage::Contains(target.area, at.x, at.y))
 				continue;
-			if (!target.setting.has_value())
+			if (&target == &targets[ReportRow])
+				m_report();
+			else if (!target.setting.has_value())
 				m_settings.Reset();
 			else // Left of the middle of the value is the arrow back.
 				m_settings.Turn(*target.setting, at.x < target.area.right - 0.5f * ValueWidth * page.s && at.x >= target.area.right - ValueWidth * page.s ? false : true);
@@ -387,14 +402,19 @@ namespace AVPE
 		{
 			const DisplayRect& at = targets[index].area;
 			const bool chosen = index == choice;
-			if (!targets[index].setting.has_value())
+			if (index == DefaultsButton)
 			{
 				page.Button(draw, font, at, AdviceSize, chosen, theme, "Restore defaults");
 				continue;
 			}
-			const PlayerSetting setting = *targets[index].setting;
 			if (chosen)
 				draw->AddRectFilled({at.left, at.top + 1.0f * s}, {at.right, at.bottom - 1.0f * s}, theme.hot, 4.0f * s);
+			if (index == ReportRow)
+			{
+				page.Text(draw, font, at.left + Inset * s, at.top + (RowHeight - TextSize) * 0.5f * s, TextSize, chosen ? theme.lit : theme.text, ReportLabel);
+				continue;
+			}
+			const PlayerSetting setting = *targets[index].setting;
 			const bool counts = m_settings.IsPossible(setting) && (m_settings.IsOn(PlayerSetting::Look) || !PlayerSettings::BelongsToLook(setting));
 			const float y = at.top + (RowHeight - TextSize) * 0.5f * s;
 			page.Text(draw, font, at.left + Inset * s, y, TextSize, chosen ? theme.lit : counts ? theme.text :
@@ -411,9 +431,11 @@ namespace AVPE
 			draw->AddTriangleFilled({back + tall * 0.6f, middle - tall}, {back + tall * 0.6f, middle + tall}, {back - tall * 0.6f, middle}, arrow);
 			draw->AddTriangleFilled({on - tall * 0.6f, middle - tall}, {on + tall * 0.6f, middle}, {on - tall * 0.6f, middle + tall}, arrow);
 		}
-		const std::string advice(choice < PlayerSettings::Count ? m_settings.Advice(static_cast<PlayerSetting>(choice)) : "Gives every setting here its first value.");
+		const std::string advice(choice < PlayerSettings::Count ? m_settings.Advice(static_cast<PlayerSetting>(choice)) :
+								 choice == ReportRow            ? ReportAdvice() :
+																  "Gives every setting here its first value.");
 		page.Text(draw, font, page.area.left + (Inset + Inset) * s, targets.back().area.top + (ButtonHeight - AdviceSize) * 0.5f * s, AdviceSize, theme.dim, advice);
-		page.Text(draw, font, page.area.left + (Inset + Inset) * s, page.area.bottom - (VersionSize + 5.0f) * s, VersionSize, theme.dim,
+		page.Text(draw, font, page.area.left + (Inset + Inset) * s, page.area.bottom - (VersionSize + 7.0f) * s, VersionSize, theme.dim,
 			"Version " + std::string(PortVersion()));
 	}
 

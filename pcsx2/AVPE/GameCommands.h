@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "AVPE/ProblemReport.h"
+
 #include "common/Pcsx2Defs.h"
 
 #include <array>
@@ -81,6 +83,7 @@ namespace AVPE
 
 			// Seconds that ClipRecorder has.
 			double recorded = 0.0;
+			ProblemReport::State report;
 
 			std::string Json() const;
 		};

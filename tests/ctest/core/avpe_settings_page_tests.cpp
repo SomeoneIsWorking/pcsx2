@@ -94,7 +94,8 @@ namespace
 				.is_address = [](const u32 address) { return address != 0; }},
 			.write = [this](const u32 address, const u32 value) { words[address] = value; return true; }};
 		PlayerSettings settings;
-		SettingsPage page{settings};
+		u32 reports = 0;
+		SettingsPage page{settings, [this] { reports++; }};
 	};
 
 	TEST_F(SettingsPageTest, TheOptionsMenuGetsAnItemMadeAsItsAudioItemIs)
@@ -223,11 +224,15 @@ namespace
 		page.Input(Page, 1, true, now + std::chrono::milliseconds{33});
 		page.Input(Page, 4, false, now);
 		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 1u);
-		// Up twice from the second is the button that gives the defaults.
+		// Up twice from the second is the button that gives the defaults, and above it the report.
 		page.Input(Page, 0, true, now += SettingsPage::RepeatDelay);
 		page.Input(Page, 0, true, now += SettingsPage::RepeatDelay);
 		page.Input(Page, 4, false, now);
 		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 0u);
+		EXPECT_EQ(reports, 0u);
+		page.Input(Page, 0, true, now += SettingsPage::RepeatDelay);
+		page.Input(Page, 4, false, now);
+		EXPECT_EQ(reports, 1u);
 	}
 
 	TEST_F(SettingsPageTest, LeftAndRightChangeTheChosenSetting)
@@ -265,7 +270,10 @@ namespace
 		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 2u);
 		EXPECT_TRUE(page.Press(At(1, 0.58f), Display));
 		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 1u);
-		EXPECT_TRUE(page.Press(At(PlayerSettings::Count, 0.5f), Display));
+		EXPECT_TRUE(page.Press(At(SettingsPage::ReportRow, 0.5f), Display));
+		EXPECT_EQ(reports, 1u);
+		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 1u);
+		EXPECT_TRUE(page.Press(At(SettingsPage::DefaultsButton, 0.5f), Display));
 		EXPECT_EQ(settings.ValueOf(PlayerSetting::Resolution), 0u);
 		EXPECT_FALSE(page.Press({0.5f, 0.97f}, Display));
 	}
@@ -310,7 +318,7 @@ namespace
 		PlayerSettings settings;
 		EXPECT_EQ(settings.Shown(PlayerSetting::Light), "On");
 		settings.CanLight(false);
-		for (const PlayerSetting setting : {PlayerSetting::Light, PlayerSetting::SoftMist})
+		for (const PlayerSetting setting : {PlayerSetting::Light, PlayerSetting::SoftMist, PlayerSetting::KeepSeconds})
 		{
 			EXPECT_EQ(settings.Shown(setting), "Needs Vulkan");
 			EXPECT_NE(settings.Advice(setting).find("Vulkan"), std::string_view::npos);

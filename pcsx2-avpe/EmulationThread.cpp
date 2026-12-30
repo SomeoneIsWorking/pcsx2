@@ -6,6 +6,7 @@
 
 #include "pcsx2/AVPE/GuestClock.h"
 #include "pcsx2/AVPE/LoadPace.h"
+#include "pcsx2/AVPE/ProblemReport.h"
 #include "pcsx2/GS/GS.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/VMManager.h"
@@ -110,6 +111,7 @@ namespace AVPE
 
 	void EmulationThread::StopInThread()
 	{
+		ProblemReport::Process().Abandon();
 		if (VMManager::HasValidVM())
 			VMManager::Shutdown(false);
 		m_stop_requested.store(true, std::memory_order_release);
@@ -210,6 +212,7 @@ namespace AVPE
 					VMManager::Reset();
 					break;
 				case VMState::Stopping:
+					ProblemReport::Process().Abandon();
 					VMManager::Shutdown(false);
 					break;
 				case VMState::Initializing:

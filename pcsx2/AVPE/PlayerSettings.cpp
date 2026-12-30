@@ -34,6 +34,7 @@ namespace AVPE
 			{"Frames a second", "The PS2 stopped at 30. 60 is smoother and asks more of the processor.", 1},
 			{"Autosaves", "Saves after every five minutes of play and keeps the last three.", 1},
 			{"Scroll speed", "Of the view, by the keys and at the edges of the screen.", 2, ScrollPercents.size()},
+			{"Keep the last seconds", "For the report of a problem. In memory only until it is saved.", 1},
 		}};
 
 		const Info& InfoOf(const PlayerSetting setting)
@@ -60,7 +61,7 @@ namespace AVPE
 
 	bool PlayerSettings::IsPossible(const PlayerSetting setting) const
 	{
-		return (setting != PlayerSetting::Light && setting != PlayerSetting::SoftMist) || m_can_light.load(std::memory_order_relaxed);
+		return (setting != PlayerSetting::Light && setting != PlayerSetting::SoftMist && setting != PlayerSetting::KeepSeconds) || m_can_light.load(std::memory_order_relaxed);
 	}
 
 	std::string PlayerSettings::Shown(const PlayerSetting setting) const

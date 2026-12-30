@@ -71,16 +71,17 @@ else()
 	target_compile_options(lucent PRIVATE -fexceptions)
 endif()
 
-# AVPE (fork-local): the first-run setup screen, with SDL3 and Freetype from above
-if(ENABLE_QT_UI)
-	add_subdirectory(3rdparty/setup-ui EXCLUDE_FROM_ALL)
+# AVPE (fork-local): the first-run setup screen, with SDL3 and Freetype from above, and the form for a problem on the same RmlUi
+add_subdirectory(3rdparty/setup-ui EXCLUDE_FROM_ALL)
+add_subdirectory(3rdparty/bug-report EXCLUDE_FROM_ALL)
+foreach(library setup_ui bug_report)
 	if(MSVC)
-		target_compile_options(setup_ui PRIVATE /EHsc /U_HAS_EXCEPTIONS)
+		target_compile_options(${library} PRIVATE /EHsc /U_HAS_EXCEPTIONS)
 	else()
-		target_compile_options(setup_ui PRIVATE -fexceptions)
+		target_compile_options(${library} PRIVATE -fexceptions)
 	endif()
-	target_compile_definitions(rmlui_core PUBLIC ITLIB_FLAT_MAP_NO_THROW) # exceptions are off in this tree
-endif()
+endforeach()
+target_compile_definitions(rmlui_core PUBLIC ITLIB_FLAT_MAP_NO_THROW) # exceptions are off in this tree
 
 # tests
 if(ENABLE_TESTS)

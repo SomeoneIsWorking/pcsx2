@@ -6,7 +6,9 @@
 #include "pcsx2-avpe/Runtime.h"
 
 #include "pcsx2/AVPE/CameraScroll.h"
+#include "pcsx2/AVPE/ClipRecorder.h"
 #include "pcsx2/AVPE/DecorFog.h"
+#include "pcsx2/AVPE/FinishedPicture.h"
 #include "pcsx2/AVPE/Firmware.h"
 #include "pcsx2/AVPE/FramePace.h"
 #include "pcsx2/AVPE/KeyBindings.h"
@@ -117,6 +119,8 @@ namespace AVPE::Settings
 				return Host::GetBaseBoolSettingValue(PlayerSection, "Autosaves", fallback != 0) ? 1 : 0;
 			case PlayerSetting::ScrollSpeed:
 				return Host::GetBaseUIntSettingValue(PlayerSection, "ScrollSpeed", fallback);
+			case PlayerSetting::KeepSeconds:
+				return Host::GetBaseBoolSettingValue(PlayerSection, "KeepSeconds", fallback != 0) ? 1 : 0;
 		}
 		return fallback;
 	}
@@ -131,6 +135,11 @@ namespace AVPE::Settings
 		DecorFog::Process().TurnOn(settings.IsOn(PlayerSetting::Look));
 		WorldTextures::Process().TurnOn(settings.InForce(PlayerSetting::FinerTextures) != 0);
 		WorldLight::Process().TurnOn(settings.InForce(PlayerSetting::Light) != 0, settings.InForce(PlayerSetting::SoftMist) != 0);
+	}
+
+	static void ApplyKeepSeconds()
+	{
+		PlayerSettings::Process().IsOn(PlayerSetting::KeepSeconds) ? static_cast<void>(ClipRecorder::Process().Start()) : ClipRecorder::Process().Stop();
 	}
 
 	// Emulation thread.
@@ -186,6 +195,10 @@ namespace AVPE::Settings
 				Host::SetBaseUIntSettingValue(PlayerSection, "ScrollSpeed", value);
 				CameraScroll::Process().SetPace(PlayerSettings::ScrollPace(value));
 				break;
+			case PlayerSetting::KeepSeconds:
+				Host::SetBaseBoolSettingValue(PlayerSection, "KeepSeconds", value != 0);
+				ApplyKeepSeconds();
+				break;
 		}
 		Save();
 		const bool draws = setting == PlayerSetting::Look || PlayerSettings::BelongsToLook(setting) || setting == PlayerSetting::VerticalSync;
@@ -202,6 +215,9 @@ namespace AVPE::Settings
 		QuickSave::Process().EnableAutosaves(settings.IsOn(PlayerSetting::Autosaves));
 		FramePace::Process().RunAtSixty(settings.IsOn(PlayerSetting::FrameRate));
 		CameraScroll::Process().SetPace(PlayerSettings::ScrollPace(settings.ValueOf(PlayerSetting::ScrollSpeed)));
+		// For the picture in a report too, which is taken without the recording.
+		FinishedPicture::Process().Allow();
+		ApplyKeepSeconds();
 		// Never in the middle of the guest's own code, where a controller's choice comes from.
 		settings.OnChange([](const PlayerSetting setting) {
 			Runtime::Get()->GetEmulationThread().Post([setting] { ApplyPlayerSetting(setting); });

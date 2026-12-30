@@ -9,6 +9,7 @@ else()
 endif()
 target_link_libraries(PCSX2 PRIVATE PCSX2_FLAGS)
 target_link_libraries(PCSX2 PRIVATE lucent::lucent)
+target_link_libraries(PCSX2 PRIVATE setup_ui::setup_ui bug_report::bug_report)
 target_link_libraries(PCSX2 PRIVATE rapidjson)
 
 target_compile_features(PCSX2_FLAGS INTERFACE cxx_std_17)
@@ -197,6 +198,8 @@ set(pcsx2Sources
 	AVPE/BackgroundThread.cpp
 	AVPE/FinishedPicture.cpp
 	AVPE/ClipRecorder.cpp
+	AVPE/ProblemReport.cpp
+	AVPE/ReportForm.cpp
 	AVPE/PreparedPipelines.cpp
 	AVPE/WorldCamera.cpp
 	AVPE/DecorFog.cpp

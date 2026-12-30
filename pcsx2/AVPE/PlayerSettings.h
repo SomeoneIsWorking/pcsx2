@@ -31,13 +31,15 @@ namespace AVPE
 		Autosaves,
 		// How fast the keys and the picture's edges move the view, by ScrollPace.
 		ScrollSpeed,
+		// In memory, for the report of a problem.
+		KeepSeconds,
 	};
 
 	// The choices alone; the host applies and keeps them.
 	class PlayerSettings final
 	{
 	public:
-		static inline constexpr size_t Count = static_cast<size_t>(PlayerSetting::ScrollSpeed) + 1;
+		static inline constexpr size_t Count = static_cast<size_t>(PlayerSetting::KeepSeconds) + 1;
 
 		PlayerSettings();
 
@@ -59,7 +61,7 @@ namespace AVPE
 		u32 InForce(PlayerSetting setting) const;
 		static bool BelongsToLook(const PlayerSetting setting) { return setting > PlayerSetting::Look && setting <= PlayerSetting::SmoothEdges; }
 
-		// Any thread. Whether the graphics system in use can put light and mist on the world: Vulkan does.
+		// Any thread. Whether the graphics system in use can put light and mist on the world and give small pictures for the recording: Vulkan does.
 		void CanLight(const bool can) { m_can_light.store(can, std::memory_order_relaxed); }
 		bool IsPossible(PlayerSetting setting) const;
 

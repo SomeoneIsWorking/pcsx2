@@ -11,10 +11,12 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace AVPE
@@ -68,12 +70,16 @@ namespace AVPE
 		// Focuses what has the focus, and no more.
 		static inline constexpr u32 NoAction = 0xFFFFFFFF;
 
-		explicit SettingsPage(PlayerSettings& settings = PlayerSettings::Process())
+		explicit SettingsPage(PlayerSettings& settings = PlayerSettings::Process(), std::function<void()> report = AskForReport)
 			: m_settings(settings)
+			, m_report(std::move(report))
 		{
 		}
 
-		// What a click or Enter acts on: a setting, or without one the button that gives all their defaults.
+		// What a click or Enter acts on: a setting, or without one the last row, or the button that gives all settings their defaults.
+		static inline constexpr size_t ReportRow = PlayerSettings::Count;
+		static inline constexpr size_t DefaultsButton = ReportRow + 1;
+		static inline constexpr const char* ReportLabel = "Report a problem";
 		struct Target
 		{
 			std::optional<PlayerSetting> setting;
@@ -113,6 +119,7 @@ namespace AVPE
 		static SettingsPage& Process();
 
 	private:
+		static void AskForReport();
 		// Whether the menu has it already.
 		bool AddItem(const Guest& guest, u32 menu, const std::vector<u32>& items, u32 audio, u32 own_name, std::string_view label);
 		void Show(bool shown);
@@ -121,6 +128,7 @@ namespace AVPE
 		void ReadPad(const NativeInputCallbacks::Access& read);
 
 		PlayerSettings& m_settings;
+		std::function<void()> m_report;
 		std::unordered_set<u32> m_hidden;
 		// The menu that shows the settings, and the one whose item was asked for.
 		u32 m_page = 0;

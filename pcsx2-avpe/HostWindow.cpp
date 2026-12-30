@@ -7,7 +7,9 @@
 #include "AVPE/NativeHostYield.h"
 #include "AVPE/NativeProfileName.h"
 #include "AVPE/PlayerSettings.h"
+#include "AVPE/ProblemReport.h"
 #include "AVPE/QuickSave.h"
+#include "AVPE/ReportForm.h"
 #include "AVPE/SettingsPage.h"
 #include "AVPE/PresentedDisplay.h"
 
@@ -27,6 +29,8 @@
 #include <QtGui/QCursor>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QImage>
+#include <QtGui/QInputMethod>
+#include <QtGui/QInputMethodEvent>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPalette>
@@ -113,6 +117,17 @@ namespace AVPE
 
 	void HostWindow::Tick()
 	{
+		ProblemReport& report = ProblemReport::Process();
+		const bool was_open = report.IsOpen();
+		report.Step();
+		if (report.IsOpen())
+		{
+			if (!was_open)
+				m_input_router.LetGo();
+			return;
+		}
+		for (const std::function<void()>& release : std::exchange(m_after_form, {}))
+			release();
 		m_input_router.Tick();
 		m_pointer_input.Tick();
 		MissionHud::Process().Tick();
@@ -139,8 +154,70 @@ namespace AVPE
 		m_backend.RunOnGameThread([this] { StepInput(); });
 	}
 
+	void HostWindow::PressKey(const QKeyEvent& event)
+	{
+		if (ProblemReport::Process().IsOpen())
+		{
+			m_form_keys.insert(event.key());
+			// With both, a keyboard gives the third sign of a key, as @ is on many.
+			const bool control = event.modifiers().testFlag(Qt::ControlModifier) && !event.modifiers().testFlag(Qt::AltModifier);
+			const bool types = !control && !event.modifiers().testFlag(Qt::MetaModifier);
+			ProblemReport::Process().Form().Key(static_cast<u32>(event.key()), event.modifiers().testFlag(Qt::ShiftModifier), control,
+				types ? event.text().toStdString() : std::string());
+			return;
+		}
+		// Still held from the form.
+		if (event.isAutoRepeat() && m_form_keys.contains(event.key()))
+			return;
+		m_form_keys.erase(event.key());
+		m_input_router.HandleKeyPress(event);
+	}
+
+	void HostWindow::ReleaseKey(const QKeyEvent& event)
+	{
+		if (!event.isAutoRepeat())
+			m_form_keys.erase(event.key());
+		m_input_router.HandleKeyRelease(event);
+	}
+
+	void HostWindow::InTheGame(std::function<void()> release)
+	{
+		if (ProblemReport::Process().IsOpen())
+			m_after_form.push_back(std::move(release));
+		else
+			release();
+	}
+
+	void HostWindow::Type(std::string text)
+	{
+		QMetaObject::invokeMethod(this, [this, text = QString::fromStdString(text)] {
+			for (const QChar letter : text)
+			{
+				const int key = letter == QLatin1Char('\n') ? static_cast<int>(Qt::Key_Return) : letter == QLatin1Char('\t') ? static_cast<int>(Qt::Key_Tab) :
+				                                                                                                             letter.toUpper().unicode();
+				for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease})
+				{
+					QKeyEvent event(type, key, Qt::NoModifier, QString(letter));
+					if (m_surface)
+						QCoreApplication::sendEvent(m_surface, &event);
+				}
+			} }, Qt::QueuedConnection);
+	}
+
 	void HostWindow::StepWithoutFrames()
 	{
+		// The game shows none behind the form, which has a hand and a recording that moves.
+		if (ProblemReport::Process().IsOpen())
+		{
+			if (!m_step_posted.exchange(true, std::memory_order_relaxed))
+			{
+				m_backend.RunOnGameThread([this] {
+					m_step_posted.store(false, std::memory_order_relaxed);
+					StepInput();
+				});
+			}
+			return;
+		}
 		// Two frames of the PS2's thirty, and some.
 		constexpr std::chrono::milliseconds LongestFrame{80};
 		if (Clock::now() - m_last_step.load(std::memory_order_relaxed) < LongestFrame || !m_input_queue.IsEmpty())
@@ -155,6 +232,9 @@ namespace AVPE
 		if (!m_surface)
 			return;
 		const bool controller = InputLayout::Process().IsController();
+		const bool types = ProblemReport::Process().IsOpen();
+		if (std::exchange(m_types, types) != types)
+			QGuiApplication::inputMethod()->update(Qt::ImEnabled);
 #ifdef _WIN32
 		// With a second screen beside this one the cursor would run past the edge that scrolls. Windows forgets this by itself, with
 		// each change of the active window for one.
@@ -165,7 +245,7 @@ namespace AVPE
 			ClipCursor(nullptr);
 		m_cursor_stays = stays;
 #endif
-		const std::shared_ptr<const GameCursor::Picture> picture = controller ? nullptr : GameCursor::Process().Shown();
+		const std::shared_ptr<const GameCursor::Picture> picture = controller || types ? nullptr : GameCursor::Process().Shown();
 		// It changes when the window goes to a screen with another scale.
 		const qreal scale = m_surface->devicePixelRatio();
 		if (m_cursor_set && picture == m_cursor && controller == m_cursor_hidden && scale == m_cursor_scale)
@@ -302,9 +382,12 @@ namespace AVPE
 		{
 			InputLayout::Process().SeeKeyboardOrMouse();
 			if (type == QEvent::MouseButtonRelease)
-				m_input_queue.Add([this] { m_pointer_input.EndTurn(); });
+				m_input_queue.Add([this] { InTheGame([this] { m_pointer_input.EndTurn(); }); });
 			else
-				m_input_queue.Add([this] { m_pointer_input.BeginTurn(); });
+				m_input_queue.Add([this] {
+					if (!ProblemReport::Process().IsOpen())
+						m_pointer_input.BeginTurn();
+				});
 			return true;
 		}
 		if (event.button() != Qt::LeftButton && event.button() != Qt::RightButton)
@@ -317,12 +400,20 @@ namespace AVPE
 			selection = NativeInput::SelectionMode::Toggle;
 		else if (event.modifiers().testFlag(Qt::ControlModifier))
 			selection = NativeInput::SelectionMode::SameType;
-		if (type == QEvent::MouseButtonDblClick)
-			m_input_queue.Add([this, button, selection] { m_pointer_input.DoubleClick(button, selection); });
-		else if (type == QEvent::MouseButtonPress)
-			m_input_queue.Add([this, button, selection] { m_pointer_input.Press(button, selection); });
-		else
-			m_input_queue.Add([this, button, selection] { m_pointer_input.Release(button, selection); });
+		m_input_queue.Add([this, type, button, selection] {
+			const bool is_release = type == QEvent::MouseButtonRelease;
+			if (is_release)
+				InTheGame([this, button, selection] { m_pointer_input.Release(button, selection); });
+			if (ProblemReport::Process().IsOpen())
+			{
+				if (button == HostPointerInput::Button::Primary)
+					ProblemReport::Process().Form().Button(!is_release);
+			}
+			else if (type == QEvent::MouseButtonDblClick)
+				m_pointer_input.DoubleClick(button, selection);
+			else if (!is_release)
+				m_pointer_input.Press(button, selection);
+		});
 		return true;
 	}
 
@@ -343,12 +434,27 @@ namespace AVPE
 				if (event->type() == QEvent::KeyPress)
 				{
 					InputLayout::Process().SeeKeyboardOrMouse();
-					m_input_queue.Add([this, key] { m_input_router.HandleKeyPress(*key); });
+					m_input_queue.Add([this, key] { PressKey(*key); });
 				}
 				else
 				{
-					m_input_queue.Add([this, key] { m_input_router.HandleKeyRelease(*key); });
+					m_input_queue.Add([this, key] { ReleaseKey(*key); });
 				}
+				return true;
+			}
+			if (event->type() == QEvent::InputMethodQuery && ProblemReport::Process().IsOpen())
+			{
+				static_cast<QInputMethodQueryEvent*>(event)->setValue(Qt::ImEnabled, true);
+				event->accept();
+				return true;
+			}
+			if (event->type() == QEvent::InputMethod)
+			{
+				const std::string written = static_cast<const QInputMethodEvent*>(event)->commitString().toStdString();
+				m_input_queue.Add([written] {
+					if (!written.empty() && ProblemReport::Process().IsOpen())
+						ProblemReport::Process().Form().Type(written);
+				});
 				return true;
 			}
 			if (event->type() == QEvent::FocusOut)
@@ -359,7 +465,11 @@ namespace AVPE
 			if (watched == m_surface && event->type() == QEvent::Leave)
 			{
 				MissionHud::Process().SeeHand(std::nullopt, false);
-				m_input_queue.Add([this] { m_pointer_input.Leave(); });
+				m_input_queue.Add([this] {
+					if (ProblemReport::Process().IsOpen())
+						ProblemReport::Process().Form().Leave();
+					m_pointer_input.Leave();
+				});
 			}
 			if (watched == m_surface && event->type() == QEvent::MouseMove)
 			{
@@ -368,13 +478,23 @@ namespace AVPE
 				// The guest image is letterboxed inside the surface, in device pixels.
 				const std::optional<DisplayRect> display = PresentedDisplay::Process().Load();
 				const float scale = static_cast<float>(m_surface->devicePixelRatio());
-				if (display.has_value())
+				if (ProblemReport::Process().IsOpen())
+				{
+					m_input_queue.Move([x = static_cast<float>(mouse_event->position().x()) * scale, y = static_cast<float>(mouse_event->position().y()) * scale] {
+						if (ProblemReport::Process().IsOpen())
+							ProblemReport::Process().Form().Point(x, y);
+					});
+				}
+				else if (display.has_value())
 				{
 					const NormalizedPoint point = PresentedDisplay::Normalize(*display,
 						static_cast<float>(mouse_event->position().x()) * scale,
 						static_cast<float>(mouse_event->position().y()) * scale);
 					MissionHud::Process().SeeHand(point, mouse_event->buttons().testFlag(Qt::LeftButton));
-					m_input_queue.Move([this, point] { m_pointer_input.Move(point.x, point.y); });
+					m_input_queue.Move([this, point] {
+						if (!ProblemReport::Process().IsOpen())
+							m_pointer_input.Move(point.x, point.y);
+					});
 				}
 			}
 			if (watched == m_surface &&
@@ -388,7 +508,7 @@ namespace AVPE
 			if (watched == m_surface && event->type() == QEvent::Wheel)
 			{
 				const float steps = static_cast<float>(static_cast<const QWheelEvent*>(event)->angleDelta().y()) / 120.0f;
-				m_input_queue.Add([this, steps] { m_pointer_input.Wheel(steps); });
+				m_input_queue.Add([this, steps] { ProblemReport::Process().IsOpen() ? ProblemReport::Process().Form().Wheel(steps) : static_cast<void>(m_pointer_input.Wheel(steps)); });
 				return true;
 			}
 		}

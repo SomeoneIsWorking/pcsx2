@@ -196,7 +196,7 @@ namespace AVPE
 
 	GameCommands::State GameCommands::See()
 	{
-		State state;
+		State state{.report = ProblemReport::Process().See()};
 		if (LoadPace::Process().IsStarting())
 			return state;
 		const Read read;
@@ -257,8 +257,8 @@ namespace AVPE
 			json += fmt::format(R"({}{{"name":{},"health":{},"at":[{},{}]}})", &unit == selected.data() ? "" : ",", json_quote(unit.name),
 				number(unit.health), number(unit.x), number(unit.y));
 		json += fmt::format(R"(],"groups":[{},{},{},{}])", groups[0], groups[1], groups[2], groups[3]);
-		json += fmt::format(R"(,"saves":{{"busy":{},"saved":{},"loaded":{},"failed":{}}},"recorded":{:.3f},"settings":{{)", save_busy, saved, loaded, failed,
-			recorded);
+		json += fmt::format(R"(,"saves":{{"busy":{},"saved":{},"loaded":{},"failed":{}}},"recorded":{:.3f},"report":{{"stage":{},"words":{},"seconds":{:.3f},"folder":{}}},"settings":{{)", save_busy, saved,
+			loaded, failed, recorded, json_quote(report.stage), json_quote(report.words), report.seconds, json_quote(report.folder));
 		for (size_t index = 0; index < PlayerSettings::Count; index++)
 		{
 			const auto setting = static_cast<PlayerSetting>(index);

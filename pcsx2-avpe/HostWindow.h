@@ -18,9 +18,13 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <unordered_set>
+#include <vector>
 
 class QCloseEvent;
 class QEvent;
+class QKeyEvent;
 class QMouseEvent;
 class QObject;
 class QWidget;
@@ -49,6 +53,8 @@ namespace AVPE
 		void Do(std::function<void()> work);
 		// The game's thread: what the mouse does in the game.
 		HostPointerInput& Pointer() { return m_pointer_input; }
+		// Any thread: a key for each letter, as if the keyboard of this window had been typed on.
+		void Type(std::string text);
 
 	public Q_SLOTS:
 		std::optional<WindowInfo> AcquireRenderWindow(
@@ -71,6 +77,11 @@ namespace AVPE
 		// The mission's cursor, none for a controller, and the system's own anywhere else.
 		void ShowCursor();
 		bool HandleMouseButton(const QMouseEvent& event);
+		// The game's thread. The form of a report has the keys and the mouse while it is open.
+		void PressKey(const QKeyEvent& event);
+		void ReleaseKey(const QKeyEvent& event);
+		// A button that goes up under the form was the game's before, which hears of it once it goes on.
+		void InTheGame(std::function<void()> release);
 		void ToggleFullscreen();
 		void createRenderSurface(bool fullscreen);
 		void destroyRenderSurface();
@@ -84,10 +95,14 @@ namespace AVPE
 		// The game's thread.
 		HostInputRouter m_input_router;
 		HostPointerInput m_pointer_input;
+		std::unordered_set<int> m_form_keys;
+		std::vector<std::function<void()>> m_after_form;
+		std::atomic_bool m_step_posted{false};
 		std::atomic<Clock::time_point> m_last_step{Clock::time_point{}};
 		// What is on the surface now.
 		std::shared_ptr<const GameCursor::Picture> m_cursor;
 		bool m_cursor_set = false;
+		bool m_types = false;
 		bool m_cursor_hidden = false;
 		qreal m_cursor_scale = 0.0;
 #ifdef _WIN32

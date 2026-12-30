@@ -27,6 +27,7 @@ namespace AVPE
 
 		// GS thread, all of these. The taker gets the next picture that is shown.
 		void Ask(Taker taker) { m_takers.push_back(std::move(taker)); }
+		void Forget() { m_takers.clear(); }
 		bool IsAsked() const { return !m_takers.empty(); }
 		void Give(const u8* rows, u32 pitch, u32 width, u32 height, bool blue_lowest);
 

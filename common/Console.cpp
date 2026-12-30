@@ -384,6 +384,12 @@ std::FILE* Log::GetFileLogHandle()
 	return s_file_handle.get();
 }
 
+std::string Log::GetFileLogPath()
+{
+	std::unique_lock lock(s_file_mutex);
+	return s_file_path;
+}
+
 bool Log::IsHostOutputEnabled()
 {
 	return (s_host_level > LOGLEVEL_NONE);

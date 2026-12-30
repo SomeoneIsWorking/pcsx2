@@ -45,6 +45,8 @@ namespace AVPE
 		static inline constexpr u32 Up = 0x01000013;
 		static inline constexpr u32 Right = 0x01000014;
 		static inline constexpr u32 Down = 0x01000015;
+		// Opens the report of a problem while no order is on it: F8.
+		static inline constexpr u32 Report = 0x01000037;
 		static inline constexpr u32 FirstModifier = 0x01000020;
 		static inline constexpr u32 LastModifier = 0x01000023;
 

@@ -8,6 +8,7 @@
 #include "AVPE/GameCommands.h"
 #include "AVPE/LoadPace.h"
 #include "AVPE/MissionHud.h"
+#include "AVPE/ProblemReport.h"
 #include "pcsx2/MTGS.h"
 
 #include "common/Image.h"
@@ -204,6 +205,31 @@ namespace AVPE
 			return Response::json(409, "Conflict", "{\"refused\":" + lucent::text::json_quote(why) + "}");
 		}
 
+		// Nothing when the game had no time for it yet.
+		Response Answered(const std::optional<GameCommands::Refusal>& refusal)
+		{
+			if (!refusal.has_value())
+				return Response::json(202, "Accepted", "{\"waits\":true}");
+			return refusal->has_value() ? Refused(**refusal) : Response::json(200, "OK", "{}");
+		}
+
+		Response Report(const Fields& fields, const ControlChannel::Host& host)
+		{
+			if (LoadPace::Process().IsStarting())
+				return Refused("the game shows: starting");
+			const auto done = std::make_shared<Awaited<GameCommands::Refusal>>();
+			host.in_the_game([done, what = fields.Text("do"), words = fields.Text("words"), type = host.type] {
+				ProblemReport& report = ProblemReport::Process();
+				if (what != "write")
+					return done->Give(report.Do(what));
+				if (report.See().stage != "editing")
+					return done->Give("the form is not open to write in");
+				type(words);
+				done->Give({});
+			});
+			return Answered(done->Wait(LongestCommand));
+		}
+
 		GameCommands::State StateWithoutTheGame()
 		{
 			GameCommands::State state;
@@ -307,6 +333,9 @@ namespace AVPE
 				MTGS::RunOnGSThread([picture] {
 					FinishedPicture::Process().Ask([picture](FinishedPicture::Picture shown) { picture->Give(std::move(shown)); });
 				});
+				// The game stands still behind the form and shows nothing by itself.
+				if (ProblemReport::Process().IsOpen())
+					MTGS::PresentCurrentFrame();
 			});
 			std::optional<FinishedPicture::Picture> shown = picture->Wait(LongestPicture);
 			if (!shown.has_value())
@@ -325,6 +354,8 @@ namespace AVPE
 			return Record(Fields(request));
 		if (path == "/clip")
 			return WriteClip(Fields(request));
+		if (path == "/report")
+			return Report(Fields(request), m_host);
 		for (const Command& command : Commands)
 		{
 			if (command.path != path)
@@ -335,11 +366,10 @@ namespace AVPE
 			if (LoadPace::Process().IsStarting())
 				return Refused("the game shows: starting");
 			const auto done = std::make_shared<Awaited<GameCommands::Refusal>>();
-			m_host.in_the_game([done, run = command.run, fields, pointer = m_host.pointer] { done->Give(run(fields, pointer())); });
-			const std::optional<GameCommands::Refusal> refusal = done->Wait(LongestCommand);
-			if (!refusal.has_value())
-				return Response::json(202, "Accepted", "{\"waits\":true}");
-			return refusal->has_value() ? Refused(**refusal) : Response::json(200, "OK", "{}");
+			m_host.in_the_game([done, run = command.run, fields, pointer = m_host.pointer] {
+				done->Give(ProblemReport::Process().IsOpen() ? GameCommands::Refusal("the form of a report is open") : run(fields, pointer()));
+			});
+			return Answered(done->Wait(LongestCommand));
 		}
 		return Response::text(404, "Not Found", "");
 	}

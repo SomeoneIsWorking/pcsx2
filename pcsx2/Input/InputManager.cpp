@@ -3,6 +3,7 @@
 
 #include "ImGui/ImGuiManager.h"
 #include "Input/InputManager.h"
+#include "AVPE/ProblemReport.h"
 #include "Input/InputSource.h"
 #include "SIO/Pad/Pad.h"
 #include "SIO/Sio.h"
@@ -1110,6 +1111,16 @@ bool InputManager::InvokeEvents(InputBindingKey key, float value, GenericInputBi
 {
 	if (DoEventHook(key, value))
 		return true;
+
+	// AVPE (fork-local): the form has the controller, and the game nothing of it.
+	if (AVPE::ProblemReport::Process().IsOpen())
+	{
+		if (key.source_subtype == InputSubclass::ControllerAxis)
+			AVPE::ProblemReport::Process().MoveStick(value, axis_neg_key, axis_pos_key);
+		else if (value != 0.0f)
+			AVPE::ProblemReport::Process().PressPad(generic_key);
+		return true;
+	}
 
 	// If imgui ate the event, don't fire our handlers.
 	const bool skip_button_handlers = PreprocessEvent(key, value, generic_key, axis_neg_key, axis_pos_key);

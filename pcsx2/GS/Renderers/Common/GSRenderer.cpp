@@ -8,6 +8,7 @@
 #include "AVPE/NativeWideView.h"
 #include "AVPE/OverPicture.h"
 #include "AVPE/PresentedDisplay.h"
+#include "AVPE/ProblemReport.h"
 #include "AVPE/QuickSave.h"
 #include "AVPE/RomCover.h"
 #include "AVPE/SharpText.h"
@@ -86,6 +87,7 @@ void GSRenderer::Destroy()
 	AVPE::MissionPortraits::Process().ReleasePictures();
 	AVPE::SvgArt::Process().Release();
 	AVPE::StartScene::Process().Release();
+	AVPE::ProblemReport::Process().Release();
 	AVPE::SharpText::Process().Release();
 }
 
@@ -594,6 +596,7 @@ void GSRenderer::EndPresentFrame()
 		AVPE::QuickSave::Process().Render(*display);
 	}
 	AVPE::LoadPace::Process().RenderSign(static_cast<float>(g_gs_device->GetWindowWidth()), static_cast<float>(g_gs_device->GetWindowHeight()));
+	AVPE::ProblemReport::Process().Render(static_cast<float>(g_gs_device->GetWindowWidth()), static_cast<float>(g_gs_device->GetWindowHeight()));
 	ImGuiManager::RenderOSD();
 	g_gs_device->EndPresent();
 	ImGuiManager::NewFrame();

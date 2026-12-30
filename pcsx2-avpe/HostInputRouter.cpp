@@ -12,6 +12,7 @@
 #include "AVPE/NativeMenuInput.h"
 #include "AVPE/NativeProfileName.h"
 #include "AVPE/NativePromptPlacement.h"
+#include "AVPE/ProblemReport.h"
 #include "AVPE/QuickSave.h"
 #include "AVPE/SettingsPage.h"
 
@@ -101,6 +102,13 @@ namespace AVPE
 			return true;
 		if (ControlsPage::Process().Key(static_cast<u32>(event.key()), event.isAutoRepeat()) || SettingsPage::Process().Key(static_cast<u32>(event.key())))
 		{
+			m_consumed_keys.insert(event.key());
+			return true;
+		}
+		if (static_cast<u32>(event.key()) == KeyBindings::Report && !KeyBindings::Process().ActionOf(KeyBindings::Report).has_value())
+		{
+			if (!event.isAutoRepeat())
+				ProblemReport::Process().Ask();
 			m_consumed_keys.insert(event.key());
 			return true;
 		}

@@ -10,3 +10,6 @@
 [submodule "3rdparty/openps2bios"]
 	path = 3rdparty/openps2bios
 	url = https://github.com/SomeoneIsWorking/OpenPS2BIOS.git
+[submodule "3rdparty/bug-report"]
+	path = 3rdparty/bug-report
+	url = https://github.com/SomeoneIsWorking/bug-report.git

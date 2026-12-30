@@ -27,6 +27,9 @@ namespace AVPE
 		bool Start();
 		// What was kept is gone.
 		void Stop();
+		// Between these the game stands still, and what is kept stays as it is; the time does not count. Nothing while it is off.
+		void Hold();
+		void GoOn();
 		bool IsOn() const { return m_on.load(std::memory_order_relaxed); }
 		// Copies all of it; nothing in it while off.
 		lucent::clip::Clip Kept() const;

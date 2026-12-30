@@ -72,6 +72,7 @@ target_link_libraries(avpe PRIVATE
 	avpe-control-channel
 	lucent::lucent
 	setup_ui::setup_ui
+	bug_report::bug_report
 	Qt6::Core
 	Qt6::Gui
 	Qt6::Widgets

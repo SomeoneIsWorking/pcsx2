@@ -83,6 +83,8 @@ namespace Log
 
 	// returns the log file, this is really dangerous to use if it changes...
 	std::FILE* GetFileLogHandle();
+	// Empty while no file is written.
+	std::string GetFileLogPath();
 
 	// adds host output
 	bool IsHostOutputEnabled();
