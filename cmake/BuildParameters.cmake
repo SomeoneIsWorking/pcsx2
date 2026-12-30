@@ -8,7 +8,7 @@ include(GNUInstallDirs)
 #-------------------------------------------------------------------------------
 option(ENABLE_TESTS "Enables building the unit tests" ON)
 option(ENABLE_QT_UI "Enables building the PCSX2 Qt interface." ON)
-option(ENABLE_PCSX2_QT "Enables building PCSX2's own interface, which AVPE's control tests run in." ON)
+option(ENABLE_PCSX2_QT "Enables building PCSX2's own interface." ON)
 option(ENABLE_GSRUNNER "Enables building the GSRunner by default.  It can still be built with `make pcsx2-gsrunner` otherwise." OFF)
 option(LTO_PCSX2_CORE "Enable LTO/IPO/LTCG on the subset of pcsx2 that benefits most from it but not anything else")
 option(USE_VTUNE "Plug VTUNE to profile GS JIT.")

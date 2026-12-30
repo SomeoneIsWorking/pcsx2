@@ -1,21 +1,8 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "CVS2/PictureSwap.h"
 #include "Achievements.h"
-#include "AVPE/MissionHud.h"
-#include "AVPE/MissionPortraits.h"
-#include "AVPE/NativeMeshBoundsTrace.h"
-#include "AVPE/NativeMouseButtons.h"
-#include "AVPE/NativeUnitCommands.h"
-#include "AVPE/NativeDragSelect.h"
-#include "AVPE/MenuPanels.h"
-#include "AVPE/OverPicture.h"
-#include "AVPE/SharpText.h"
-#include "AVPE/NativeDrawnItems.h"
-#include "AVPE/NativePromptPlacement.h"
-#include "AVPE/NativeMovieInput.h"
-#include "AVPE/NativePromptTrace.h"
-#include "AVPE/EECallShuttle.h"
 #include "BuildVersion.h"
 #include "CDVD/CDVD.h"
 #include "COP0.h"
@@ -64,20 +51,6 @@ static tlbs s_tlb_backup[std::size(tlb)];
 
 static void PreLoadPrep()
 {
-	AVPE::NativeMovieInput::Reset();
-	AVPE::NativePromptTrace::Process().Reset();
-	AVPE::NativeMeshBoundsTrace::Process().Reset();
-	AVPE::NativePromptPlacement::Process().Reset();
-	AVPE::NativeDrawnItems::Process().Reset();
-	AVPE::MenuPanels::Process().Reset();
-	AVPE::SharpText::Process().Reset();
-	AVPE::OverPicture::Process().Clear();
-	AVPE::NativeUnitCommands::Process().Reset();
-	AVPE::MissionHud::Process().Reset();
-	AVPE::MissionPortraits::Process().Reset();
-	AVPE::NativeMouseButtons::Process().Reset();
-	AVPE::NativeDragSelect::Process().Reset();
-	AVPE::EECallShuttle::ResetAfterStateLoad();
 	// ensure everything is in sync before we start overwriting stuff.
 	if (THREAD_VU1)
 		vu1Thread.WaitVU();
@@ -219,6 +192,7 @@ bool SaveStateBase::FreezeInternals(Error* error)
 	Freeze(cachedTlbs);		// cached tlbs
 	Freeze(AllowParams1);	//OSDConfig written (Fast Boot)
 	Freeze(AllowParams2);
+	CVS2::PictureSwap::Process().Freeze(*this);
 
 	// Third Block - Cycle Timers and Events
 	// -------------------------------------

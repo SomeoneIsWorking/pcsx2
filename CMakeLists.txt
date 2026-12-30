@@ -49,7 +49,7 @@ add_subdirectory(common)
 add_subdirectory(pcsx2)
 
 if(ENABLE_QT_UI)
-	add_subdirectory(pcsx2-avpe)
+	add_subdirectory(pcsx2-cvs2)
 	if(ENABLE_PCSX2_QT)
 		add_subdirectory(pcsx2-qt)
 	endif()
@@ -60,7 +60,7 @@ if (WIN32 AND ENABLE_PCSX2_QT)
 	add_subdirectory(updater)
 endif()
 
-# AVPE (fork-local): loopback control channel dependency
+# Fork-local: loopback control channel dependency
 # The C++ library of the oldest system the package runs on has no std::format.
 set(LUCENT_FORMAT_BACKEND fmt CACHE STRING "Lucent formatting backend" FORCE)
 add_subdirectory(3rdparty/lucent EXCLUDE_FROM_ALL)
@@ -70,18 +70,6 @@ if(MSVC)
 else()
 	target_compile_options(lucent PRIVATE -fexceptions)
 endif()
-
-# AVPE (fork-local): the first-run setup screen, with SDL3 and Freetype from above, and the form for a problem on the same RmlUi
-add_subdirectory(3rdparty/setup-ui EXCLUDE_FROM_ALL)
-add_subdirectory(3rdparty/bug-report EXCLUDE_FROM_ALL)
-foreach(library setup_ui bug_report)
-	if(MSVC)
-		target_compile_options(${library} PRIVATE /EHsc /U_HAS_EXCEPTIONS)
-	else()
-		target_compile_options(${library} PRIVATE -fexceptions)
-	endif()
-endforeach()
-target_compile_definitions(rmlui_core PUBLIC ITLIB_FLAT_MAP_NO_THROW) # exceptions are off in this tree
 
 # tests
 if(ENABLE_TESTS)

@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "Common.h"
-#include "AVPE/EECallShuttle.h"
-#include "AVPE/NativeEeExecutionHooks.h"
 #include "R5900OpcodeTables.h"
 #include "VMManager.h"
 #include "Elfheader.h"
@@ -178,8 +176,6 @@ static void execI()
 #endif
 
 	const u32 pc = cpuRegs.pc;
-	if (AVPE::NativeEeExecutionHooks::ShouldInstrumentEePc(pc))
-		AVPE::NativeEeExecutionHooks::ObserveEeExecution(pc);
 	// We need to increase the pc before executing the memRead32. An exception could appears
 	// and it expects the PC counter to be pre-incremented
 	cpuRegs.pc += 4;
@@ -622,8 +618,6 @@ static void intExecute()
 
 	for (;;)
 	{
-		if (AVPE::EECallShuttle::TryCompleteDeferredCall(cpuRegs.pc))
-			continue;
 		if (!VMManager::Internal::HasBootedELF())
 		{
 			// Avoid reloading every instruction.
@@ -713,7 +707,6 @@ static EEExecutionResult intExecuteUntil(const u32 target_pc, const u64 cycle_bu
 			intExecuteUntilActive = false;
 			return EEExecutionResult::ReachedTarget;
 		}
-		AVPE::EECallShuttle::ObserveExecuteUntilPc(cpuRegs.pc);
 		execI();
 	}
 }

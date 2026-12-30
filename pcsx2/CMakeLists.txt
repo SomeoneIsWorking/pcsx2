@@ -9,8 +9,6 @@ else()
 endif()
 target_link_libraries(PCSX2 PRIVATE PCSX2_FLAGS)
 target_link_libraries(PCSX2 PRIVATE lucent::lucent)
-target_link_libraries(PCSX2 PRIVATE setup_ui::setup_ui bug_report::bug_report)
-target_link_libraries(PCSX2 PRIVATE rapidjson)
 
 target_compile_features(PCSX2_FLAGS INTERFACE cxx_std_17)
 target_compile_definitions(PCSX2_FLAGS INTERFACE "${PCSX2_DEFS}")
@@ -90,143 +88,17 @@ set(pcsx2Sources
 	IopIrq.cpp
 	IopMem.cpp
 	PINE.cpp
-	AVPE/AVPE.cpp
-	AVPE/NativeConfig.cpp
-	AVPE/EECallShuttle.cpp
-	AVPE/GuestObjects.cpp
-	AVPE/NativeProfileContract.cpp
-	AVPE/NativeProfileName.cpp
-	AVPE/NativeCameraOrbit.cpp
-	AVPE/NativeSaveCalls.cpp
-	AVPE/MissionSave.cpp
-	AVPE/SavePacking.cpp
-	AVPE/NativeSaveFolder.cpp
-	AVPE/NativeSaveImport.cpp
-	AVPE/NativeClock.cpp
-	AVPE/KeyBindings.cpp
-	AVPE/DrawnPlaces.cpp
-	AVPE/FramePace.cpp
-	AVPE/DrawListWait.cpp
-	AVPE/DrawListWait.h
-	AVPE/TextureGate.cpp
-	AVPE/TextureGate.h
-	AVPE/GuestClock.h
-	AVPE/LoadPace.cpp
-	AVPE/LoadTimingPoint.cpp
-	AVPE/NativeAssetByteTrace.cpp
-	AVPE/NativeBiosEventStore.cpp
-	AVPE/NativeExceptionObservation.cpp
-	AVPE/NativeBiosBoundaryRoute.cpp
-	AVPE/NativeBiosTrace.cpp
-	AVPE/NativeMovieBiosBoundary.cpp
-	AVPE/NativeGameLoadBoundary.cpp
-	AVPE/NativeGameSaveBoundary.cpp
-	AVPE/NativeShellShutdownBoundary.cpp
-	AVPE/NativeTitleTransition.cpp
-	AVPE/NativeTitleTransitionRoute.cpp
-	AVPE/NativePromptGlyphs.cpp
-	AVPE/NativeKeyLabels.cpp
-	AVPE/NativePromptGap.cpp
-	AVPE/NativeTbdText.cpp
-	AVPE/NativePromptKeys.cpp
-	AVPE/NativePromptOverlay.cpp
-	AVPE/OverPicture.cpp
-	AVPE/NativeDrawnItems.cpp
-	AVPE/NativeItemPointer.cpp
-	AVPE/NativePromptPlacement.cpp
-	AVPE/NativePromptTrace.cpp
-	AVPE/PresentedDisplay.cpp
-	AVPE/QuickSave.cpp
-	AVPE/GameCommands.cpp
-	AVPE/SaveSlots.cpp
-	AVPE/NativePromptRoute.cpp
-	AVPE/NativeMeshBoundsTrace.cpp
-	AVPE/NativeMeshBoundsRoute.cpp
-	AVPE/NativeSnapshotRoute.cpp
-	AVPE/NativeAssetCache.cpp
-	AVPE/NativeAssetFile.cpp
-	AVPE/NativeAssetStore.cpp
-	AVPE/NativeAssets.cpp
-	AVPE/NativeAssetStateSnapshot.cpp
-	AVPE/NativeCdvdCompletion.cpp
-	AVPE/NativeGuestReset.cpp
-	AVPE/NativeLoadTiming.cpp
-	AVPE/NativeEeExecutionHooks.cpp
-	AVPE/NativeIopExecutionHooks.cpp
-	AVPE/NativeIopReturnSites.cpp
-	AVPE/NativeHostYield.cpp
-	AVPE/NativeMissionLoadTiming.cpp
-	AVPE/NativeMemoryCardState.cpp
-	AVPE/NativeInputCallbacks.cpp
-	AVPE/NativeInputDispatch.cpp
-	AVPE/NativeInput.cpp
-	AVPE/NativeInputData.cpp
-	AVPE/NativeCameraInput.cpp
-	AVPE/NativeMinimap.cpp
-	AVPE/HttpJson.cpp
-	AVPE/NativeMenuInput.cpp
-	AVPE/NativeMenuItems.cpp
-	AVPE/InputLayout.cpp
-	AVPE/CameraScroll.cpp
-	AVPE/GameCursor.cpp
-	AVPE/MissionHud.cpp
-	AVPE/MissionHudLayout.cpp
-	AVPE/MissionHudModel.cpp
-	AVPE/MissionHudShop.cpp
-	AVPE/MissionHudSpecials.cpp
-	AVPE/MissionHudGoods.cpp
-	AVPE/MissionHudTheme.cpp
-	AVPE/MissionHudView.cpp
-	AVPE/MissionPortraits.cpp
-	AVPE/MissionRecords.cpp
-	AVPE/TutorialsDone.cpp
-	AVPE/TutorialLine.cpp
-	AVPE/MissionSelection.cpp
-	AVPE/ControlsPage.cpp
-	AVPE/MenuPage.cpp
-	AVPE/PlayerDataFolder.cpp
-	AVPE/Firmware.cpp
-	AVPE/DiscDrive.cpp
-	AVPE/GameDisc.cpp
-	AVPE/GameDiscFiles.cpp
-	AVPE/RomCover.cpp
-	AVPE/PlayerSettings.cpp
-	AVPE/PortVersion.cpp
-	AVPE/PictureNetwork.cpp
-	AVPE/BlockCompression.cpp
-	AVPE/TextureMaker.cpp
 	AVPE/BackgroundThread.cpp
-	AVPE/FinishedPicture.cpp
-	AVPE/ClipRecorder.cpp
-	AVPE/ProblemReport.cpp
-	AVPE/ReportForm.cpp
-	AVPE/PreparedPipelines.cpp
-	AVPE/WorldCamera.cpp
-	AVPE/DecorFog.cpp
-	AVPE/WorldLight.cpp
-	AVPE/WorldLightDraws.cpp
-	AVPE/WorldTextures.cpp
-	AVPE/WorldTextureCache.cpp
-	AVPE/SettingsPage.cpp
-	AVPE/SetupLook.cpp
-	AVPE/SvgArt.cpp
-	AVPE/GlyphTrace.cpp
-	AVPE/SharpText.cpp
+	AVPE/DiscDrive.cpp
+	AVPE/Firmware.cpp
+	AVPE/GameDisc.cpp
+	AVPE/NativeConfig.cpp
+	AVPE/PlayerDataFolder.cpp
+	AVPE/RomCover.cpp
 	AVPE/StartScene.cpp
-	AVPE/TextKeys.cpp
-	AVPE/PadButtons.cpp
-	AVPE/PadControlsPage.cpp
-	AVPE/PanelShape.cpp
-	AVPE/MenuPanels.cpp
-	AVPE/NativeUnitCommands.cpp
-	AVPE/HudAnchors.cpp
-	AVPE/NativeWideView.cpp
-	AVPE/NativeMouseButtons.cpp
-	AVPE/NativeStatPanel.cpp
-	AVPE/NativeDragSelect.cpp
-	AVPE/NativeAttractInput.cpp
-	AVPE/NativeMovieInput.cpp
-	AVPE/NativePointerMotion.cpp
+	CVS2/PicturePack.cpp
+	CVS2/PictureSwap.cpp
+	CVS2/PictureTextures.cpp
 	Mdec.cpp
 	Memory.cpp
 	MMI.cpp
@@ -768,10 +640,7 @@ endif()
 
 if(USE_VULKAN)
 	list(APPEND pcsx2GSSources
-		AVPE/SmallPictureVK.cpp
 		GS/Renderers/Vulkan/GSDeviceVK.cpp
-		GS/Renderers/Vulkan/GSDeviceVKWorld.cpp
-		GS/Renderers/Vulkan/GSDeviceVKPrepared.cpp
 		GS/Renderers/Vulkan/GSTextureVK.cpp
 		GS/Renderers/Vulkan/vk_mem_alloc.cpp
 		GS/Renderers/Vulkan/VKBuilders.cpp
@@ -1390,26 +1259,17 @@ target_include_directories(PCSX2_FLAGS INTERFACE
 	"${FFMPEG_INCLUDE_DIRS}"
 )
 
-# AVPE's guest addresses, generated from the decomp's symbol map. Both default to the port's sibling submodules.
-set(AVPE_DECOMP_DIR "${CMAKE_SOURCE_DIR}/../avpe-decomp" CACHE PATH "avpe-decomp checkout")
+# The game's addresses, generated from the port's symbol map.
+set(CVS2_SYMBOL_MAP "${CMAKE_SOURCE_DIR}/../../config/images.toml" CACHE FILEPATH "the port's config/images.toml")
 set(SYMBOL_CONSTANTS_DIR "${CMAKE_SOURCE_DIR}/../symbol-constants" CACHE PATH "symbol-constants checkout")
-foreach(needed "${AVPE_DECOMP_DIR}/config/images.toml" "${SYMBOL_CONSTANTS_DIR}/cmake/symbol_constants.cmake")
+foreach(needed "${CVS2_SYMBOL_MAP}" "${SYMBOL_CONSTANTS_DIR}/cmake/symbol_constants.cmake")
 	if(NOT EXISTS "${needed}")
-		message(FATAL_ERROR "${needed} is missing: check out the port's submodules, or set AVPE_DECOMP_DIR and SYMBOL_CONSTANTS_DIR.")
+		message(FATAL_ERROR "${needed} is missing: check out the port's submodules, or set CVS2_SYMBOL_MAP and SYMBOL_CONSTANTS_DIR.")
 	endif()
 endforeach()
 include("${SYMBOL_CONSTANTS_DIR}/cmake/symbol_constants.cmake")
-symbol_constants(avpe_guest_symbols IMAGES "${AVPE_DECOMP_DIR}/config/images.toml" NAMESPACE AVPE::Symbols)
-target_link_libraries(PCSX2_FLAGS INTERFACE avpe_guest_symbols)
-
-# The port's version, which its release takes from the same place.
-set(AVPE_PROJECT_FILE "${CMAKE_SOURCE_DIR}/../../pyproject.toml" CACHE FILEPATH "the port's pyproject.toml")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${AVPE_PROJECT_FILE}")
-file(STRINGS "${AVPE_PROJECT_FILE}" avpe_version REGEX "^version = \"[^\"]+\"$" LIMIT_COUNT 1)
-if(NOT avpe_version MATCHES "\"([^\"]+)\"")
-	message(FATAL_ERROR "${AVPE_PROJECT_FILE} names no version.")
-endif()
-set_source_files_properties(AVPE/PortVersion.cpp PROPERTIES COMPILE_DEFINITIONS "AVPE_PORT_VERSION=\"${CMAKE_MATCH_1}\"")
+symbol_constants(cvs2_guest_symbols IMAGES "${CVS2_SYMBOL_MAP}" NAMESPACE CVS2::Symbols)
+target_link_libraries(PCSX2_FLAGS INTERFACE cvs2_guest_symbols)
 
 set_source_files_properties(PrecompiledHeader.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
 if(COMMAND target_precompile_headers)

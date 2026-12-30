@@ -2,8 +2,7 @@
 
 #include "AVPE/DiscDrive.h"
 
-#include "AVPE/AVPE.h"
-#include "AVPE/GameIdentity.h"
+#include "CVS2/GameIdentity.h"
 #include "VMManager.h"
 
 #include <algorithm>
@@ -16,8 +15,7 @@ namespace AVPE::DiscDrive
 
 	static bool IsTheGame()
 	{
-		// The control tests measure the console's own times.
-		return !IsControlTest() && VMManager::GetDiscSerial() == GameIdentity::Serial;
+		return VMManager::GetDiscSerial() == CVS2::GameIdentity::Serial;
 	}
 
 	u32 Wait(const u32 console_cycles, const bool sector)

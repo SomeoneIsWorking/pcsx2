@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-#include "AVPE/ClipRecorder.h"
-#include "AVPE/FinishedPicture.h"
-#include "AVPE/StartScene.h"
 #include "GS/GS.h"
 #include "GS/GSGL.h"
 #include "GS/GSPerfMon.h"
@@ -201,8 +198,6 @@ bool GSDeviceVK::SelectInstanceExtensions(ExtensionList* extension_list, const W
 	if (wi.type == WindowInfo::Type::MacOS && !SupportsExtension(VK_EXT_METAL_SURFACE_EXTENSION_NAME, true))
 		return false;
 #endif
-	if (wi.type == WindowInfo::Type::Headless && !SupportsExtension(VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME, true))
-		return false;
 
 	// VK_EXT_debug_utils
 	if (enable_debug_utils && !SupportsExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME, false))
@@ -257,9 +252,6 @@ GSDeviceVK::GPUList GSDeviceVK::EnumerateGPUs(VkInstance instance)
 		physical_devices.resize(gpu_count);
 
 	gpus.reserve(physical_devices.size());
-#ifdef _WIN32
-	size_t cards = 0;
-#endif
 	for (VkPhysicalDevice device : physical_devices)
 	{
 		VkPhysicalDeviceProperties props = {};
@@ -327,11 +319,6 @@ GSDeviceVK::GPUList GSDeviceVK::EnumerateGPUs(VkInstance instance)
 		}
 
 		gpus.emplace_back(device, std::move(ai));
-#ifdef _WIN32
-		// Beside a graphics card the processor's own graphics may come first here, and the first is what is used.
-		if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
-			std::rotate(gpus.begin() + cards++, gpus.end() - 1, gpus.end());
-#endif
 	}
 
 	return gpus;
@@ -349,11 +336,7 @@ GSDeviceVK::GPUList GSDeviceVK::EnumerateGPUs()
 	}
 	else
 	{
-		if (Error error; !Vulkan::LoadVulkanLibrary(&error))
-		{
-			Console.Warning(fmt::format("VK: The Vulkan library does not load: {}", error.GetDescription()));
-		}
-		else
+		if (Vulkan::LoadVulkanLibrary(nullptr))
 		{
 			OptionalExtensions oe = {};
 			const VkInstance instance = CreateVulkanInstance(WindowInfo(), &oe, false, false);
@@ -2147,7 +2130,6 @@ bool GSDeviceVK::IsSuitableDefaultRenderer()
 	if (gpus.empty())
 	{
 		// No adapters, not gonna be able to use VK.
-		Console.Warning("VK: No graphics card to use with Vulkan; the lines before this one say why.");
 		return false;
 	}
 
@@ -2256,9 +2238,6 @@ bool GSDeviceVK::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
 		return false;
 
 	InitializeState();
-	// Their first use is in the middle of the game.
-	PrepareWorldPasses();
-	StartPreparedPipelines();
 	return true;
 }
 
@@ -2543,30 +2522,11 @@ void GSDeviceVK::EndPresent()
 	VkCommandBuffer cmdbuffer = GetCurrentCommandBuffer();
 	vkCmdEndRenderPass(cmdbuffer);
 	m_is_presenting = false;
-	GSTextureVK* const shown = m_swap_chain->GetCurrentTexture();
-	const GSVector4i whole(0, 0, shown->GetWidth(), shown->GetHeight());
-	std::unique_ptr<GSDownloadTextureVK> copy;
-	if (AVPE::FinishedPicture::Process().IsAsked())
-		copy = GSDownloadTextureVK::Create(whole.z, whole.w, shown->GetFormat());
-	if (copy)
-		copy->CopyFromTexture(whole, shown, whole, 0, true);
-	if (AVPE::ClipRecorder::Process().IsOn())
-		m_small_picture.Take(*shown);
-	shown->TransitionToLayout(cmdbuffer, GSTextureVK::Layout::PresentSrc);
+	m_swap_chain->GetCurrentTexture()->TransitionToLayout(cmdbuffer, GSTextureVK::Layout::PresentSrc);
 	g_perfmon.Put(GSPerfMon::RenderPasses, 1);
 
 	SubmitCommandBuffer(m_swap_chain.get());
 	MoveToNextCommandBuffer();
-
-	if (copy)
-	{
-		copy->Flush();
-		if (copy->Map(whole))
-		{
-			AVPE::FinishedPicture::Process().Give(copy->GetMapPointer(), copy->GetMapPitch(), whole.z, whole.w,
-				shown->GetVkFormat() == VK_FORMAT_B8G8R8A8_UNORM);
-		}
-	}
 
 	InvalidateCachedState();
 }
@@ -2789,7 +2749,7 @@ bool GSDeviceVK::CreateDeviceAndSwapChain()
 	surface_cleanup.Cancel();
 
 	// Render a frame as soon as possible to clear out whatever was previously being displayed.
-	if (m_window_info.type != WindowInfo::Type::Surfaceless && !AVPE::StartScene::Process().IsInWindow())
+	if (m_window_info.type != WindowInfo::Type::Surfaceless)
 		RenderBlankFrame();
 
 	return true;
@@ -2807,7 +2767,6 @@ bool GSDeviceVK::CheckFeatures()
 	m_features.texture_barrier = GSConfig.OverrideTextureBarriers != 0;
 	m_features.multidraw_fb_copy = false;
 	m_features.broken_point_sampler = false;
-	m_features.rounded_depth_above = m_device_properties.vendorID == 0x106B; // Apple
 
 	// geometryShader is needed because gl_PrimitiveID is part of the Geometry SPIR-V Execution Model.
 	m_features.primitive_id = m_device_features.geometryShader;
@@ -3875,9 +3834,6 @@ void GSDeviceVK::ClearSamplerCache()
 	m_linear_sampler = GetSampler(GSHWDrawConfig::SamplerSelector::Linear());
 	m_utility_sampler = m_point_sampler;
 	m_tfx_sampler = m_point_sampler;
-
-	// AVP:E: the texture filter changed, and the pipelines' keys hold it.
-	StartPreparedPipelines();
 }
 
 static void AddMacro(std::stringstream& ss, const char* name, int value)
@@ -3895,8 +3851,6 @@ static void AddShaderHeader(std::stringstream& ss)
 
 	if (!features.texture_barrier)
 		ss << "#define DISABLE_TEXTURE_BARRIER 1\n";
-	if (features.rounded_depth_above)
-		ss << "#define ROUNDED_DEPTH_ABOVE 1\n";
 	if (features.texture_barrier && dev->UseFeedbackLoopLayout())
 		ss << "#define HAS_FEEDBACK_LOOP_LAYOUT 1\n";
 	if (features.rov)
@@ -4720,13 +4674,7 @@ void GSDeviceVK::RenderImGui()
 
 		u32 vertex_offset;
 		{
-#ifdef __APPLE__
-			// The card of a virtual Mac loses the corners of an indexed draw that start at 65536 or later, by Metal alone too, and on
-			// macOS 26 those of the first frames: so each corner is put where it is drawn, and no index is needed.
-			const u32 size = sizeof(ImDrawVert) * static_cast<u32>(cmd_list->IdxBuffer.Size);
-#else
 			const u32 size = sizeof(ImDrawVert) * static_cast<u32>(cmd_list->VtxBuffer.Size);
-#endif
 			if (!m_vertex_stream_buffer.ReserveMemory(size, sizeof(ImDrawVert)))
 			{
 				Console.Warning("VK: Skipping ImGui draw because of no vertex buffer space");
@@ -4734,23 +4682,12 @@ void GSDeviceVK::RenderImGui()
 			}
 
 			vertex_offset = m_vertex_stream_buffer.GetCurrentOffset() / sizeof(ImDrawVert);
-#ifdef __APPLE__
-			ImDrawVert* const corners = reinterpret_cast<ImDrawVert*>(m_vertex_stream_buffer.GetCurrentHostPointer());
-			for (const ImDrawCmd& cmd : cmd_list->CmdBuffer)
-			{
-				for (u32 i = cmd.IdxOffset; i < cmd.IdxOffset + cmd.ElemCount; i++)
-					corners[i] = cmd_list->VtxBuffer[cmd.VtxOffset + cmd_list->IdxBuffer[i]];
-			}
-#else
 			std::memcpy(m_vertex_stream_buffer.GetCurrentHostPointer(), cmd_list->VtxBuffer.Data, size);
-#endif
 			m_vertex_stream_buffer.CommitMemory(size);
 		}
 
-#ifndef __APPLE__
 		static_assert(sizeof(ImDrawIdx) == sizeof(u16));
 		IASetIndexBuffer(cmd_list->IdxBuffer.Data, cmd_list->IdxBuffer.Size);
-#endif
 
 		for (int cmd_i = 0; cmd_i < cmd_list->CmdBuffer.Size; cmd_i++)
 		{
@@ -4770,12 +4707,8 @@ void GSDeviceVK::RenderImGui()
 
 			if (ApplyUtilityState())
 			{
-#ifdef __APPLE__
-				vkCmdDraw(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, vertex_offset + pcmd->IdxOffset, 0);
-#else
 				vkCmdDrawIndexed(GetCurrentCommandBuffer(), pcmd->ElemCount, 1, m_index.start + pcmd->IdxOffset,
 					vertex_offset + pcmd->VtxOffset, 0);
-#endif
 			}
 		}
 
@@ -4843,9 +4776,6 @@ bool GSDeviceVK::DoCAS(
 
 void GSDeviceVK::DestroyResources()
 {
-	StopPreparedPipelines();
-	DestroyWorldPasses();
-	m_small_picture.Destroy();
 	if (m_tfx_ubo_descriptor_set != VK_NULL_HANDLE)
 		FreePersistentDescriptorSet(m_tfx_ubo_descriptor_set);
 
@@ -4988,16 +4918,6 @@ VkShaderModule GSDeviceVK::GetTFXVertexShader(GSHWDrawConfig::VSSelector sel)
 	if (it != m_tfx_vertex_shaders.end())
 		return it->second;
 
-	VkShaderModule mod = g_vulkan_shader_cache->GetVertexShader(TFXVertexSource(sel));
-	if (mod)
-		Vulkan::SetObjectName(m_device, mod, "TFX Vertex %08X", sel.key);
-
-	m_tfx_vertex_shaders.emplace(sel.key, mod);
-	return mod;
-}
-
-std::string GSDeviceVK::TFXVertexSource(const GSHWDrawConfig::VSSelector sel) const
-{
 	std::stringstream ss;
 	AddShaderHeader(ss);
 	AddShaderStageMacro(ss, true, false, false);
@@ -5008,7 +4928,13 @@ std::string GSDeviceVK::TFXVertexSource(const GSHWDrawConfig::VSSelector sel) co
 	AddMacro(ss, "VS_EXPAND", static_cast<int>(sel.expand));
 	AddMacro(ss, "VS_PROVOKING_VERTEX_LAST", static_cast<int>(m_features.provoking_vertex_last));
 	ss << m_tfx_source;
-	return ss.str();
+
+	VkShaderModule mod = g_vulkan_shader_cache->GetVertexShader(ss.str());
+	if (mod)
+		Vulkan::SetObjectName(m_device, mod, "TFX Vertex %08X", sel.key);
+
+	m_tfx_vertex_shaders.emplace(sel.key, mod);
+	return mod;
 }
 
 VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector& sel)
@@ -5017,16 +4943,6 @@ VkShaderModule GSDeviceVK::GetTFXFragmentShader(const GSHWDrawConfig::PSSelector
 	if (it != m_tfx_fragment_shaders.end())
 		return it->second;
 
-	VkShaderModule mod = g_vulkan_shader_cache->GetFragmentShader(TFXFragmentSource(sel));
-	if (mod)
-		Vulkan::SetObjectName(m_device, mod, "TFX Fragment %016" PRIX64 "_%016" PRIX64, sel.key_hi, sel.key_lo);
-
-	m_tfx_fragment_shaders.emplace(sel, mod);
-	return mod;
-}
-
-std::string GSDeviceVK::TFXFragmentSource(const GSHWDrawConfig::PSSelector& sel) const
-{
 	std::stringstream ss;
 	AddShaderHeader(ss);
 	AddShaderStageMacro(ss, false, false, true);
@@ -5083,9 +4999,6 @@ std::string GSDeviceVK::TFXFragmentSource(const GSHWDrawConfig::PSSelector& sel)
 	AddMacro(ss, "PS_ZFLOOR", sel.zfloor);
 	AddMacro(ss, "PS_PABE", sel.pabe);
 	AddMacro(ss, "PS_SCANMSK", sel.scanmsk);
-	AddMacro(ss, "PS_WORLD_RELIEF", sel.world_relief);
-	AddMacro(ss, "PS_LEAF_EDGES", sel.leaf_edges);
-	AddMacro(ss, "PS_WORLD_MIST", sel.world_mist);
 	AddMacro(ss, "PS_TEX_IS_FB", sel.tex_is_fb);
 	AddMacro(ss, "PS_NO_COLOR", sel.no_color);
 	AddMacro(ss, "PS_NO_COLOR1", sel.no_color1);
@@ -5096,19 +5009,16 @@ std::string GSDeviceVK::TFXFragmentSource(const GSHWDrawConfig::PSSelector& sel)
 	AddMacro(ss, "PS_ROV_COLOR", sel.rov_color);
 	AddMacro(ss, "PS_ROV_DEPTH", static_cast<u32>(sel.rov_depth));
 	ss << m_tfx_source;
-	return ss.str();
+
+	VkShaderModule mod = g_vulkan_shader_cache->GetFragmentShader(ss.str());
+	if (mod)
+		Vulkan::SetObjectName(m_device, mod, "TFX Fragment %016" PRIX64 "_%016" PRIX64, sel.key_hi, sel.key_lo);
+
+	m_tfx_fragment_shaders.emplace(sel, mod);
+	return mod;
 }
 
-GSHWDrawConfig::PSSelector GSDeviceVK::FragmentSelector(const PipelineSelector& p)
-{
-	GSHWDrawConfig::PSSelector pps{p.ps};
-	// disable blending when colours are masked
-	if (!p.bs.IsEffective(p.cms))
-		pps.no_color1 = true;
-	return pps;
-}
-
-VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p, const VkShaderModule vs, const VkShaderModule fs) const
+VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p)
 {
 	static constexpr std::array<VkPrimitiveTopology, 3> topology_lookup = {{
 		VK_PRIMITIVE_TOPOLOGY_POINT_LIST, // Point
@@ -5117,9 +5027,16 @@ VkPipeline GSDeviceVK::CreateTFXPipeline(const PipelineSelector& p, const VkShad
 	}};
 
 	GSHWDrawConfig::BlendState pbs{p.bs};
+	GSHWDrawConfig::PSSelector pps{p.ps};
 	if (!p.bs.IsEffective(p.cms))
+	{
+		// disable blending when colours are masked
 		pbs = {};
+		pps.no_color1 = true;
+	}
 
+	VkShaderModule vs = GetTFXVertexShader(p.vs);
+	VkShaderModule fs = GetTFXFragmentShader(pps);
 	if (vs == VK_NULL_HANDLE || fs == VK_NULL_HANDLE)
 		return VK_NULL_HANDLE;
 
@@ -5234,10 +5151,7 @@ VkPipeline GSDeviceVK::GetTFXPipeline(const PipelineSelector& p)
 	if (it != m_tfx_pipelines.end())
 		return it->second;
 
-	if (const std::optional<VkPipeline> prepared = FindPreparedPipeline(p))
-		return *prepared;
-
-	VkPipeline pipeline = CreateTFXPipeline(p, GetTFXVertexShader(p.vs), GetTFXFragmentShader(FragmentSelector(p)));
+	VkPipeline pipeline = CreateTFXPipeline(p);
 	m_tfx_pipelines.emplace(p, pipeline);
 	return pipeline;
 }
@@ -6100,9 +6014,6 @@ void GSDeviceVK::RenderHW(GSHWDrawConfig& config)
 	}
 	if (config.pal)
 		PSSetShaderResource(TFX_TEXTURE_PALETTE, config.pal, true);
-
-	if (config.world_distance)
-		PSSetShaderResource(TFX_TEXTURE_PRIMID, config.world_distance, true);
 
 	if (config.blend.constant_enable)
 		SetBlendConstants(config.blend.constant);

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-#include "AVPE/FinishedPicture.h"
 #include "Host.h"
 #include "GS/GSGL.h"
 #include "GS/Renderers/Metal/GSMetalCPPAccessible.h"
@@ -10,7 +9,6 @@
 #include "GS/GSPerfMon.h"
 #include "GS/GSShaderCompileIndicator.h"
 
-#include "common/BitUtils.h"
 #include "common/Console.h"
 #include "common/HostSys.h"
 
@@ -868,8 +866,6 @@ void GSDeviceMTL::AttachSurfaceOnMainThread()
 	m_layer = MRCRetain([CAMetalLayer layer]);
 	[m_layer setDrawableSize:CGSizeMake(m_window_info.surface_width, m_window_info.surface_height)];
 	[m_layer setDevice:m_dev.dev];
-	if (AVPE::FinishedPicture::Process().IsAllowed())
-		[m_layer setFramebufferOnly:NO];
 	m_view = MRCRetain((__bridge NSView*)m_window_info.window_handle);
 	[m_view setWantsLayer:YES];
 	[m_view setLayer:m_layer];
@@ -1073,14 +1069,12 @@ bool GSDeviceMTL::Create(GSVSyncMode vsync_mode, bool allow_present_throttle)
 	m_features.depth_feedback = getDepthFeedback(m_dev, m_features.framebuffer_fetch);
 	m_features.aa1 = GSConfig.HWAA1 && m_features.vs_expand;
 	m_features.rov = m_dev.features.rov && !m_features.framebuffer_fetch;
-	m_features.rounded_depth_above = [m_dev.dev supportsFamily:MTLGPUFamilyApple1];
 	m_max_texture_size = m_dev.features.max_texsize;
 
 	// Init metal stuff
 	m_fn_constants = MRCTransfer([MTLFunctionConstantValues new]);
 	setFnConstantB(m_fn_constants, m_features.framebuffer_fetch,    GSMTLConstantIndex_FRAMEBUFFER_FETCH);
 	setFnConstantB(m_fn_constants, m_features.depth_feedback,       GSMTLConstantIndex_DEPTH_FEEDBACK);
-	setFnConstantB(m_fn_constants, m_features.rounded_depth_above,  GSMTLConstantIndex_ROUNDED_DEPTH_ABOVE);
 	setFnConstantB(m_fn_constants, m_dev.features.rov_requires_r32, GSMTLConstantIndex_ROV_NEEDS_R32);
 
 	m_draw_sync_fence = MRCTransfer([m_dev.dev newFence]);
@@ -1456,9 +1450,6 @@ GSDevice::PresentResult GSDeviceMTL::BeginPresent(bool frame_skip)
 		s_capture_next = true;
 	if (frame_skip || m_window_info.type == WindowInfo::Type::Surfaceless || !g_gs_device)
 	{
-		// Without a window nothing else hands the frame's work over, as EndPresent does with one.
-		if (!frame_skip)
-			FlushEncoders();
 		ImGui::EndFrame();
 		return PresentResult::FrameSkipped;
 	}
@@ -1486,27 +1477,6 @@ void GSDeviceMTL::EndPresent()
 	ImGui::Render();
 	RenderImGui(ImGui::GetDrawData());
 	EndRenderPass();
-	MRCOwned<id<MTLBuffer>> copy;
-	MRCOwned<id<MTLCommandBuffer>> copying;
-	const u32 width = static_cast<u32>([[m_current_drawable texture] width]);
-	const u32 height = static_cast<u32>([[m_current_drawable texture] height]);
-	const u32 pitch = Common::AlignUpPow2(width * 4, 256);
-	if (AVPE::FinishedPicture::Process().IsAsked())
-	{
-		copy = MRCTransfer([m_dev.dev newBufferWithLength:size_t{pitch} * height options:MTLResourceStorageModeShared]);
-		copying = MRCRetain(static_cast<id<MTLCommandBuffer>>(m_current_render_cmdbuf));
-		id<MTLBlitCommandEncoder> blit = [copying blitCommandEncoder];
-		[blit copyFromTexture:[m_current_drawable texture]
-		                 sourceSlice:0
-		                 sourceLevel:0
-		                sourceOrigin:MTLOriginMake(0, 0, 0)
-		                  sourceSize:MTLSizeMake(width, height, 1)
-		                    toBuffer:copy
-		           destinationOffset:0
-		      destinationBytesPerRow:pitch
-		    destinationBytesPerImage:size_t{pitch} * height];
-		[blit endEncoding];
-	}
 	if (m_current_drawable)
 	{
 		const bool use_present_drawable = m_use_present_drawable == UsePresentDrawable::Always ||
@@ -1522,11 +1492,6 @@ void GSDeviceMTL::EndPresent()
 	FlushEncoders();
 	FrameCompleted();
 	m_current_drawable = nullptr;
-	if (copy)
-	{
-		[copying waitUntilCompleted];
-		AVPE::FinishedPicture::Process().Give(static_cast<const u8*>([copy contents]), pitch, width, height, true);
-	}
 	if (m_capture_start_frame)
 	{
 		if (@available(macOS 10.15, iOS 13, *))

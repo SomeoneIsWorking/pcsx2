@@ -12,7 +12,6 @@ class QWidget;
 
 namespace AVPE
 {
-	class HostWindow;
 	class RenderSurface;
 
 	class HostBackend
@@ -20,7 +19,6 @@ namespace AVPE
 	public:
 		virtual ~HostBackend() = default;
 
-		virtual void ConnectWindow(HostWindow& window) = 0;
 		virtual void ConnectRenderSurface(RenderSurface& surface) = 0;
 		virtual std::optional<WindowInfo> GetWindowInfo(QWindow& window) const = 0;
 		virtual std::optional<WindowInfo> GetWindowInfo(QWidget& window) const = 0;

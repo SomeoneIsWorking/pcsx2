@@ -2,7 +2,7 @@
 #include "pcsx2-avpe/EmulationThread.h"
 #include "pcsx2-avpe/HostControllers.h"
 #include "pcsx2-avpe/Runtime.h"
-#include "pcsx2-avpe/Settings.h"
+#include "pcsx2-cvs2/Settings.h"
 
 #include "pcsx2/Achievements.h"
 #include "pcsx2/GS.h"
@@ -14,9 +14,6 @@
 #include "pcsx2/Input/InputManager.h"
 #include "pcsx2/MTGS.h"
 #include "pcsx2/VMManager.h"
-
-#include "AVPE/AVPE.h"
-#include "AVPE/NativeBiosTrace.h"
 
 #include "common/ProgressCallback.h"
 
@@ -35,7 +32,7 @@
 
 void Host::CommitBaseSettingChanges()
 {
-	AVPE::Settings::Save();
+	CVS2::Settings::Save();
 }
 
 void Host::LoadSettings(SettingsInterface& si, std::unique_lock<std::mutex>& lock)
@@ -62,7 +59,7 @@ bool Host::RequestResetSettings(bool folders, bool core, bool controllers, bool 
 void Host::SetDefaultUISettings(SettingsInterface& si)
 {
 	si.SetBoolValue("UI", "InhibitScreensaver", true);
-	si.SetBoolValue("UI", "StartFullscreen", true);
+	si.SetBoolValue("UI", "StartFullscreen", false);
 	si.SetBoolValue("UI", "PauseOnFocusLoss", false);
 }
 
@@ -88,7 +85,7 @@ void Host::OpenURL(const std::string_view url)
 
 bool Host::InBatchMode()
 {
-	return AVPE::IsControlTest();
+	return false;
 }
 
 bool Host::InNoGUIMode()
@@ -146,12 +143,13 @@ void Host::OnInputDeviceDisconnected(const InputBindingKey key, const std::strin
 
 void Host::SetMouseMode(const bool relative_mode, const bool hide_cursor)
 {
-	AVPE::Runtime::Get()->RequestMouseMode(relative_mode, hide_cursor);
+	(void)relative_mode;
+	(void)hide_cursor;
 }
 
 void Host::SetMouseLock(const bool state)
 {
-	AVPE::Runtime::Get()->RequestMouseLock(state);
+	(void)state;
 }
 
 std::optional<WindowInfo> Host::AcquireRenderWindow(const bool recreate_window)
@@ -221,8 +219,7 @@ void Host::OnSaveStateLoading(const std::string_view filename)
 void Host::OnSaveStateLoaded(const std::string_view filename, const bool was_successful)
 {
 	(void)filename;
-	if (was_successful)
-		AVPE::NativeBiosTrace::Reset();
+	(void)was_successful;
 }
 
 void Host::OnSaveStateSaved(const std::string_view filename)
@@ -369,24 +366,6 @@ int Host::LocaleSensitiveCompare(const std::string_view lhs, const std::string_v
 		return comparison;
 	return lhs.size() > rhs.size() ? 1 : lhs.size() < rhs.size() ? -1 :
 	                                                               0;
-}
-
-std::optional<u32> InputManager::ConvertHostKeyboardStringToCode(const std::string_view str)
-{
-	(void)str;
-	return std::nullopt;
-}
-
-std::optional<std::string> InputManager::ConvertHostKeyboardCodeToString(const u32 code)
-{
-	(void)code;
-	return std::nullopt;
-}
-
-const char* InputManager::ConvertHostKeyboardCodeToIcon(const u32 code)
-{
-	(void)code;
-	return nullptr;
 }
 
 BEGIN_HOTKEY_LIST(g_host_hotkeys)

@@ -1,17 +1,7 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-#include "AVPE/StartScene.h"
-#include "AVPE/SvgArt.h"
-#include "AVPE/LoadPace.h"
-#include "AVPE/MissionPortraits.h"
-#include "AVPE/NativeWideView.h"
-#include "AVPE/OverPicture.h"
-#include "AVPE/PresentedDisplay.h"
-#include "AVPE/ProblemReport.h"
-#include "AVPE/QuickSave.h"
 #include "AVPE/RomCover.h"
-#include "AVPE/SharpText.h"
 #include "ImGui/FullscreenUI.h"
 #include "ImGui/ImGuiManager.h"
 #include "GS/Renderers/Common/GSRenderer.h"
@@ -84,11 +74,6 @@ void GSRenderer::Reset(bool hardware_reset)
 void GSRenderer::Destroy()
 {
 	GSCapture::EndCapture();
-	AVPE::MissionPortraits::Process().ReleasePictures();
-	AVPE::SvgArt::Process().Release();
-	AVPE::StartScene::Process().Release();
-	AVPE::ProblemReport::Process().Release();
-	AVPE::SharpText::Process().Release();
 }
 
 void GSRenderer::UpdateRenderFixes()
@@ -343,7 +328,6 @@ static GSVector4 CalculateDrawDstRect(s32 window_width, s32 window_height, const
 		// Fall back on the custom aspect ratio set by patches (e.g. 16:9, 21:9)
 		if (EmuConfig.CurrentCustomAspectRatio > 0.f)
 			targetAr = EmuConfig.CurrentCustomAspectRatio;
-		targetAr = AVPE::NativeWideView::Process().Present(clientAr);
 	}
 	else if (EmuConfig.CurrentAspectRatio == AspectRatioType::R4_3)
 	{
@@ -589,14 +573,6 @@ void GSRenderer::EndPresentFrame()
 		GSDumpReplayer::RenderUI();
 
 	FullscreenUI::Render();
-	if (const std::optional<AVPE::DisplayRect> display = AVPE::PresentedDisplay::Process().Load())
-	{
-		AVPE::NativeWideView::Process().CoverSides(*display);
-		AVPE::OverPicture::Process().Render(*display);
-		AVPE::QuickSave::Process().Render(*display);
-	}
-	AVPE::LoadPace::Process().RenderSign(static_cast<float>(g_gs_device->GetWindowWidth()), static_cast<float>(g_gs_device->GetWindowHeight()));
-	AVPE::ProblemReport::Process().Render(static_cast<float>(g_gs_device->GetWindowWidth()), static_cast<float>(g_gs_device->GetWindowHeight()));
 	ImGuiManager::RenderOSD();
 	g_gs_device->EndPresent();
 	ImGuiManager::NewFrame();
@@ -692,9 +668,6 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
 				src_rect, current->GetSize(), s_display_alignment, g_gs_device->UsesLowerLeftOrigin(),
 				GetVideoMode() == GSVideoMode::SDTV_480P);
 			s_last_draw_rect = draw_rect;
-			AVPE::PresentedDisplay::Process().Store(AVPE::PresentedDisplay::TopOrigin({draw_rect.x, draw_rect.y, draw_rect.z, draw_rect.w},
-				g_gs_device->UsesLowerLeftOrigin(), static_cast<float>(g_gs_device->GetWindowHeight())));
-			AVPE::MissionPortraits::Process().Capture(*current, {src_uv.x, src_uv.y, src_uv.z, src_uv.w});
 
 			if (GSConfig.CASMode != GSCASMode::Disabled)
 			{
@@ -729,12 +702,11 @@ void GSRenderer::VSync(u32 field, bool registers_written, bool idle_frame)
 			}
 
 			EndPresentFrame();
-		}
 
-		// Also without a window, so that a replay can tell what the drawing costs.
-		const float gpu_time = g_gs_device->GetAndResetAccumulatedGPUTime();
-		GPUPipelineStatistics gpu_stats = g_gs_device->GetAndResetAccumulatedGPUPipelineStatistics();
-		PerformanceMetrics::OnGPUPresent(gpu_time, gpu_stats.vs_invocations, gpu_stats.ps_invocations);
+			const float gpu_time = g_gs_device->GetAndResetAccumulatedGPUTime();
+			GPUPipelineStatistics gpu_stats = g_gs_device->GetAndResetAccumulatedGPUPipelineStatistics();
+			PerformanceMetrics::OnGPUPresent(gpu_time, gpu_stats.vs_invocations, gpu_stats.ps_invocations);
+		}
 
 		PerformanceMetrics::Update(registers_written, fb_sprite_frame, false);
 	}
@@ -999,8 +971,6 @@ void GSRenderer::PresentCurrentFrame()
 				src_rect, current->GetSize(), s_display_alignment, g_gs_device->UsesLowerLeftOrigin(),
 				GetVideoMode() == GSVideoMode::SDTV_480P));
 			s_last_draw_rect = draw_rect;
-			AVPE::PresentedDisplay::Process().Store(AVPE::PresentedDisplay::TopOrigin({draw_rect.x, draw_rect.y, draw_rect.z, draw_rect.w},
-				g_gs_device->UsesLowerLeftOrigin(), static_cast<float>(g_gs_device->GetWindowHeight())));
 
 			const u64 current_time = Common::Timer::GetCurrentValue();
 			const float shader_time = static_cast<float>(Common::Timer::ConvertValueToSeconds(current_time - m_shader_time_start));

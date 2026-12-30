@@ -3,12 +3,7 @@
 
 #include "Achievements.h"
 #include "AVPE/BackgroundThread.h"
-#include "AVPE/NativeAssets.h"
-#include "AVPE/EECallShuttle.h"
-#include "AVPE/LoadPace.h"
-#include "AVPE/NativeMovieInput.h"
 #include "AVPE/RomCover.h"
-#include "AVPE/WorldTextures.h"
 #include "BuildVersion.h"
 #include "CDVD/CDVD.h"
 #include "CDVD/IsoReader.h"
@@ -1711,7 +1706,6 @@ void VMManager::Shutdown(bool save_resume_state)
 
 	Patch::UnloadPatches();
 	R3000A::ioman::reset();
-	AVPE::NativeAssets::UnbindStore();
 	vtlb_Shutdown();
 	USBclose();
 	SPU2::Close();
@@ -2353,7 +2347,6 @@ bool VMManager::ChangeDisc(CDVD_SourceType source, const std::string& path)
 
 	Error error;
 	const bool result = DoCDVDopen(&error);
-	bool native_asset_epoch_changed = result;
 	if (result)
 	{
 		if (source == CDVD_SourceType::NoDisc)
@@ -2388,7 +2381,6 @@ bool VMManager::ChangeDisc(CDVD_SourceType source, const std::string& path)
 			CDVDsys_SetFile(old_type, old_path);
 		if (!DoCDVDopen(&error))
 		{
-			native_asset_epoch_changed = true;
 			Host::AddIconOSDMessage("ChangeDisc", ICON_FA_COMPACT_DISC,
 				fmt::format(TRANSLATE_FS("VMManager", "Failed to switch back to old disc image. Removing disc.\nError was: {}"),
 					error.GetDescription()),
@@ -2396,11 +2388,6 @@ bool VMManager::ChangeDisc(CDVD_SourceType source, const std::string& path)
 			CDVDsys_ChangeSource(CDVD_SourceType::NoDisc);
 			DoCDVDopen(nullptr);
 		}
-	}
-	if (native_asset_epoch_changed)
-	{
-		R3000A::ioman::closeNativeAssetHandles();
-		AVPE::NativeAssets::UnbindStore();
 	}
 	cdvd.Tray.cdvdActionSeconds = 1;
 	cdvd.Tray.trayState = CDVD_DISC_OPEN;
@@ -2753,9 +2740,7 @@ void VMManager::Execute()
 	}
 
 	// Execute until we're asked to stop.
-	AVPE::EECallShuttle::BeginVmExecution();
 	Cpu->Execute();
-	AVPE::EECallShuttle::EndVmExecution();
 }
 
 void VMManager::IdlePollUpdate()
@@ -2924,14 +2909,6 @@ void VMManager::Internal::PollInputOnCPUThread()
 {
 	Host::PumpMessagesOnCPUThread();
 	InputManager::PollSources();
-	AVPE::NativeMovieInput::PollOnCPUThread();
-	if (const std::optional<bool> fast = AVPE::LoadPace::Process().Field())
-	{
-		Console.WriteLn("AVPE: %s", *fast ? "loading, no speed limit" : "playing");
-		SetLimiterMode(*fast ? LimiterModeType::Unlimited : LimiterModeType::Nominal);
-	}
-	if (AVPE::LoadPace::Process().IsFast())
-		AVPE::WorldTextures::Process().Rest(AVPE::WorldTextures::RestAfterLoad);
 
 	if (EmuConfig.EnableRecordingTools)
 	{

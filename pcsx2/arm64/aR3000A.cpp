@@ -12,9 +12,6 @@
 #include "arm64/BlockTable.h"
 #include "arm64/aR3000A.h"
 
-#include "AVPE/NativeBiosTrace.h"
-#include "AVPE/NativeIopExecutionHooks.h"
-#include "AVPE/NativeIopReturnSites.h"
 #include "Config.h"
 #include "DebugTools/Debug.h"
 #include "DebugTools/SymbolGuardian.h"
@@ -1065,7 +1062,7 @@ static void EmitImport(u32 op, u32 pc)
 	const irxDEBUG debug = nullptr;
 	const char* const name = nullptr;
 #endif
-	if (!carried_out && !debug && !AVPE::NativeBiosTrace::IsEnabled())
+	if (!carried_out && !debug)
 		return;
 
 	const auto call = [&](const void* function) {
@@ -1076,7 +1073,6 @@ static void EmitImport(u32 op, u32 pc)
 	armAsm->Mov(RWARG1, op);
 	armAsm->Str(RWARG1, a64::MemOperand(RESTATEPTR, IOP_CODE_OFFSET));
 	recEmitWritePc(pc + 4);
-	call(reinterpret_cast<const void*>(irxImportTraceStart));
 	if (TraceActive(IOP.Bios))
 	{
 		armAsm->Mov(RXARG3, reinterpret_cast<uintptr_t>(name));
@@ -1086,14 +1082,12 @@ static void EmitImport(u32 op, u32 pc)
 		armEmitCall(reinterpret_cast<const void*>(debug));
 	if (carried_out)
 	{
-		a64::Label fallback;
 		armEmitCall(reinterpret_cast<const void*>(carried_out));
+		a64::Label fallback;
 		armAsm->Cbz(RWRET, &fallback);
-		armEmitCall(reinterpret_cast<const void*>(irxImportTraceHandled));
 		armEmitJmp(DispatcherReg);
 		armAsm->Bind(&fallback);
 	}
-	armEmitCall(reinterpret_cast<const void*>(irxImportTraceFallback));
 }
 
 static void EmitException(u32 code, u32 op, u32 pc, bool delay_slot)
@@ -1312,11 +1306,6 @@ static void recRecompile(u32 startpc)
 	s_pc = startpc;
 	s_cycles = 0;
 	s_over = false;
-	if (AVPE::NativeIopReturnSites::Contains(startpc))
-	{
-		armAsm->Mov(RWARG1, startpc);
-		armEmitCall(reinterpret_cast<const void*>(AVPE::NativeIopExecutionHooks::ObserveIopExecution));
-	}
 	if ((psxHu32(HW_ICFG) & 8) && (start == 0xa0 || start == 0xb0 || start == 0xc0))
 	{
 		a64::Label go_on;

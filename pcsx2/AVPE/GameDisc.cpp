@@ -2,7 +2,7 @@
 
 #include "AVPE/GameDisc.h"
 
-#include "AVPE/GameIdentity.h"
+#include "CVS2/GameIdentity.h"
 #include "CDVD/CDVD.h"
 #include "CDVD/CDVDcommon.h"
 #include "CDVD/IsoReader.h"
@@ -82,9 +82,9 @@ namespace AVPE::GameDisc
 	{
 		if (serial.empty())
 			return "this is not a PS2 game disc.";
-		if (serial != GameIdentity::Serial)
-			return fmt::format("this disc is {}. The game needs {}, {}.", serial, GameIdentity::Serial, GameIdentity::Edition);
-		if (program_sum != GameIdentity::ProgramSum)
+		if (serial != CVS2::GameIdentity::Serial)
+			return fmt::format("this disc is {}. The game needs {}, {}.", serial, CVS2::GameIdentity::Serial, CVS2::GameIdentity::Edition);
+		if (program_sum != CVS2::GameIdentity::ProgramSum)
 			return fmt::format("this is {}, but its program was changed or is damaged. Use an unchanged copy of the disc.", serial);
 		return {};
 	}

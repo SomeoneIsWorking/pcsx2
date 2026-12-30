@@ -13,7 +13,6 @@
 #include "DebugTools/Breakpoints.h"
 #include "Host.h"
 #include "VMManager.h"
-#include "AVPE/NativeBiosTrace.h"
 
 #include "fmt/format.h"
 
@@ -915,11 +914,7 @@ void SYSCALL()
 	else
 		call = cpuRegs.GPR.n.v1.UC[0];
 
-	const char* bios_name = R5900::bios[call] ? R5900::bios[call] : "unknown";
-	const auto record_syscall = [&](const AVPE::NativeBiosTrace::EeSyscallOutcome outcome) {
-		AVPE::NativeBiosTrace::RecordCurrentEeSyscall(call, outcome);
-	};
-	BIOS_LOG("Bios call: %s (%x)", bios_name, call);
+	BIOS_LOG("Bios call: %s (%x)", R5900::bios[call], call);
 
 
 	switch (static_cast<Syscall>(call))
@@ -1061,7 +1056,6 @@ void SYSCALL()
 					else
 						memWrite8(memaddr++, configParams2.UC[offset++]);
 				}
-				record_syscall(AVPE::NativeBiosTrace::EeSyscallOutcome::DirectNoResult);
 				return;
 			}
 			break;
@@ -1198,7 +1192,6 @@ void SYSCALL()
 			if (CHECK_EXTRAMEM)
 			{
 				cpuRegs.GPR.n.v0.UL[0] = Ps2MemSize::ExposedRam;
-				record_syscall(AVPE::NativeBiosTrace::EeSyscallOutcome::DirectResult);
 				return;
 			}
 			break;
@@ -1208,7 +1201,6 @@ void SYSCALL()
 			break;
 	}
 
-	record_syscall(AVPE::NativeBiosTrace::EeSyscallOutcome::Bios);
 	cpuRegs.pc -= 4;
 	cpuException(0x20, cpuRegs.branch);
 }

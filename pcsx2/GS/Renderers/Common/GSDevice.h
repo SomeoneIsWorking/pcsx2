@@ -5,7 +5,6 @@
 
 #include "common/HashCombine.h"
 #include "common/WindowInfo.h"
-#include "AVPE/WorldPasses.h"
 #include "GS/GS.h"
 #include "GS/Renderers/Common/GSFastList.h"
 #include "GS/Renderers/Common/GSShaderEnums.h"
@@ -797,14 +796,7 @@ struct alignas(16) GSHWDrawConfig
 				
 				// ROVs
 				u32 rov_color : 1;
-				u32 _word_end : 1; // The next field would lie across two words here and after them on Windows; AVP:E's list of pipelines is for both.
 				PS_ROV_DEPTH rov_depth : 2;
-
-				// AVP:E's world: relief from the texture, and mist that fades where something stands in it.
-				u32 world_relief : 1;
-				u32 world_mist : 1;
-				// Its leaves, whose edges are one pixel wide.
-				u32 leaf_edges : 1;
 			};
 
 			struct
@@ -1137,12 +1129,6 @@ struct alignas(16) GSHWDrawConfig
 		float _pad1;
 		float _pad2;
 
-		// AVP:E's world, by the camera: right, down the screen and away.
-		GSVector4 WorldLight; // the way to the light, and how strong the relief is
-		GSVector4 WorldMist; // how deep the mist fades
-		GSVector4 WorldFrame; // the middle in the picture's pixels, and one over its focal length
-		GSVector4 WorldLine; // the depth's offset and factor that make it one over the distance
-
 		__fi PSConstantBuffer()
 		{
 			memset(static_cast<void*>(this), 0, sizeof(*this));
@@ -1255,7 +1241,6 @@ struct alignas(16) GSHWDrawConfig
 	GSTexture* ds;         ///< Depth stencil
 	GSTexture* tex;        ///< Source texture
 	GSTexture* pal;        ///< Palette texture
-	GSTexture* world_distance; ///< AVP:E: how far the solid world is, for its mist
 	const GSVertex* verts; ///< Vertices to draw
 	const u16* indices;    ///< Indices to draw
 	u32 nverts;            ///< Number of vertices
@@ -1416,7 +1401,6 @@ public:
 		bool depth_feedback       : 1; ///< Depth feedback loops can be done with DS directly (otherwise need to copy to separate RT).  Implies `feedback_loops`.
 		bool aa1                  : 1; ///< Supports the GS AA1 feature.
 		bool rov                  : 1; ///< Supports rasterizer ordered views for both depth and color.
-		bool rounded_depth_above  : 1; ///< A depth that a shader rounded down can still be a step above the one the card tests (Apple).
 		FeatureSupport()
 		{
 			memset(this, 0, sizeof(*this));
@@ -1508,14 +1492,6 @@ protected:
 
 	virtual void DoMerge(GSTexture* sTex[3], GSVector4* sRect, GSTexture* dTex, GSVector4* dRect, const GSRegPMODE& PMODE, const GSRegEXTBUF& EXTBUF, u32 c, const Filter filter) = 0;
 	virtual void DoInterlace(GSTexture* sTex, const GSVector4& sRect, GSTexture* dTex, const GSVector4& dRect, ShaderInterlace shader, Filter filter, const InterlaceConstantBuffer& cb) = 0;
-	// AVP:E's passes over the 3D world; false on a device without them.
-public:
-	virtual bool PrepareWorldPasses() { return false; }
-	// Whether it has them, without preparing them.
-	virtual bool HasWorldPasses() const { return false; }
-	virtual void RunWorldPass(AVPE::WorldPass pass, std::span<GSTexture* const> pictures, GSTexture* target, const AVPE::WorldConstants& constants) {}
-
-protected:
 	virtual void DoFXAA(GSTexture* sTex, GSTexture* dTex) = 0;
 	virtual void DoShadeBoost(GSTexture* sTex, GSTexture* dTex, const float params[4]) = 0;
 

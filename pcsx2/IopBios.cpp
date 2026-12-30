@@ -2,13 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "Common.h"
-#include "AVPE/NativeAssets.h"
-#include "AVPE/NativeAssetByteTrace.h"
-#include "AVPE/NativeAssetFile.h"
-#include "AVPE/NativeBiosTrace.h"
-#include "AVPE/NativeCdvdCompletion.h"
-#include "AVPE/NativeLoadTiming.h"
-#include "AVPE/NativeMovieBiosBoundary.h"
 #include "DebugTools/SymbolGuardian.h"
 #include "IopBios.h"
 #include "IopMem.h"
@@ -26,9 +19,7 @@
 
 #include <cctype>
 #include <cstring>
-#include <array>
 #include <fmt/format.h>
-#include <optional>
 #include <sys/stat.h>
 #include <algorithm>
 
@@ -273,12 +264,6 @@ namespace R3000A
 		{
 			const std::string path(full_path.substr(full_path.find(':') + 1));
 			const std::string file_path(ioman::host_path(path, false));
-			return openNative(file, file_path, flags, mode);
-		}
-
-		static int openNative(IOManFile** file, const std::string& file_path, s32 flags, u16 mode)
-		{
-			(void)mode;
 			int native_flags = O_BINARY; // necessary in Windows.
 
 			switch (flags & IOP_O_RDWR)
@@ -421,11 +406,10 @@ namespace R3000A
 
 	struct fileHandle
 	{
-		u32 fd_index = 0;
+		u32 fd_index;
 		std::string full_path;
-		s32 flags = 0;
-		u16 mode = 0;
-		bool native_asset = false;
+		s32 flags;
+		u16 mode;
 	};
 
 	std::vector<fileHandle> handles;
@@ -436,14 +420,6 @@ namespace R3000A
 		const int maxfds = 0x100;
 		int openfds = 0;
 
-		fileHandle* findFileHandle(const s32 fd)
-		{
-			const u32 fd_index = static_cast<u32>(fd) - firstfd;
-			const auto handle = std::find_if(handles.begin(), handles.end(),
-				[fd_index](const fileHandle& candidate) { return candidate.fd_index == fd_index; });
-			return handle == handles.end() ? nullptr : &*handle;
-		}
-
 		int freefdcount()
 		{
 			return maxfds - openfds;
@@ -451,7 +427,7 @@ namespace R3000A
 
 		struct filedesc
 		{
-			enum : u8
+			enum
 			{
 				FILE_FREE,
 				FILE_FILE,
@@ -534,18 +510,6 @@ namespace R3000A
 			return -IOP_EMFILE;
 		}
 
-		template <typename T>
-		int allocfdAt(T* const obj, const u32 fd_index)
-		{
-			if (fd_index >= maxfds || fds[fd_index])
-			{
-				obj->close();
-				return -IOP_EIO;
-			}
-			fds[fd_index] = obj;
-			return firstfd + static_cast<int>(fd_index);
-		}
-
 		void freefd(int fd)
 		{
 			fd -= firstfd;
@@ -564,57 +528,6 @@ namespace R3000A
 					fds[i].close();
 			}
 			handles.clear();
-		}
-
-		void closeNativeAssetHandles()
-		{
-			for (auto handle = handles.begin(); handle != handles.end();)
-			{
-				if (!handle->native_asset)
-				{
-					++handle;
-					continue;
-				}
-
-				const std::string path = handle->full_path;
-				freefd(static_cast<int>(handle->fd_index) + firstfd);
-				handle = handles.erase(handle);
-				AVPE::NativeAssets::NoteNativeClose(path);
-			}
-		}
-
-		std::vector<NativeAssetHandleState> getNativeAssetHandleState()
-		{
-			std::vector<NativeAssetHandleState> result;
-			result.reserve(handles.size());
-			for (const fileHandle& handle : handles)
-			{
-				if (!handle.native_asset)
-					continue;
-
-				const int fd = static_cast<int>(handle.fd_index) + firstfd;
-				IOManFile* const file = getfd<IOManFile>(fd);
-				if (!file)
-					continue;
-
-				const int cursor = file->lseek(0, IOP_SEEK_CUR);
-				if (cursor < 0)
-					continue;
-
-				result.push_back({
-					.fd = fd,
-					.path = handle.full_path,
-					.cursor = cursor,
-				});
-			}
-			std::sort(result.begin(), result.end(), [](const NativeAssetHandleState& left, const NativeAssetHandleState& right) {
-				if (left.fd != right.fd)
-					return left.fd < right.fd;
-				if (left.path != right.path)
-					return left.path < right.path;
-				return left.cursor < right.cursor;
-			});
-			return result;
 		}
 
 		bool is_host(const std::string_view path)
@@ -677,42 +590,17 @@ namespace R3000A
 			const std::string path = clean_path(Ra0);
 			s32 flags = a1;
 			u16 mode = a2;
-			const bool read_only = (flags & IOP_O_RDWR) == IOP_O_RDONLY &&
-			                       (flags & (IOP_O_APPEND | IOP_O_CREAT | IOP_O_TRUNC | IOP_O_EXCL)) == 0;
-			const AVPE::NativeAssets::OpenResolution native_asset =
-				AVPE::NativeAssets::ResolveIomanOpen(path, static_cast<u32>(flags), read_only);
-			const bool native_file = native_asset.disposition == AVPE::NativeAssets::OpenDisposition::NativeFile;
-			if (native_asset.disposition != AVPE::NativeAssets::OpenDisposition::Unhandled && !native_file)
-			{
-				switch (native_asset.disposition)
-				{
-					case AVPE::NativeAssets::OpenDisposition::RefusedMissing:
-						v0 = -IOP_ENOENT;
-						break;
-					case AVPE::NativeAssets::OpenDisposition::RefusedAccess:
-						v0 = -IOP_EACCES;
-						break;
-					default:
-						v0 = -IOP_EIO;
-						break;
-				}
-				AVPE::NativeAssets::NoteGuestOpenResult(path, static_cast<s32>(v0));
-				pc = ra;
-				return 1;
-			}
 
-			if (native_file || is_host(path))
+			if (is_host(path))
 			{
 				if (!freefdcount())
 				{
 					v0 = -IOP_EMFILE;
-					AVPE::NativeAssets::NoteGuestOpenResult(path, static_cast<s32>(v0));
 					pc = ra;
 					return 1;
 				}
 
-				int err = native_file ? AVPE::NativeAssetFile::Open(&file, native_asset.record) :
-				                        HostFile::open(&file, path, flags, mode);
+				int err = HostFile::open(&file, path, flags, mode);
 
 				if (err != 0 || !file)
 				{
@@ -725,26 +613,23 @@ namespace R3000A
 				else
 				{
 					v0 = allocfd(file);
-					if ((s32)v0 >= 0)
+					if ((s32)v0 < 0)
+						file->close();
+					else
 					{
 						fileHandle handle;
 						handle.fd_index = v0 - firstfd;
 						handle.flags = flags;
 						handle.full_path = path;
 						handle.mode = mode;
-						handle.native_asset = native_file;
 						handles.push_back(handle);
-						if (native_file)
-							AVPE::NativeAssets::NoteNativeOpen(path);
 					}
 				}
-				AVPE::NativeAssets::NoteGuestOpenResult(path, static_cast<s32>(v0));
 
 				pc = ra;
 				return 1;
 			}
 
-			AVPE::NativeAssets::NoteOriginalFallback(path);
 			return 0;
 		}
 
@@ -754,9 +639,6 @@ namespace R3000A
 
 			if (getfd<IOManFile>(fd))
 			{
-				const fileHandle* const handle = findFileHandle(fd);
-				const bool native_asset = handle && handle->native_asset;
-				const std::string native_path = native_asset ? handle->full_path : std::string();
 				freefd(fd);
 
 				for (size_t i = 0; i < handles.size(); i++)
@@ -767,8 +649,6 @@ namespace R3000A
 						break;
 					}
 				}
-				if (native_asset)
-					AVPE::NativeAssets::NoteNativeClose(native_path);
 
 				v0 = 0;
 				pc = ra;
@@ -832,7 +712,7 @@ namespace R3000A
 			{
 				if (IOManDir* dir = getfd<IOManDir>(fh))
 				{
-					char buf[sizeof(fxio_dirent_t)]{};
+					char buf[sizeof(fxio_dirent_t)];
 					v0 = dir->read(&buf, iomanX); /* Flawfinder: ignore */
 
 					for (s32 i = 0; i < (s32)sizeof(fxio_dirent_t); i++)
@@ -846,7 +726,7 @@ namespace R3000A
 			{
 				if (IOManDir* dir = getfd<IOManDir>(fh))
 				{
-					char buf[sizeof(fio_dirent_t)]{};
+					char buf[sizeof(fio_dirent_t)];
 					v0 = dir->read(&buf); /* Flawfinder: ignore */
 
 					for (s32 i = 0; i < (s32)sizeof(fio_dirent_t); i++)
@@ -879,7 +759,7 @@ namespace R3000A
 				const std::string full_path = host_path(path.substr(path.find(':') + 1), true);
 				if (iomanx)
 				{
-					char buf[sizeof(fxio_stat_t)] = {};
+					char buf[sizeof(fxio_stat_t)];
 					v0 = host_stat(full_path, (fxio_stat_t*)&buf);
 
 					for (size_t i = 0; i < sizeof(fxio_stat_t); i++)
@@ -887,7 +767,7 @@ namespace R3000A
 				}
 				else
 				{
-					char buf[sizeof(fio_stat_t)] = {};
+					char buf[sizeof(fio_stat_t)];
 					v0 = host_stat(full_path, (fio_stat_t*)&buf);
 
 					for (size_t i = 0; i < sizeof(fio_stat_t); i++)
@@ -919,9 +799,6 @@ namespace R3000A
 			if (IOManFile* file = getfd<IOManFile>(fd))
 			{
 				v0 = file->lseek(offset, whence);
-				const fileHandle* const handle = findFileHandle(fd);
-				if (handle && handle->native_asset)
-					AVPE::NativeAssets::NoteNativeSeek(handle->full_path);
 				pc = ra;
 				return 1;
 			}
@@ -973,28 +850,18 @@ namespace R3000A
 
 			if (IOManFile* file = getfd<IOManFile>(fd))
 			{
-				std::vector<char> buf(count, 0);
-				const fileHandle* const handle = findFileHandle(fd);
-				const bool trace_native_asset = handle && handle->native_asset && AVPE::NativeAssetByteTrace::IsEnabled();
-				const s32 trace_offset = trace_native_asset ? file->lseek(0, IOP_SEEK_CUR) : -1;
+				auto buf = std::make_unique<char[]>(count);
 
-				const s32 result = file->read(buf.data(), count);
-				v0 = result;
-				if (handle && handle->native_asset)
-				{
-					AVPE::NativeAssets::NoteNativeRead(handle->full_path, count, result);
-					if (trace_offset >= 0 && result > 0)
-						AVPE::NativeAssetByteTrace::RecordNativeIomanBytes(
-							handle->full_path, static_cast<u64>(trace_offset), buf.data(), static_cast<size_t>(result));
-				}
+				v0 = file->read(buf.get(), count);
 
-				if (result > 0 && iopMemSafeWriteBytes(data, buf.data(), static_cast<u32>(result)))
+				[[likely]]
+				if (v0 >= 0 && iopMemSafeWriteBytes(data, buf.get(), v0))
 				{
-					psxCpu->Clear(data, (static_cast<u32>(result) + 3) / 4);
+					psxCpu->Clear(data, (v0 + 3) / 4);
 				}
-				else if (result > 0)
+				else
 				{
-					for (s32 i = 0; i < result; i++)
+					for (s32 i = 0; i < static_cast<s32>(v0); i++)
 						iopMemWrite8(data + i, buf[i]);
 				}
 
@@ -1058,95 +925,6 @@ namespace R3000A
 			return 0;
 		}
 	} // namespace ioman
-
-	namespace cdvdman
-	{
-		constexpr s32 kReadError = 0x30; // CDVD "problem occurred during read".
-
-		struct CdvdFile
-		{
-			u32 lsn;
-			u32 size;
-			char name[16];
-			u8 date[8];
-		};
-		static_assert(sizeof(CdvdFile) == 32);
-
-		int read_HLE()
-		{
-			AVPE::NativeAssets::CdvdReadResolution resolution = AVPE::NativeAssets::ReadCdvdSectors(a0, a1);
-			if (resolution.disposition == AVPE::NativeAssets::CdvdDisposition::Unhandled)
-				return 0;
-
-			v0 = 0;
-			if (resolution.disposition == AVPE::NativeAssets::CdvdDisposition::Complete &&
-				iopMemSafeWriteBytes(a2, resolution.bytes.data(), static_cast<u32>(resolution.bytes.size())))
-			{
-				psxCpu->Clear(a2, static_cast<u32>((resolution.bytes.size() + 3) / 4));
-				v0 = 1;
-			}
-			AVPE::NativeCdvdCompletion::Record(sp, v0 == 1 ? 0 : kReadError);
-			pc = ra;
-			return 1;
-		}
-
-		int getError_HLE()
-		{
-			const std::optional<s32> error = AVPE::NativeCdvdCompletion::Consume(sp);
-			if (!error)
-				return 0;
-			v0 = *error;
-			pc = ra;
-			return 1;
-		}
-
-		int seek_HLE()
-		{
-			AVPE::NativeLoadTiming::NoteCdvdSeek();
-			const AVPE::NativeAssets::CdvdDisposition disposition = AVPE::NativeAssets::ResolveCdvdSeek(a0);
-			AVPE::NativeLoadTiming::Backend backend = AVPE::NativeLoadTiming::Backend::Refused;
-			if (disposition == AVPE::NativeAssets::CdvdDisposition::Complete)
-				backend = AVPE::NativeLoadTiming::Backend::Native;
-			else if (disposition == AVPE::NativeAssets::CdvdDisposition::Unhandled)
-				backend = AVPE::NativeLoadTiming::Backend::Optical;
-			AVPE::NativeLoadTiming::NoteCdvdSeekBackend(backend);
-			if (disposition == AVPE::NativeAssets::CdvdDisposition::Unhandled)
-				return 0;
-			v0 = disposition == AVPE::NativeAssets::CdvdDisposition::Complete ? 1 : 0;
-			pc = ra;
-			return 1;
-		}
-
-		int searchFile_HLE()
-		{
-			const std::string path = Ra1;
-			const AVPE::NativeAssets::CdvdSearchResolution resolution =
-				AVPE::NativeAssets::ResolveCdvdSearch(path);
-			if (resolution.disposition == AVPE::NativeAssets::OpenDisposition::Unhandled)
-			{
-				AVPE::NativeAssets::NoteCdvdOriginalFallback(path);
-				return 0;
-			}
-
-			v0 = 0;
-			if (resolution.disposition == AVPE::NativeAssets::OpenDisposition::NativeFile)
-			{
-				CdvdFile file = {.lsn = resolution.lsn, .size = resolution.size};
-				const size_t name_start = path.find_last_of("/\\");
-				std::string name = path.substr(name_start == std::string::npos ? 0 : name_start + 1);
-				if (name.ends_with(";1"))
-					name.resize(name.size() - 2);
-				StringUtil::Strlcpy(file.name, name, sizeof(file.name));
-				if (iopMemSafeWriteBytes(a0, &file, sizeof(file)))
-				{
-					psxCpu->Clear(a0, sizeof(file) / 4);
-					v0 = 1;
-				}
-			}
-			pc = ra;
-			return 1;
-		}
-	} // namespace cdvdman
 
 	namespace sysmem
 	{
@@ -1432,12 +1210,9 @@ namespace R3000A
 
 		int RegisterLibraryEntries_HLE()
 		{
-			const std::string modname = iopMemReadString(a0 + 12);
-			const u8 version_major = iopMemRead8(a0 + 9);
-			const u8 version_minor = iopMemRead8(a0 + 8);
-			AVPE::NativeBiosTrace::RecordModule(modname, version_major, version_minor, "register");
 			LoadFuncs(a0);
 
+			const std::string modname = iopMemReadString(a0 + 12);
 			if (modname == "thbase")
 			{
 				const u32 version = iopMemRead32(a0 + 8);
@@ -1450,10 +1225,6 @@ namespace R3000A
 
 		int ReleaseLibraryEntries_HLE()
 		{
-			const std::string modname = iopMemReadString(a0 + 12);
-			const u8 version_major = iopMemRead8(a0 + 9);
-			const u8 version_minor = iopMemRead8(a0 + 8);
-			AVPE::NativeBiosTrace::RecordModule(modname, version_major, version_minor, "release");
 			ReleaseFuncs(a0);
 			return 0;
 		}
@@ -1485,8 +1256,6 @@ namespace R3000A
 
 		void RegisterIntrHandler_DEBUG()
 		{
-			const char* name = a0 < std::size(intrname) - 1 ? intrname[a0] : "unknown";
-			AVPE::NativeBiosTrace::RecordInterrupt(a0, name, a2);
 			if (a0 < std::size(intrname) - 1)
 			{
 				DevCon.WriteLn(Color_Gray, "RegisterIntrHandler: intr %s, handler %x", intrname[a0], a2);
@@ -1502,7 +1271,6 @@ namespace R3000A
 	{
 		void sceSifRegisterRpc_DEBUG()
 		{
-			AVPE::NativeBiosTrace::RecordRpc(a1);
 			DevCon.WriteLn(Color_Gray, "sifcmd sceSifRegisterRpc: rpc_id %x", a1);
 		}
 	} // namespace sifcmd
@@ -1586,12 +1354,6 @@ namespace R3000A
 		MODULE(sysmem)
 			EXPORT_H( 14, Kprintf)
 		END_MODULE
-		MODULE(cdvdman)
-			EXPORT_H(  6, read)
-			EXPORT_H(  7, seek)
-			EXPORT_H(  8, getError)
-			EXPORT_H( 10, searchFile)
-		END_MODULE
 
 		// Special case with ioman and iomanX
 		// They are mostly compatible excluding stat structures
@@ -1658,89 +1420,6 @@ namespace R3000A
 		irxImportLog(iopMemReadString(import_table + 12, 8), index, funcname);
 	}
 
-	namespace
-	{
-		struct ImportTraceCall
-		{
-			std::string library;
-			std::string function;
-			std::array<u32, 4> arguments{};
-			u32 stack_pointer = 0;
-			u32 resume_pc = 0;
-			u16 ordinal = 0;
-			bool hle = false;
-			bool debug = false;
-		};
-
-		std::optional<ImportTraceCall> s_import_trace_call;
-
-		void StartImportTraceCall(const std::string& library, const u16 ordinal,
-			const char* function, const irxHLE hle, const irxDEBUG debug)
-		{
-			s_import_trace_call.reset();
-			if (!AVPE::NativeBiosTrace::IsEnabled())
-				return;
-			s_import_trace_call = ImportTraceCall{
-				.library = library,
-				.function = function ? function : "unknown",
-				.arguments = {a0, a1, a2, a3},
-				.stack_pointer = sp,
-				.resume_pc = ra,
-				.ordinal = ordinal,
-				.hle = hle != nullptr,
-				.debug = debug != nullptr,
-			};
-		}
-
-		void CompleteImportTrace(const bool handled)
-		{
-			if (!s_import_trace_call)
-				return;
-			const ImportTraceCall call = std::move(*s_import_trace_call);
-			s_import_trace_call.reset();
-			if (handled)
-			{
-				AVPE::NativeBiosTrace::RecordHandledIopImport(call.library, call.ordinal,
-					call.function, call.arguments[0], call.arguments[1], call.arguments[2],
-					call.arguments[3], static_cast<s32>(v0), call.hle, call.debug);
-				AVPE::NativeMovieBiosBoundary::ObserveHandledIopImport(call.library, call.function);
-			}
-			else
-			{
-				const bool new_return_site = AVPE::NativeBiosTrace::RecordIopOracleImportEntry(
-					call.library, call.ordinal,
-					call.function, call.arguments[0], call.arguments[1], call.arguments[2],
-					call.arguments[3], call.hle, call.debug, call.stack_pointer, call.resume_pc);
-				if (new_return_site)
-					psxCpu->Clear(call.resume_pc, 1);
-			}
-		}
-	} // namespace
-
-	void irxImportTraceStart(u32 import_table, u16 index)
-	{
-		if (!import_table || !AVPE::NativeBiosTrace::IsEnabled())
-		{
-			s_import_trace_call.reset();
-			return;
-		}
-		const std::string libname = iopMemReadString(import_table + 12, 8);
-		const char* funcname = irxImportFuncname(libname, index);
-		const irxHLE hle = irxImportHLE(libname, index);
-		const irxDEBUG debug = irxImportDebug(libname, index);
-		StartImportTraceCall(libname, index, funcname, hle, debug);
-	}
-
-	void irxImportTraceHandled()
-	{
-		CompleteImportTrace(true);
-	}
-
-	void irxImportTraceFallback()
-	{
-		CompleteImportTrace(false);
-	}
-
 	int irxImportExec(u32 import_table, u16 index)
 	{
 		if (!import_table)
@@ -1750,21 +1429,16 @@ namespace R3000A
 		const char* funcname = irxImportFuncname(libname, index);
 		irxHLE hle = irxImportHLE(libname, index);
 		irxDEBUG debug = irxImportDebug(libname, index);
-		StartImportTraceCall(libname, index, funcname, hle, debug);
 
 		irxImportLog(libname, index, funcname);
 
 		if (debug)
 			debug();
 
-		int result = 0;
 		if (hle)
-			result = hle();
-		if (hle || debug)
-			CompleteImportTrace(result != 0);
-		else if (AVPE::NativeBiosTrace::IsEnabled())
-			CompleteImportTrace(false);
-		return result;
+			return hle();
+		else
+			return 0;
 	}
 
 } // end namespace R3000A
@@ -1774,200 +1448,56 @@ bool SaveStateBase::handleFreeze()
 	if (!FreezeTag("hostHandles"))
 		return false;
 
-	const int firstfd = R3000A::ioman::firstfd;
-	if (GetVersion() == 0)
-	{
-		if (EmuConfig.HostFs && IsLoading())
-			R3000A::ioman::reset();
-
-		size_t handle_count = EmuConfig.HostFs ? R3000A::handles.size() : 0;
-		Freeze(handle_count);
-		if (!EmuConfig.HostFs)
-			return IsOkay();
-
-		for (size_t i = 0; i < handle_count; i++)
-		{
-			if (IsLoading())
-			{
-				s32 pos;
-				Freeze(pos);
-
-				R3000A::fileHandle handle;
-				Freeze(handle.flags);
-				FreezeString(handle.full_path);
-				Freeze(handle.mode);
-				R3000A::handles.push_back(handle);
-
-				IOManFile* file = nullptr;
-				R3000A::HostFile::open(&file, handle.full_path, handle.flags, handle.mode);
-				if (!file)
-				{
-					Console.Warning("Failed to open file: '%s'", handle.full_path.c_str());
-					continue;
-				}
-				R3000A::handles[i].fd_index = R3000A::ioman::allocfd(file) - firstfd;
-				file->lseek(pos, SEEK_SET);
-			}
-			else
-			{
-				const u32 fd = R3000A::handles[i].fd_index;
-				IOManFile* file = R3000A::ioman::getfd<IOManFile>(fd + firstfd);
-				s32 pos = file ? file->lseek(0, SEEK_CUR) : 0;
-				Freeze(pos);
-				Freeze(R3000A::handles[i].flags);
-				FreezeString(R3000A::handles[i].full_path);
-				Freeze(R3000A::handles[i].mode);
-			}
-		}
-		return IsOkay();
-	}
-
-	if (IsLoading())
-	{
+	if (EmuConfig.HostFs && IsLoading())
 		R3000A::ioman::reset();
-		AVPE::NativeAssets::ResetGuestState();
-	}
 
-	std::vector<R3000A::fileHandle*> saved_handles;
-	if (IsSaving())
-	{
-		for (R3000A::fileHandle& handle : R3000A::handles)
-		{
-			if (handle.native_asset || EmuConfig.HostFs)
-				saved_handles.push_back(&handle);
-		}
-	}
+	const int firstfd = R3000A::ioman::firstfd;
+	size_t handleCount = EmuConfig.HostFs ? R3000A::handles.size() : 0;
+	Freeze(handleCount);
 
-	u32 handle_count = static_cast<u32>(saved_handles.size());
-	Freeze(handle_count);
-	if (handle_count > R3000A::ioman::maxfds)
-	{
-		Console.Error("Savestate contains too many HLE file handles");
-		m_error = true;
-		return false;
-	}
+	if (!EmuConfig.HostFs) //if hostfs isn't enabled, skip loading/saving file handles
+		return IsOkay();
 
-	for (u32 i = 0; i < handle_count; ++i)
-	{
-		R3000A::fileHandle loaded_handle;
-		R3000A::fileHandle& handle = IsSaving() ? *saved_handles[i] : loaded_handle;
-		IOManFile* file = IsSaving() ? R3000A::ioman::getfd<IOManFile>(handle.fd_index + firstfd) : nullptr;
-		s32 position = IsSaving() && file ? file->lseek(0, SEEK_CUR) : 0;
-		u8 native_asset = handle.native_asset ? 1 : 0;
-		Freeze(handle.fd_index);
-		Freeze(position);
-		Freeze(native_asset);
-		Freeze(handle.flags);
-		FreezeString(handle.full_path);
-		Freeze(handle.mode);
-		handle.native_asset = native_asset != 0;
-
-		u64 admitted_size = 0;
-		std::string admitted_sha256;
-		AVPE::NativeAssets::OpenResolution native_resolution;
-		if (handle.native_asset)
-		{
-			if (IsSaving())
-			{
-				native_resolution = AVPE::NativeAssets::ResolveSavedFile(handle.full_path);
-				if (native_resolution.disposition == AVPE::NativeAssets::OpenDisposition::NativeFile)
-				{
-					admitted_size = native_resolution.record.size;
-					admitted_sha256 = native_resolution.record.sha256;
-				}
-			}
-			Freeze(admitted_size);
-			FreezeString(admitted_sha256);
-		}
-
-		if (IsSaving())
-		{
-			if (!file || position < 0 ||
-				(handle.native_asset && native_resolution.disposition != AVPE::NativeAssets::OpenDisposition::NativeFile))
-			{
-				Console.Error("Cannot save invalid HLE file handle: '%s'", handle.full_path.c_str());
-				m_error = true;
-				return false;
-			}
-			continue;
-		}
-
-		if (handle.native_asset)
-		{
-			native_resolution = AVPE::NativeAssets::ResolveSavedFile(handle.full_path);
-			if (native_resolution.disposition != AVPE::NativeAssets::OpenDisposition::NativeFile ||
-				native_resolution.record.size != admitted_size || native_resolution.record.sha256 != admitted_sha256 ||
-				AVPE::NativeAssetFile::Open(&file, native_resolution.record) != 0)
-			{
-				Console.Error("Cannot restore native asset handle: '%s'", handle.full_path.c_str());
-				m_error = true;
-				break;
-			}
-		}
-		else if (EmuConfig.HostFs)
-		{
-			R3000A::HostFile::open(&file, handle.full_path, handle.flags, handle.mode);
-			if (!file)
-			{
-				Console.Error("Cannot restore host file handle: '%s'", handle.full_path.c_str());
-				m_error = true;
-				break;
-			}
-		}
-		else
-		{
-			continue;
-		}
-
-		if (R3000A::ioman::allocfdAt(file, handle.fd_index) < 0 || file->lseek(position, SEEK_SET) != position)
-		{
-			Console.Error("Cannot restore HLE descriptor %u", handle.fd_index + firstfd);
-			m_error = true;
-			break;
-		}
-		R3000A::handles.push_back(std::move(handle));
-	}
-
-	if (m_error)
+	for (size_t i = 0; i < handleCount; i++)
 	{
 		if (IsLoading())
 		{
-			R3000A::ioman::reset();
-			AVPE::NativeAssets::ResetGuestState();
-		}
-		return false;
-	}
+			//load the parameters for opening the file
+			s32 pos;
+			Freeze(pos);
 
-	if (!FreezeTag("nativeCdvd"))
-		return false;
-	std::vector<AVPE::NativeAssets::CdvdMappingState> mappings =
-		IsSaving() ? AVPE::NativeAssets::GetCdvdMappingState() : std::vector<AVPE::NativeAssets::CdvdMappingState>();
-	u32 mapping_count = static_cast<u32>(mappings.size());
-	u32 next_lsn = IsSaving() ? AVPE::NativeAssets::GetNextCdvdLsn() : 0;
-	Freeze(mapping_count);
-	Freeze(next_lsn);
-	if (mapping_count > 4096)
-	{
-		Console.Error("Savestate contains too many native CDVD mappings");
-		m_error = true;
-		return false;
-	}
-	if (IsLoading())
-		mappings.resize(mapping_count);
-	for (AVPE::NativeAssets::CdvdMappingState& mapping : mappings)
-	{
-		FreezeString(mapping.guest_path);
-		Freeze(mapping.base_lsn);
-		Freeze(mapping.size);
-		FreezeString(mapping.sha256);
-	}
-	if (IsLoading() && !AVPE::NativeAssets::RestoreCdvdMappingState(mappings, next_lsn))
-	{
-		Console.Error("Cannot restore native CDVD mappings");
-		R3000A::ioman::reset();
-		AVPE::NativeAssets::ResetGuestState();
-		m_error = true;
-		return false;
+			R3000A::fileHandle handle;
+			Freeze(handle.flags);
+			FreezeString(handle.full_path);
+			Freeze(handle.mode);
+			R3000A::handles.push_back(handle);
+
+			//reopen the file
+			IOManFile* file = NULL;
+			R3000A::HostFile::open(&file, handle.full_path, handle.flags, handle.mode);
+			if (!file)
+			{
+				Console.Warning("Failed to open file: '%s'", handle.full_path.c_str());
+				continue;
+			}
+			R3000A::handles[i].fd_index = R3000A::ioman::allocfd(file) - firstfd;
+
+			//seek file to position when saved
+			file->lseek(pos, SEEK_SET);
+		}
+		else
+		{
+			//save the current file position
+			const u32 fd = R3000A::handles[i].fd_index;
+			IOManFile* file = R3000A::ioman::getfd<IOManFile>(fd + firstfd);
+			s32 pos = file ? file->lseek(0, SEEK_CUR) : 0;
+			Freeze(pos);
+
+			//save the parameters for opening the file
+			Freeze(R3000A::handles[i].flags);
+			FreezeString(R3000A::handles[i].full_path);
+			Freeze(R3000A::handles[i].mode);
+		}
 	}
 	return IsOkay();
 }

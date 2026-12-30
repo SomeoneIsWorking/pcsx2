@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-#include "AVPE/ClipRecorder.h"
 #include "SPU2/spu2.h"
 #include "SPU2/defs.h"
 #include "SPU2/Debug.h"
@@ -534,7 +533,5 @@ __forceinline void spu2Output(StereoOut32 out)
 
 		if (SPU2::IsAudioCaptureActive()) [[unlikely]]
 			GSCapture::DeliverAudioPacket(s_current_chunk.data());
-		if (AVPE::ClipRecorder& clip = AVPE::ClipRecorder::Process(); clip.IsOn()) [[unlikely]]
-			clip.GiveSound(s_current_chunk, AVPE::ClipRecorder::Now());
 	}
 }

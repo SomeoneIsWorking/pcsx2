@@ -13,20 +13,6 @@
 #include "COP0.h"
 #include "MTVU.h"
 #include "VMManager.h"
-#include "AVPE/MissionHud.h"
-#include "AVPE/NativeExceptionObservation.h"
-#include "AVPE/NativeMeshBoundsTrace.h"
-#include "AVPE/NativeMouseButtons.h"
-#include "AVPE/NativeUnitCommands.h"
-#include "AVPE/NativeDragSelect.h"
-#include "AVPE/MenuPanels.h"
-#include "AVPE/OverPicture.h"
-#include "AVPE/SharpText.h"
-#include "AVPE/NativeDrawnItems.h"
-#include "AVPE/NativePromptPlacement.h"
-#include "AVPE/NativeMovieInput.h"
-#include "AVPE/NativePromptTrace.h"
-#include "AVPE/EECallShuttle.h"
 
 #include "Hardware.h"
 #include "IPU/IPUdma.h"
@@ -73,19 +59,6 @@ uptr g_argPtrs[kMaxArgs];
 
 void cpuReset()
 {
-	AVPE::NativeMovieInput::Reset();
-	AVPE::NativePromptTrace::Process().Reset();
-	AVPE::NativeMeshBoundsTrace::Process().Reset();
-	AVPE::NativePromptPlacement::Process().Reset();
-	AVPE::NativeDrawnItems::Process().Reset();
-	AVPE::MenuPanels::Process().Reset();
-	AVPE::SharpText::Process().Reset();
-	AVPE::OverPicture::Process().Clear();
-	AVPE::NativeUnitCommands::Process().Reset();
-	AVPE::MissionHud::Process().Reset();
-	AVPE::NativeMouseButtons::Process().Reset();
-	AVPE::NativeDragSelect::Process().Reset();
-	AVPE::EECallShuttle::ResetAfterStateLoad();
 	std::memset(&cpuRegs, 0, sizeof(cpuRegs));
 	std::memset(&fpuRegs, 0, sizeof(fpuRegs));
 	std::memset(&tlb, 0, sizeof(tlb));
@@ -121,7 +94,6 @@ void cpuReset()
 
 __ri void cpuException(u32 code, u32 bd)
 {
-	const AVPE::NativeExceptionObservation observation(AVPE::NativeExceptionObservation::Domain::Ee, code, bd != 0);
 	bool errLevel2, checkStatus;
 	u32 offset = 0;
 
@@ -382,15 +354,13 @@ static bool cpuIntsEnabled(int Interrupt)
 	bool IntType = !!(cpuRegs.CP0.n.Status.val & Interrupt); //Choose either INTC or DMAC, depending on what called it
 
 	return IntType && cpuRegs.CP0.n.Status.b.EIE && cpuRegs.CP0.n.Status.b.IE &&
-	       !cpuRegs.CP0.n.Status.b.EXL && (cpuRegs.CP0.n.Status.b.ERL == 0);
+		!cpuRegs.CP0.n.Status.b.EXL && (cpuRegs.CP0.n.Status.b.ERL == 0);
 }
 
 // Shared portion of the branch test, called from both the Interpreter
 // and the recompiler.  (moved here to help alleviate redundant code)
 __fi void _cpuEventTest_Shared()
 {
-	if (AVPE::EECallShuttle::YieldForQueuedCall())
-		return;
 	eeEventTestIsActive = true;
 	cpuRegs.nextEventCycle = cpuRegs.cycle + eeWaitCycles;
 	cpuRegs.lastEventCycle = cpuRegs.cycle;

@@ -9,10 +9,6 @@
 #include "arm64/BlockTable.h"
 #include "arm64/aR5900Block.h"
 
-#include "AVPE/EECallShuttle.h"
-#include "AVPE/GuestClock.h"
-#include "AVPE/NativeBiosTrace.h"
-#include "AVPE/NativeEeExecutionHooks.h"
 #include "Config.h"
 #include "DebugTools/Breakpoints.h"
 #include "Elfheader.h"
@@ -492,9 +488,6 @@ static __fi u32 ReadWord(u32 pc)
 
 static u32 recScaleBlockCycles()
 {
-	if (AVPE::GuestClock::IsDeviceSpeed())
-		return AVPE::GuestClock::CyclesOfBlock;
-
 	const u32 raw = s_cycles;
 	const bool lowcycles = (raw <= 40);
 	const s8 cyclerate = EmuConfig.Speedhacks.EECycleRate;
@@ -787,16 +780,6 @@ static std::optional<bool> KnownCondition(u32 op)
 	}
 }
 
-static void EmitObserve(u32 pc)
-{
-	if (!AVPE::NativeEeExecutionHooks::ShouldInstrumentEePc(pc))
-		return;
-	EmitWritePc(pc);
-	armAsm->Mov(RWARG1, pc);
-	armEmitCall(reinterpret_cast<const void*>(AVPE::NativeEeExecutionHooks::ObserveEeExecution));
-	g_constants.Forget();
-}
-
 static void dynarecCheckBreakpoint()
 {
 	const u32 pc = cpuRegs.pc;
@@ -871,7 +854,6 @@ static void CompileRegisterJump(u32 op, u32 pc)
 {
 	static constexpr u32 TargetOffset = static_cast<u32>(offsetof(cpuRegisters, pcWriteback));
 	if (Funct(op) == 0x08)
-		EmitObserve(pc + 4);
 
 	armAsm->Ldr(RWARG1, a64::MemOperand(RESTATEPTR, EE_GPR_OFFSET(Rs(op))));
 	armAsm->Str(RWARG1, a64::MemOperand(RESTATEPTR, TargetOffset));
@@ -930,9 +912,6 @@ static bool SkipsCacheFlush(u32 op)
 	if (Funct(op) != 0x0c || !g_constants.Has(3) || (number != 0x64 && number != 0x68))
 		return false;
 
-	armAsm->Mov(RWARG1, number);
-	armAsm->Mov(RWARG2, static_cast<u32>(AVPE::NativeBiosTrace::EeSyscallOutcome::DirectNoResult));
-	armEmitCall(reinterpret_cast<const void*>(AVPE::NativeBiosTrace::RecordCurrentEeSyscall));
 	s_cycles += 5650; // what the console's handlers take, by github.com/F0bes/flushcache-cycles
 	return true;
 }
@@ -950,7 +929,6 @@ static bool ReadsTimedRegister(u32 op)
 static void CompileInstruction()
 {
 	const u32 pc = s_pc;
-	EmitObserve(pc);
 
 	if (EmuConfig.EnablePatches)
 		Patch::ApplyDynamicPatches(pc);
@@ -1038,10 +1016,10 @@ static void FindEnd(const u32 startpc)
 		s_end = pc;
 		if (isBreakpointNeeded(pc) != 0)
 			return;
-		// An observed address starts a block, for the cycle count to be right there. A page's end ends it. A block that
+		// A page's end ends a block. A block that
 		// exists does not, as it does on x86: each block rounds its cycles, so the PS2's clock would depend on which blocks
 		// were thrown away before, and that on the size of this computer's pages.
-		if (pc != startpc && (AVPE::NativeEeExecutionHooks::ShouldInstrumentEePc(pc) || (pc & 0xffc) == 0))
+		if (pc != startpc && (pc & 0xffc) == 0)
 		{
 			return;
 		}
@@ -1255,7 +1233,6 @@ static void KeepWords(const u32 startpc)
 
 static void recRecompile(const u32 startpc)
 {
-	AVPE::EECallShuttle::TryCompleteDeferredCall(startpc);
 	pxAssert(startpc);
 
 	if (HWADDR(startpc) == VMManager::Internal::GetCurrentELFEntryPoint())

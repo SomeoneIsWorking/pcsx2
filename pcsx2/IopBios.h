@@ -3,10 +3,6 @@
 
 #pragma once
 
-#include <string>
-#include <string_view>
-#include <vector>
-
 #define IOP_ENOENT 2
 #define IOP_EIO 5
 #define IOP_ENOMEM 12
@@ -70,27 +66,16 @@ namespace R3000A
 	irxDEBUG irxImportDebug(const std::string& libname, u16 index);
 	void irxImportLog(const std::string& libnameptr, u16 index, const char* funcname);
 	void irxImportLog_rec(u32 import_table, u16 index, const char* funcname);
-	void irxImportTraceStart(u32 import_table, u16 index);
-	void irxImportTraceHandled();
-	void irxImportTraceFallback();
 	int irxImportExec(u32 import_table, u16 index);
 
 	namespace ioman
 	{
-		struct NativeAssetHandleState
-		{
-			int fd = 0;
-			std::string path;
-			int cursor = 0;
-		};
-
 		void reset();
-		void closeNativeAssetHandles();
-		std::vector<NativeAssetHandleState> getNativeAssetHandleState();
 		bool is_host(const std::string_view path);
 		std::string host_path(const std::string_view path, bool allow_open_host_root);
-	} // namespace ioman
+	}
 } // namespace R3000A
 
 extern void Hle_SetHostRoot(const char* bootFilename);
 extern void Hle_ClearHostRoot();
+

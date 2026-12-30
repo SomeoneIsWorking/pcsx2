@@ -2,7 +2,7 @@
 
 #include "AVPE/Firmware.h"
 
-#include "AVPE/NativeBiosTrace.h"
+#include "R5900.h"
 
 #include <lucent/log.h>
 
@@ -51,7 +51,7 @@ namespace AVPE::Firmware
 		std::from_chars(digits, line.data() + line.size(), number, 16);
 		// A negative number is the same service called from an interrupt.
 		const u32 service = static_cast<s32>(number) < 0 ? 0u - number : number;
-		return fmt::format("{} ({})", line, service <= 0xFF ? NativeBiosTrace::EeSyscallName(static_cast<u8>(service)) : "unknown");
+		return fmt::format("{} ({})", line, service <= 0xFF && R5900::bios[service] ? R5900::bios[service] : "unknown");
 	}
 
 	void Hear(const std::string_view line)

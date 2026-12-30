@@ -2,9 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "iR3000A.h"
-#include "AVPE/NativeBiosTrace.h"
-#include "AVPE/NativeIopExecutionHooks.h"
-#include "AVPE/NativeIopReturnSites.h"
 #include "Host.h"
 #include "R3000A.h"
 #include "BaseblockEx.h"
@@ -724,13 +721,12 @@ static void psxRecompileIrxImport()
 	const char* funcname = nullptr;
 #endif
 
-	if (!hle && !debug && !AVPE::NativeBiosTrace::IsEnabled())
+	if (!hle && !debug && (!TraceActive(IOP.Bios) || !funcname))
 		return;
 
 	xMOV(ptr32[&psxRegs.code], psxRegs.code);
 	xMOV(ptr32[&psxRegs.pc], psxpc);
 	_psxFlushCall(FLUSH_NODESTROY);
-	xFastCall((void*)irxImportTraceStart, import_table, index);
 
 	if (TraceActive(IOP.Bios))
 	{
@@ -746,15 +742,7 @@ static void psxRecompileIrxImport()
 	{
 		xFastCall((void*)hle);
 		xTEST(eax, eax);
-		xForwardJZ8 fallback;
-		xFastCall((void*)irxImportTraceHandled);
-		xJMP(iopDispatcherReg);
-		fallback.SetTarget();
-		xFastCall((void*)irxImportTraceFallback);
-	}
-	else
-	{
-		xFastCall((void*)irxImportTraceFallback);
+		xJNZ(iopDispatcherReg);
 	}
 }
 
@@ -1687,9 +1675,6 @@ static void iopRecRecompile(const u32 startpc)
 	g_psxHasConstReg = g_psxFlushedConstReg = 1;
 
 	_initX86regs();
-
-	if (AVPE::NativeIopReturnSites::Contains(startpc))
-		xFastCall((void*)AVPE::NativeIopExecutionHooks::ObserveIopExecution, startpc);
 
 	if ((psxHu32(HW_ICFG) & 8) && (HWADDR(startpc) == 0xa0 || HWADDR(startpc) == 0xb0 || HWADDR(startpc) == 0xc0))
 	{

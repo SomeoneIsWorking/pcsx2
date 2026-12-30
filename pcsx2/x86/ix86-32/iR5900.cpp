@@ -1,11 +1,8 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
+#include "CVS2/PictureSwap.h"
 #include "Common.h"
-#include "AVPE/EECallShuttle.h"
-#include "AVPE/GuestClock.h"
-#include "AVPE/NativeEeExecutionHooks.h"
-#include "AVPE/NativeBiosTrace.h"
 #include "CDVD/CDVD.h"
 #include "DebugTools/Breakpoints.h"
 #include "Elfheader.h"
@@ -797,9 +794,6 @@ void R5900::Dynarec::OpcodeImpl::recSYSCALL()
 		// If it's FlushCache or iFlushCache, we can skip it since we don't support cache in the JIT.
 		if (g_cpuConstRegs[3].UC[0] == 0x64 || g_cpuConstRegs[3].UC[0] == 0x68)
 		{
-			xFastCall((void*)AVPE::NativeBiosTrace::RecordCurrentEeSyscall,
-				g_cpuConstRegs[3].UC[0],
-				static_cast<u32>(AVPE::NativeBiosTrace::EeSyscallOutcome::DirectNoResult));
 			// Emulate the amount of cycles it takes for the exception handlers to run
 			// This number was found by using github.com/F0bes/flushcache-cycles
 			s_nBlockCycles += 5650;
@@ -1302,9 +1296,6 @@ void iFlushCall(int flushtype)
 
 static u32 scaleblockcycles_calculation()
 {
-	if (AVPE::GuestClock::IsDeviceSpeed())
-		return AVPE::GuestClock::CyclesOfBlock;
-
 	const bool lowcycles = (s_nBlockCycles <= 40);
 	const s8 cyclerate = EmuConfig.Speedhacks.EECycleRate;
 	u32 scale_cycles = 0;
@@ -1705,10 +1696,10 @@ bool encodeMemcheck()
 
 void recompileNextInstruction(bool delayslot, bool swapped_delay_slot)
 {
-	if (!delayslot && AVPE::NativeEeExecutionHooks::ShouldInstrumentEePc(pc))
+	if (!delayslot && CVS2::PictureSwap::IsStep(pc))
 	{
 		iFlushCall(FLUSH_EVERYTHING | FLUSH_PC);
-		xFastCall((void*)AVPE::NativeEeExecutionHooks::ObserveEeExecution, pc);
+		xFastCall((void*)CVS2::PictureSwap::Step, pc);
 	}
 
 	if (EmuConfig.EnablePatches)
@@ -2223,7 +2214,6 @@ static void recRecompile(const u32 startpc)
 	u32 i = 0;
 	u32 willbranch3 = 0;
 
-	AVPE::EECallShuttle::TryCompleteDeferredCall(startpc);
 	pxAssert(startpc);
 
 	// if recPtr reached the mem limit reset whole mem
@@ -2355,14 +2345,6 @@ static void recRecompile(const u32 startpc)
 	while (1)
 	{
 		BASEBLOCK* pblock = PC_GETBLOCK(i);
-		// Make an armed timing point a block entry so cpuRegs.cycle includes all
-		// preceding guest execution when its runtime callback captures the point.
-		if (i != startpc && AVPE::NativeEeExecutionHooks::ShouldInstrumentEePc(i))
-		{
-			willbranch3 = 1;
-			s_nEndBlock = i;
-			break;
-		}
 
 		// stop before breakpoints
 		if (isBreakpointNeeded(i) != 0 || isMemcheckNeeded(i) != 0)

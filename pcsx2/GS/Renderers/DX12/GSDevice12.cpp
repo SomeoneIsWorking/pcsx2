@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2002-2026 PCSX2 Dev Team
 // SPDX-License-Identifier: GPL-3.0+
 
-#include "AVPE/StartScene.h"
 #include "GS/GS.h"
 #include "GS/GSGL.h"
 #include "GS/GSPerfMon.h"
@@ -1159,9 +1158,6 @@ bool GSDevice12::CreateSwapChain()
 		DestroySwapChain();
 		return false;
 	}
-
-	if (AVPE::StartScene::Process().IsInWindow())
-		return true;
 
 	// Render a frame as soon as possible to clear out whatever was previously being displayed.
 	EndRenderPass();
@@ -3300,7 +3296,6 @@ const ID3DBlob* GSDevice12::GetTFXPixelShader(const GSHWDrawConfig::PSSelector& 
 	sm.AddMacro("PS_AA1", static_cast<u32>(sel.aa1));
 	sm.AddMacro("PS_ABE", sel.abe);
 	sm.AddMacro("PS_ANISOTROPIC_FILTERING", sel.sw_aniso);
-	sm.AddMacro("PS_LEAF_EDGES", sel.leaf_edges);
 	sm.AddMacro("PS_ROV_COLOR", sel.rov_color);
 	sm.AddMacro("PS_ROV_DEPTH", static_cast<u32>(sel.rov_depth));
 

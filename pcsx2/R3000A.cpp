@@ -4,9 +4,6 @@
 #include "R3000A.h"
 #include "Common.h"
 
-#include "AVPE/NativeAssets.h"
-#include "AVPE/NativeExceptionObservation.h"
-
 #include "SIO/Sio0.h"
 #include "Sif.h"
 #include "DebugTools/Breakpoints.h"
@@ -53,8 +50,6 @@ void psxReset()
 	psxHwReset();
 	PSXCLK = 36864000;
 	ioman::reset();
-	AVPE::NativeAssets::ResetGuestState();
-	AVPE::NativeAssets::RecordGuestReset();
 	psxBiosReset();
 }
 
@@ -64,8 +59,7 @@ void psxShutdown() {
 
 void psxException(u32 code, u32 bd)
 {
-	const AVPE::NativeExceptionObservation observation(AVPE::NativeExceptionObservation::Domain::Iop, code, bd != 0);
-	//	PSXCPU_LOG("psxException %x: %x, %x", code, psxHu32(0x1070), psxHu32(0x1074));
+//	PSXCPU_LOG("psxException %x: %x, %x", code, psxHu32(0x1070), psxHu32(0x1074));
 	//Console.WriteLn("!! psxException %x: %x, %x", code, psxHu32(0x1070), psxHu32(0x1074));
 	// Set the Cause
 	psxRegs.CP0.n.Cause &= ~0x7f;

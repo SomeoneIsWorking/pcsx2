@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "AVPE/PreparedPipelines.h"
-#include "AVPE/SmallPictureVK.h"
 #include "GS/Renderers/Common/GSDevice.h"
 #include "GS/GSVector.h"
 #include "GS/Renderers/Vulkan/GSTextureVK.h"
@@ -21,7 +19,6 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -374,11 +371,6 @@ public:
 		__fi bool IsTestingAndSamplingDepth() const { return ((feedback_loop_flags & (FeedbackLoopFlag_ReadDepth | FeedbackLoopFlag_ReadAndWriteDepth)) != 0); }
 	};
 	static_assert(sizeof(PipelineSelector) == 32, "Pipeline selector is 32 bytes");
-	// The mark of this layout in the list of known pipelines.
-	static u64 PreparedLayout();
-	// What to build for the combinations of the list: with the player's texture filter, which the key holds, whatever the list was
-	// recorded with, and in both scales of the picture's opacity.
-	static std::vector<AVPE::PreparedPipelines::Key> KeysToPrepare(const std::vector<AVPE::PreparedPipelines::Key>& seen, u32 anisotropy);
 
 	struct PipelineSelectorHash
 	{
@@ -486,31 +478,6 @@ private:
 	std::array<VkPipeline, NUM_CAS_PIPELINES> m_cas_pipelines = {};
 	VkPipeline m_imgui_pipeline = VK_NULL_HANDLE;
 
-	enum class WorldState : u8
-	{
-		Unknown,
-		Ready,
-		Broken,
-	};
-	WorldState m_world_state = WorldState::Unknown;
-	VkDescriptorSetLayout m_world_ds_layout = VK_NULL_HANDLE;
-	VkPipelineLayout m_world_pipeline_layout = VK_NULL_HANDLE;
-	std::array<VkPipeline, static_cast<size_t>(AVPE::WorldPass::Count)> m_world_pipelines = {};
-	bool CompileWorldPass(AVPE::WorldPass pass);
-	void DestroyWorldPasses();
-
-	// AVP:E: the last seconds are kept as a small film.
-	AVPE::SmallPictureVK m_small_picture;
-
-	// AVP:E: pipelines built before they are needed.
-	AVPE::PreparedPipelines m_prepared_pipelines;
-	void StartPreparedPipelines(); // anew where it was begun before
-	void StopPreparedPipelines();
-	bool CanPrepare(const PipelineSelector& p) const;
-	VkPipeline PreparePipeline(const PipelineSelector& p) const;
-	// The pipeline, or a plainer one while it is built; nothing when it has to be built here and now.
-	std::optional<VkPipeline> FindPreparedPipeline(const PipelineSelector& p);
-
 	GSHWDrawConfig::VSConstantBuffer m_vs_cb_cache;
 	GSHWDrawConfig::PSConstantBuffer m_ps_cb_cache;
 	GSHWDrawConfig::VSPushConstants m_vs_pc_cache;
@@ -525,9 +492,6 @@ private:
 		ShaderInterlace shader, Filter filter, const InterlaceConstantBuffer& cb) final;
 	void DoShadeBoost(GSTexture* sTex, GSTexture* dTex, const float params[4]) final;
 	void DoFXAA(GSTexture* sTex, GSTexture* dTex) final;
-	bool PrepareWorldPasses() final;
-	bool HasWorldPasses() const final { return m_world_state != WorldState::Broken; }
-	void RunWorldPass(AVPE::WorldPass pass, std::span<GSTexture* const> pictures, GSTexture* target, const AVPE::WorldConstants& constants) final;
 
 	bool DoCAS(
 		GSTexture* sTex, GSTexture* dTex, bool sharpen_only, const std::array<u32, NUM_CAS_CONSTANTS>& constants) final;
@@ -535,12 +499,9 @@ private:
 	VkSampler GetSampler(GSHWDrawConfig::SamplerSelector ss);
 	void ClearSamplerCache() final;
 
-	std::string TFXVertexSource(GSHWDrawConfig::VSSelector sel) const;
-	std::string TFXFragmentSource(const GSHWDrawConfig::PSSelector& sel) const;
 	VkShaderModule GetTFXVertexShader(GSHWDrawConfig::VSSelector sel);
 	VkShaderModule GetTFXFragmentShader(const GSHWDrawConfig::PSSelector& sel);
-	static GSHWDrawConfig::PSSelector FragmentSelector(const PipelineSelector& p);
-	VkPipeline CreateTFXPipeline(const PipelineSelector& p, VkShaderModule vs, VkShaderModule fs) const;
+	VkPipeline CreateTFXPipeline(const PipelineSelector& p);
 	VkPipeline GetTFXPipeline(const PipelineSelector& p);
 
 	VkShaderModule GetUtilityVertexShader(const std::string& source, const char* replace_main);
