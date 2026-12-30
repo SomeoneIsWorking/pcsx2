@@ -1,13 +1,14 @@
-// Makes the game draw a fighter's new drawing where it draws one of his pictures. Fork-local.
+// Makes the game draw a fighter's finer picture where it draws one of his own. Fork-local.
 
 #pragma once
 
-#include "CVS2/PicturePack.h"
+#include "common/Pcsx2Defs.h"
+
+#include "finer/Workshop.h"
 
 #include <array>
 #include <atomic>
-#include <optional>
-#include <string>
+#include <memory>
 #include <vector>
 
 class SaveStateBase;
@@ -24,15 +25,19 @@ namespace CVS2
 		struct Tag
 		{
 			std::array<char, 8> name;
-			u32 entry;
+			cvs2::finer::SpriteSet::Identity set;
+			u32 place;
 			u32 palette;
 		};
 		static constexpr std::array<char, 8> TagName{'C', 'V', 'S', '2', 'p', 'i', 'c', 't'};
 		static constexpr u32 TileSide = 16;
 
-		// Before the game starts.
-		std::optional<std::string> Use(const std::string& path) { return m_pack.Open(path); }
-		const PicturePack& Pack() const { return m_pack; }
+		// Before the game starts; without it the game keeps its own pictures. They are kept in `folder`.
+		void Start(const std::string& folder);
+		// After the game has ended.
+		void Stop() { m_workshop.reset(); }
+		// Any thread. Null when there are none.
+		std::shared_ptr<const cvs2::finer::FinerSet> Find(cvs2::finer::SpriteSet::Identity set) const;
 		// Any thread; what is drawn from then on follows it.
 		void TurnOn(bool on) { m_on.store(on, std::memory_order_relaxed); }
 		bool IsOn() const { return m_on.load(std::memory_order_relaxed); }
@@ -40,7 +45,7 @@ namespace CVS2
 		u32 Swapped() const { return m_swapped.load(std::memory_order_relaxed); }
 		u32 Kept() const { return m_kept.load(std::memory_order_relaxed); }
 
-		// Whether the game's instruction at `pc` is one of the two that call Step.
+		// Whether the game's instruction at `pc` is one of those that call Step.
 		static bool IsStep(u32 pc);
 		// The game's thread, as it is about to run that instruction.
 		static void Step(u32 pc);
@@ -56,11 +61,27 @@ namespace CVS2
 			std::vector<u8> before;
 		};
 
+		using SetIdentity = cvs2::finer::SpriteSet::Identity;
+		// A set the game draws from.
+		struct Drawn
+		{
+			SetIdentity set;
+			u32 frame;
+			bool finer;
+		};
+
+		// The finer pictures to draw a set's with. They come in only while the game draws none of it, so that no move changes its look.
+		std::shared_ptr<const cvs2::finer::FinerSet> Choose(SetIdentity set);
+		// Asks for the finer pictures of the set at that address.
+		void Take(u32 address);
+		// The game's loader makes its next step. A fighter's set is there seconds before he is drawn.
+		void WatchLoader();
 		void Begin();
 		void End();
 		bool Write(u32 address, const void* bytes, u32 size);
 
-		PicturePack m_pack;
+		std::unique_ptr<cvs2::finer::Workshop> m_workshop;
+		std::vector<Drawn> m_drawn;
 		std::vector<Patch> m_patches;
 		std::atomic_bool m_on{true};
 		std::atomic<u32> m_swapped{0};

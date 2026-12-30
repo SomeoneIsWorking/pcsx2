@@ -1,7 +1,8 @@
-// Makes the game draw a fighter's new drawing where it draws one of his pictures. Fork-local.
+// Makes the game draw a fighter's finer picture where it draws one of his own. Fork-local.
 
 #include "CVS2/PictureSwap.h"
 
+#include "Counters.h"
 #include "Memory.h"
 #include "R5900.h"
 #include "SaveState.h"
@@ -13,16 +14,35 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <filesystem>
 
 namespace CVS2
 {
+	using cvs2::finer::FinerSet;
+	using cvs2::finer::SpriteSet;
+
 	namespace
 	{
 		// In flTransSS: the set's addresses are known and nothing of the picture was read yet; and its last part is drawn.
 		constexpr u32 PictureIsKnown = Symbols::slus_202_46::flTransSS + 0xd4;
 		constexpr u32 PictureIsDrawn = Symbols::slus_202_46::flTransSS + 0xd60;
+		constexpr u32 SetIsTaken = Symbols::slus_202_46::flCreateSSHandle;
+		constexpr u32 SetIsTakenCode = 0x27bdfe80; // addiu sp, sp, -0x180
+		constexpr u32 LoaderSteps = Symbols::slus_202_46::LoadTask;
+		constexpr u32 LoaderStepsCode = 0x27bdffd0; // addiu sp, sp, -0x30
 		constexpr u32 PictureIsKnownCode = 0xafa2010c; // sw v0, 0x10c(sp)
 		constexpr u32 PictureIsDrawnCode = 0x24020001; // li v0, 1
+
+		// The loader (LoadTask): its queue's place, its step, and the step at which a file is read.
+		constexpr u32 LoaderPlace = Symbols::slus_202_46::load_w;
+		constexpr u32 LoaderStep = Symbols::slus_202_46::load_w + 4;
+		constexpr u32 LoaderPlaces = 32;
+		constexpr u32 LoaderPlaceBytes = 16;
+		constexpr u32 FileIsRead = 4;
+		// The sets among the disc's files (docs/formats.md of the port).
+		constexpr u32 FirstSetFile = 349;
+		constexpr u32 FilesOfFighter = 3;
+		constexpr u32 Fighters = 48;
 
 		// Its variables at that point.
 		constexpr u32 PiecesOnStack = 0x170;
@@ -45,6 +65,8 @@ namespace CVS2
 		constexpr u32 FirstFreePiece = 0x4000;
 		constexpr u32 MostPictures = 0x1000;
 		constexpr u32 MostPalettes = 4;
+		// Without a picture of a fighter before he counts as gone.
+		constexpr u32 FramesAway = 10;
 		// Inside the packed pieces of every set, behind the offsets of the free numbers.
 		constexpr u32 TilesAt = 0x20000;
 
@@ -68,12 +90,16 @@ namespace CVS2
 
 	bool PictureSwap::IsStep(const u32 pc)
 	{
-		return (pc == PictureIsKnown && memRead32(pc) == PictureIsKnownCode) || (pc == PictureIsDrawn && memRead32(pc) == PictureIsDrawnCode);
+		return (pc == SetIsTaken && memRead32(pc) == SetIsTakenCode) || (pc == LoaderSteps && memRead32(pc) == LoaderStepsCode) || (pc == PictureIsKnown && memRead32(pc) == PictureIsKnownCode) || (pc == PictureIsDrawn && memRead32(pc) == PictureIsDrawnCode);
 	}
 
 	void PictureSwap::Step(const u32 pc)
 	{
-		if (pc == PictureIsKnown)
+		if (pc == SetIsTaken)
+			Process().Take(cpuRegs.GPR.n.a0.UL[0]);
+		else if (pc == LoaderSteps)
+			Process().WatchLoader();
+		else if (pc == PictureIsKnown)
 			Process().Begin();
 		else
 			Process().End();
@@ -88,6 +114,55 @@ namespace CVS2
 		return true;
 	}
 
+	void PictureSwap::Start(const std::string& folder)
+	{
+		m_workshop = std::make_unique<cvs2::finer::Workshop>(std::filesystem::path(folder), cvs2::finer::Workshop::SpareThreads());
+	}
+
+	std::shared_ptr<const cvs2::finer::FinerSet> PictureSwap::Find(const SpriteSet::Identity set) const
+	{
+		return m_workshop ? m_workshop->Find(set) : nullptr;
+	}
+
+	std::shared_ptr<const FinerSet> PictureSwap::Choose(const SpriteSet::Identity set)
+	{
+		if (!m_workshop)
+			return nullptr;
+		const u32 frame = g_FrameCount;
+		auto drawn = std::find_if(m_drawn.begin(), m_drawn.end(), [&set](const Drawn& other) { return other.set == set; });
+		if (drawn == m_drawn.end() || frame - drawn->frame > FramesAway)
+		{
+			if (drawn != m_drawn.end())
+				m_drawn.erase(drawn);
+			drawn = m_drawn.insert(m_drawn.end(), {set, frame, Find(set) != nullptr});
+			lucent::info("cvs2", "a fighter comes in, with {} pictures", drawn->finer ? "finer" : "the game's own");
+		}
+		drawn->frame = frame;
+		return drawn->finer ? Find(set) : nullptr;
+	}
+
+	void PictureSwap::WatchLoader()
+	{
+		if (!m_workshop || memRead8(LoaderStep) != FileIsRead)
+			return;
+		const u32 place = Symbols::slus_202_46::LoadQArea + memRead16(LoaderPlace) % LoaderPlaces * LoaderPlaceBytes;
+		const u32 file = memRead32(place) - FirstSetFile;
+		if (file < Fighters * FilesOfFighter && file % FilesOfFighter == 0)
+			Take(memRead32(place + 4));
+	}
+
+	void PictureSwap::Take(const u32 address)
+	{
+		if (!m_workshop)
+			return;
+		std::array<u8, PiecesAt> start;
+		if (!vtlb_memSafeReadBytes(address, start.data(), sizeof(start)))
+			return;
+		std::vector<u8> set(SpriteSet::SizeOf(start).value_or(0));
+		if (!set.empty() && vtlb_memSafeReadBytes(address, set.data(), static_cast<u32>(set.size())))
+			m_workshop->Ask(set);
+	}
+
 	void PictureSwap::Begin()
 	{
 		m_patches.clear();
@@ -98,10 +173,10 @@ namespace CVS2
 		const u32 matrix = cpuRegs.GPR.n.s8.UL[0];
 		const u32 pieces = memRead32(cpuRegs.GPR.n.sp.UL[0] + PiecesOnStack);
 		const u32 set = pieces - PiecesAt;
-		const std::optional<u32> entry = number < MostPictures && memRead32(set + 4) == PiecesAt ?
-		                                     m_pack.Find(memRead32(set + PicturesAtWord), memRead32(set + PalettesAtWord), number) :
-		                                     std::nullopt;
-		const std::optional<PicturePack::Picture> picture = entry ? m_pack.At(*entry) : std::nullopt;
+		const SpriteSet::Identity which{memRead32(set + PicturesAtWord), memRead32(set + PalettesAtWord)};
+		const std::shared_ptr<const FinerSet> finer = number < MostPictures && memRead32(set + 4) == PiecesAt ? Choose(which) : nullptr;
+		const std::optional<u32> place = finer ? finer->Find(number) : std::nullopt;
+		const std::optional<FinerSet::Picture> picture = place ? finer->At(*place) : std::nullopt;
 		const u32 parts_at = pictures + memRead32(pictures + number * 4);
 		const int tiles = picture ? std::popcount(picture->palettes) : 0;
 		if (tiles == 0 || tiles > static_cast<int>(MostPalettes) || static_cast<s16>(memRead16(parts_at)) < tiles)
@@ -121,7 +196,7 @@ namespace CVS2
 			const u32 piece = FirstFreePiece + number * MostPalettes + tile;
 			const Part part{0, 0, static_cast<u16>(palette << 4), static_cast<s16>(piece)};
 			std::memcpy(parts.data() + sizeof(count) + tile * sizeof(Part), &part, sizeof(part));
-			const std::array<u8, PackedTile> packed = MakeTile({TagName, *entry, palette});
+			const std::array<u8, PackedTile> packed = MakeTile({TagName, which, *place, palette});
 			const u32 packed_at = TilesAt + tile * PackedTile;
 			written = written && Write(pieces + packed_at, packed.data(), PackedTile) && Write(pieces + piece * 4, &packed_at, sizeof(packed_at));
 		}

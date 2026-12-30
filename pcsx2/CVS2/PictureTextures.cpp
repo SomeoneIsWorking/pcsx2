@@ -1,4 +1,4 @@
-// Puts the fighters' new drawings in the place of the tiles that name them. Fork-local.
+// Puts the fighters' finer pictures in the place of the tiles that name them. Fork-local.
 
 #include "CVS2/PictureTextures.h"
 
@@ -13,6 +13,10 @@
 
 namespace CVS2::PictureTextures
 {
+	using cvs2::finer::FinerSet;
+	using cvs2::finer::Shade;
+	using cvs2::finer::Shades;
+
 	namespace
 	{
 		constexpr u32 Side = PictureSwap::TileSide;
@@ -47,13 +51,13 @@ namespace CVS2::PictureTextures
 			return (first & second) + (((first ^ second) & 0xfefefefe) >> 1);
 		}
 
-		// The drawing's shades in the live palette. Colour 0 is empty, as is what another palette draws.
-		std::array<u32, PicturePack::Shades> Mix(const PicturePack::Picture& picture, const u32 palette, const u32* const clut)
+		// The shades in the live palette. Colour 0 is empty, as is what another palette draws.
+		std::array<u32, Shades::Most> Mix(const FinerSet& set, const u32 palette, const u32* const clut)
 		{
-			std::array<u32, PicturePack::Shades> colours{};
-			for (u32 number = 1; number < PicturePack::Shades; number++)
+			std::array<u32, Shades::Most> colours{};
+			for (u32 number = 1; number < Shades::Most; number++)
 			{
-				const PicturePack::Shade& shade = picture.shades[number];
+				const Shade& shade = set.AllShades()[number];
 				if (shade.palette == palette && shade.first % Colours != 0 && shade.second % Colours != 0)
 					colours[number] = Middle(clut[shade.first % Colours], clut[shade.second % Colours]);
 			}
@@ -69,19 +73,21 @@ namespace CVS2::PictureTextures
 	GSTexture* Make(const GIFRegTEX0& TEX0, const GIFRegTEXA& TEXA, const GSTextureCache::SourceRegion& region, const u32* const clut, std::pair<u8, u8>* const alpha)
 	{
 		const std::optional<PictureSwap::Tag> tag = ReadTag(TEX0, TEXA, region.GetRect(1 << TEX0.TW, 1 << TEX0.TH));
-		const std::optional<PicturePack::Picture> picture = tag ? PictureSwap::Process().Pack().At(tag->entry) : std::nullopt;
+		const std::shared_ptr<const FinerSet> set = tag ? PictureSwap::Process().Find(tag->set) : nullptr;
+		const std::optional<FinerSet::Picture> picture = set ? set->At(tag->place) : std::nullopt;
 		if (!picture)
 			return nullptr;
 
-		const std::array<u32, PicturePack::Shades> colours = Mix(*picture, tag->palette, clut);
+		const std::array<u32, Shades::Most> colours = Mix(*set, tag->palette, clut);
 		*alpha = {0, 0};
 		for (u32 colour = 1; colour < Colours; colour++)
 			alpha->second = std::max(alpha->second, static_cast<u8>(clut[colour] >> 24));
 
-		std::vector<u32> pixels(picture->pixels.size());
-		std::transform(picture->pixels.begin(), picture->pixels.end(), pixels.begin(), [&colours](const u8 number) { return colours[number]; });
-		const int width = static_cast<int>(picture->width * picture->scale);
-		const int height = static_cast<int>(picture->height * picture->scale);
+		const std::vector<u8> numbers = set->Pixels(tag->place);
+		const int width = picture->width * cvs2::finer::Scale;
+		const int height = picture->height * cvs2::finer::Scale;
+		std::vector<u32> pixels(static_cast<size_t>(width) * static_cast<size_t>(height));
+		std::transform(numbers.begin(), numbers.end(), pixels.begin(), [&colours](const u8 number) { return colours[number]; });
 		GSTexture* const texture = g_gs_device->CreateTexture(width, height, 1, GSTexture::Format::Color);
 		if (texture)
 			texture->Update(GSVector4i(0, 0, width, height), pixels.data(), width * static_cast<int>(sizeof(u32)));

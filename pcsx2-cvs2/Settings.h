@@ -11,6 +11,8 @@ namespace CVS2::Settings
 	// The BIOS is a developer's, to compare with; empty is the port's own console ROM.
 	bool Initialize(const std::string& data_path, const std::string& bios);
 	void Shutdown();
+	// For what can be made again from this disc. `data_path` as above.
+	std::string CacheFolder(const std::string& data_path);
 	void Save();
 
 	// Emulation thread. Draws the game at a resolution that covers a surface of this size.

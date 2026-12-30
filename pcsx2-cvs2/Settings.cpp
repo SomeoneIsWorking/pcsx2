@@ -5,7 +5,7 @@
 
 #include "pcsx2/AVPE/Firmware.h"
 #include "pcsx2/AVPE/PlayerDataFolder.h"
-#include "pcsx2/CVS2/PictureSwap.h"
+#include "pcsx2/CVS2/GameIdentity.h"
 #include "pcsx2/Config.h"
 #include "pcsx2/GS/Renderers/Common/GSDevice.h"
 #include "pcsx2/Host.h"
@@ -18,6 +18,9 @@
 #include "common/FileSystem.h"
 #include "common/Path.h"
 
+#include "finer/Rule.h"
+
+#include <fmt/format.h>
 #include <lucent/log.h>
 
 #include <memory>
@@ -123,6 +126,12 @@ namespace CVS2::Settings
 		return true;
 	}
 
+	std::string CacheFolder(const std::string& data_path)
+	{
+		const std::string all = data_path.empty() ? AVPE::PlayerDataFolder::FindCache() : Path::Combine(EmuFolders::DataRoot, "cache");
+		return Path::Combine(all, fmt::format("{}-{:08x}", GameIdentity::Serial, GameIdentity::ProgramSum));
+	}
+
 	void Save()
 	{
 		if (!s_base || !s_base->IsDirty())
@@ -134,8 +143,8 @@ namespace CVS2::Settings
 
 	void FitResolution(const u32 surface_width, const u32 surface_height)
 	{
-		// Whole pixels for each of a drawing's, in the half-line shift of every second field too.
-		const u32 step = std::lcm(2u, PictureSwap::Process().Pack().Scale());
+		// Whole pixels for each of a finer picture's, in the half-line shift of every second field too.
+		const u32 step = std::lcm(2u, static_cast<u32>(cvs2::finer::Scale));
 		const float scale = static_cast<float>(AVPE::RenderScale::ForSurface(surface_width, surface_height, step));
 		if (Host::GetBaseFloatSettingValue("EmuCore/GS", "upscale_multiplier", 1.0f) == scale)
 			return;

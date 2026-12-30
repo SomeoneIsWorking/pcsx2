@@ -12,4 +12,6 @@ namespace AVPE::PlayerDataFolder
 	// Empty when the system names none.
 	std::string Find();
 	std::string Find(const Environment& environment);
+	// Where files go that can be made again.
+	std::string FindCache();
 } // namespace AVPE::PlayerDataFolder

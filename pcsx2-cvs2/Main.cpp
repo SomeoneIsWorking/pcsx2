@@ -31,7 +31,8 @@ namespace
 		std::string data_path;
 		std::string log_path;
 		std::string bios;
-		std::string pictures;
+		// Of the fighters: "original" or "finer".
+		std::string sprites = "original";
 		// For the port's own checks: the file that says how to give the running game commands.
 		std::string control;
 		bool test_config = false;
@@ -40,7 +41,7 @@ namespace
 	void PrintUsage(const char* program)
 	{
 		std::fprintf(stderr,
-			"Usage: %s [-datapath PATH] [-logfile PATH] [-fullscreen|-nofullscreen] [--test-config] [--bios=BIOS] [--pictures=FILE] DISC\n"
+			"Usage: %s [-datapath PATH] [-logfile PATH] [-fullscreen|-nofullscreen] [--test-config] [--bios=BIOS] [--sprites=original|finer] DISC\n"
 			"       (for tests: --control=FILE, with -datapath, takes commands as FILE then says)\n",
 			program);
 	}
@@ -50,7 +51,7 @@ namespace
 		CommandLine command;
 		command.boot.fast_boot = true;
 		const std::pair<std::string_view, std::string*> values[] = {
-			{"--bios=", &command.bios}, {"--pictures=", &command.pictures}, {"--control=", &command.control}, {"--game=", &command.boot.filename}};
+			{"--bios=", &command.bios}, {"--sprites=", &command.sprites}, {"--control=", &command.control}, {"--game=", &command.boot.filename}};
 		for (int index = 1; index < argc; ++index)
 		{
 			const std::string_view argument(argv[index]);
@@ -80,6 +81,11 @@ namespace
 			else
 				command.boot.filename = Path::ToNativePath(argument);
 		}
+		if (command.sprites != "original" && command.sprites != "finer")
+		{
+			PrintUsage(argv[0]);
+			return std::nullopt;
+		}
 		if (!command.control.empty() && command.data_path.empty())
 		{
 			lucent::error("cvs2", "--control needs -datapath: the player's own data takes no commands");
@@ -98,8 +104,6 @@ namespace
 			return "no disc image is named";
 		if (AVPE::DiscRefusal refusal = AVPE::GameDisc::WhyNotTheDisc(command.boot.filename))
 			return refusal.reason;
-		if (!command.pictures.empty())
-			return CVS2::PictureSwap::Process().Use(command.pictures);
 		return std::nullopt;
 	}
 } // namespace
@@ -129,6 +133,8 @@ int main(int argc, char* argv[])
 		else
 		{
 			AVPE::HostControllers::Process().SetPlayers(2);
+			if (command->sprites == "finer")
+				CVS2::PictureSwap::Process().Start(CVS2::Settings::CacheFolder(command->data_path));
 			AVPE::Runtime runtime(application);
 			runtime.Start(command->boot);
 			if (command->control.empty() || runtime.TakeCommands(command->control))
@@ -136,6 +142,7 @@ int main(int argc, char* argv[])
 			else
 				result = EXIT_FAILURE;
 			runtime.Stop();
+			CVS2::PictureSwap::Process().Stop();
 			if (runtime.FoundNoGame())
 				result = EXIT_FAILURE;
 		}

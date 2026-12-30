@@ -96,7 +96,6 @@ set(pcsx2Sources
 	AVPE/PlayerDataFolder.cpp
 	AVPE/RomCover.cpp
 	AVPE/StartScene.cpp
-	CVS2/PicturePack.cpp
 	CVS2/PictureSwap.cpp
 	CVS2/PictureTextures.cpp
 	Mdec.cpp
@@ -1270,6 +1269,11 @@ endforeach()
 include("${SYMBOL_CONSTANTS_DIR}/cmake/symbol_constants.cmake")
 symbol_constants(cvs2_guest_symbols IMAGES "${CVS2_SYMBOL_MAP}" NAMESPACE CVS2::Symbols)
 target_link_libraries(PCSX2_FLAGS INTERFACE cvs2_guest_symbols)
+
+# The port's own maker of finer pictures.
+set(CVS2_FINER_DIR "${CMAKE_SOURCE_DIR}/../../finer" CACHE PATH "the port's finer/")
+add_subdirectory("${CVS2_FINER_DIR}" "${CMAKE_BINARY_DIR}/finer")
+target_link_libraries(PCSX2_FLAGS INTERFACE cvs2_finer)
 
 set_source_files_properties(PrecompiledHeader.cpp PROPERTIES HEADER_FILE_ONLY TRUE)
 if(COMMAND target_precompile_headers)
