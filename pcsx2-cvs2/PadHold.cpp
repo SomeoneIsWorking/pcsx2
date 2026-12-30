@@ -40,8 +40,13 @@ namespace CVS2
 
 	void PadHold::Press(const u32 player, const u32 button, const u32 frames)
 	{
-		Pad::SetControllerState(player, button, 1.0f);
-		m_held.push_back({player, button, frames});
+		Hold([player, button](const float pressure) { Pad::SetControllerState(player, button, pressure); }, frames);
+	}
+
+	void PadHold::Hold(std::function<void(float)> set, const u32 frames)
+	{
+		set(1.0f);
+		m_held.push_back({std::move(set), frames});
 	}
 
 	void PadHold::Step()
@@ -49,7 +54,7 @@ namespace CVS2
 		std::erase_if(m_held, [](Held& held) {
 			if (held.frames-- > 0)
 				return false;
-			Pad::SetControllerState(held.player, held.button, 0.0f);
+			held.set(0.0f);
 			return true;
 		});
 	}

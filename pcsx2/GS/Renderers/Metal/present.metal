@@ -397,3 +397,23 @@ fragment float4 ps_automagical_supersampling(ConvertShaderData data [[stage_in]]
 
 	return float4(col / div, 1);
 }
+
+// Every source pixel gets the share of the screen pixel it covers: hard and even at any size.
+fragment float4 ps_even_pixels(ConvertShaderData data [[stage_in]], ConvertPSRes res,
+	constant GSMTLPresentPSUniform& cb [[buffer(GSMTLBufferIndexUniforms)]])
+{
+	float2 from = data.t * cb.source_resolution - 0.5 * cb.source_size / cb.target_size;
+	float2 to = from + cb.source_size / cb.target_size;
+	float3 sum = float3(0, 0, 0);
+	float2 area = to - from;
+	for (float y = floor(from.y); y < to.y; y++)
+	{
+		for (float x = floor(from.x); x < to.x; x++)
+		{
+			float2 covered = min(to, float2(x, y) + 1.0) - max(from, float2(x, y));
+			sum += res.texture.read(uint2(clamp(int2(x, y), int2(0), int2(cb.source_resolution) - 1))).rgb * covered.x * covered.y;
+		}
+	}
+
+	return float4(sum / (area.x * area.y), 1);
+}

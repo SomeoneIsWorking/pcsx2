@@ -2,8 +2,10 @@
 #include "pcsx2-cvs2/ControlChannel.h"
 
 #include "CVS2/PictureSwap.h"
+#include "pcsx2-avpe/HostControllers.h"
 
 #include "pcsx2/GS/GS.h"
+#include "pcsx2/Input/InputManager.h"
 #include "pcsx2/MTGS.h"
 #include "pcsx2/PerformanceMetrics.h"
 #include "pcsx2/VMManager.h"
@@ -120,6 +122,26 @@ namespace CVS2
 			return Response::json(409, "Conflict", "{\"refused\":" + lucent::text::json_quote(why) + "}");
 		}
 
+		std::string NameOfController(const u32 number)
+		{
+			return fmt::format("SDL-{}", number);
+		}
+
+		// The buttons PCSX2 finds on any controller, for one there is not: nothing outside this program sees it.
+		InputManager::GenericInputBindingMapping ButtonsOfController(const std::string& name)
+		{
+			constexpr std::pair<GenericInputBinding, std::string_view> buttons[] = {{GenericInputBinding::Cross, "FaceSouth"},
+				{GenericInputBinding::Circle, "FaceEast"}, {GenericInputBinding::Square, "FaceWest"}, {GenericInputBinding::Triangle, "FaceNorth"},
+				{GenericInputBinding::Select, "Back"}, {GenericInputBinding::Start, "Start"}, {GenericInputBinding::L1, "LeftShoulder"},
+				{GenericInputBinding::R1, "RightShoulder"}, {GenericInputBinding::L2, "+LeftTrigger"}, {GenericInputBinding::R2, "+RightTrigger"},
+				{GenericInputBinding::DPadUp, "DPadUp"}, {GenericInputBinding::DPadDown, "DPadDown"}, {GenericInputBinding::DPadLeft, "DPadLeft"},
+				{GenericInputBinding::DPadRight, "DPadRight"}};
+			InputManager::GenericInputBindingMapping mapping;
+			for (const auto& [button, control] : buttons)
+				mapping.emplace_back(button, fmt::format("{}/{}", name, control));
+			return mapping;
+		}
+
 		std::string See()
 		{
 			const PictureSwap& pictures = PictureSwap::Process();
@@ -216,6 +238,28 @@ namespace CVS2
 		{
 			m_host.quit();
 			return Response::json(202, "Accepted", "{}");
+		}
+		if (path == "/controller")
+		{
+			const std::optional<u32> number = fields.Number("number");
+			if (!number)
+				return Refused("number is the controller's");
+			m_host.in_the_game([name = NameOfController(*number), connected = fields.Text("connected") != "0"] {
+				AVPE::HostControllers& controllers = AVPE::HostControllers::Process();
+				connected ? controllers.Bind(name, ButtonsOfController(name)) : controllers.Release(name);
+			});
+			return Done();
+		}
+		if (path == "/input")
+		{
+			// By PCSX2's name for it: Keyboard/Return, SDL-8/FaceSouth.
+			const std::optional<InputBindingKey> key = InputManager::ParseInputBindingKey(fields.Text("name"));
+			if (!key)
+				return Refused("name is no key or button");
+			m_host.in_the_game([this, key = *key, frames = fields.Number("frames").value_or(4)] {
+				m_pads.Hold([key](const float pressure) { InputManager::InvokeEvents(key, pressure); }, frames);
+			});
+			return Done();
 		}
 		if (path == "/press")
 		{

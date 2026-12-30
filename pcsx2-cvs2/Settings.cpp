@@ -5,10 +5,13 @@
 
 #include "pcsx2/AVPE/Firmware.h"
 #include "pcsx2/AVPE/PlayerDataFolder.h"
+#include "pcsx2/CVS2/PictureSwap.h"
 #include "pcsx2/Config.h"
+#include "pcsx2/GS/Renderers/Common/GSDevice.h"
 #include "pcsx2/Host.h"
 #include "pcsx2/INISettingsInterface.h"
 #include "pcsx2/ImGui/ImGuiManager.h"
+#include "pcsx2/SIO/Pad/Pad.h"
 #include "pcsx2/VMManager.h"
 
 #include "common/Error.h"
@@ -18,6 +21,7 @@
 #include <lucent/log.h>
 
 #include <memory>
+#include <numeric>
 #include <span>
 
 namespace CVS2::Settings
@@ -66,6 +70,23 @@ namespace CVS2::Settings
 		return true;
 	}
 
+	static constexpr const char* FullscreenKey = "StartFullscreen";
+
+	// What a player cannot choose, whatever the file says.
+	static void SetFixed(SettingsInterface& settings)
+	{
+		// PCSX2's own messages and icons never cover the game.
+		settings.SetIntValue("EmuCore/GS", "OsdMessagesPos", static_cast<int>(OsdOverlayPos::None));
+		settings.SetBoolValue("EmuCore/GS", "OsdShowIndicators", false);
+		// The keyboard alone: controllers are added as they are connected. It leaves out PCSX2's hotkeys (saved states, speed, pause).
+		Pad::SetDefaultControllerConfig(settings);
+		// The game draws every field whole, a half line lower each second time, so each is shown as it is and none is mixed.
+		settings.SetIntValue("EmuCore/GS", "deinterlace_mode", static_cast<int>(GSInterlaceMode::BobTFF));
+		settings.SetIntValue("EmuCore/GS", "TVShader", static_cast<int>(PresentShader::EVEN_PIXELS));
+		if (!settings.ContainsValue("UI", FullscreenKey))
+			settings.SetBoolValue("UI", FullscreenKey, true);
+	}
+
 	bool Initialize(const std::string& data_path, const std::string& bios)
 	{
 		if (!PrepareFolders(Path::ToNativePath(data_path.empty() ? AVPE::PlayerDataFolder::Find() : data_path)) || !InitializeFonts())
@@ -85,9 +106,7 @@ namespace CVS2::Settings
 				return false;
 			}
 		}
-		// PCSX2's own messages and icons never cover the game.
-		s_base->SetIntValue("EmuCore/GS", "OsdMessagesPos", static_cast<int>(OsdOverlayPos::None));
-		s_base->SetBoolValue("EmuCore/GS", "OsdShowIndicators", false);
+		SetFixed(*s_base);
 
 		const std::string secrets_path = Path::Combine(EmuFolders::Settings, "secrets.ini");
 		s_secrets = std::make_unique<INISettingsInterface>(secrets_path);
@@ -115,7 +134,9 @@ namespace CVS2::Settings
 
 	void FitResolution(const u32 surface_width, const u32 surface_height)
 	{
-		const float scale = static_cast<float>(AVPE::RenderScale::ForSurface(surface_width, surface_height));
+		// Whole pixels for each of a drawing's, in the half-line shift of every second field too.
+		const u32 step = std::lcm(2u, PictureSwap::Process().Pack().Scale());
+		const float scale = static_cast<float>(AVPE::RenderScale::ForSurface(surface_width, surface_height, step));
 		if (Host::GetBaseFloatSettingValue("EmuCore/GS", "upscale_multiplier", 1.0f) == scale)
 			return;
 		Host::SetBaseFloatSettingValue("EmuCore/GS", "upscale_multiplier", scale);
@@ -123,6 +144,12 @@ namespace CVS2::Settings
 		lucent::info("cvs2-settings", "drawing at {} times the original resolution", scale);
 		if (VMManager::HasValidVM())
 			VMManager::ApplySettings();
+	}
+
+	void KeepFullscreen(const bool fullscreen)
+	{
+		Host::SetBaseBoolSettingValue("UI", FullscreenKey, fullscreen);
+		Save();
 	}
 
 	void Shutdown()

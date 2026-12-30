@@ -15,4 +15,6 @@ namespace CVS2::Settings
 
 	// Emulation thread. Draws the game at a resolution that covers a surface of this size.
 	void FitResolution(u32 surface_width, u32 surface_height);
+	// Emulation thread. For the next start.
+	void KeepFullscreen(bool fullscreen);
 } // namespace CVS2::Settings

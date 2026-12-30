@@ -13,7 +13,7 @@ namespace CVS2
 {
 	namespace
 	{
-		// The file, all little endian: a header, the sets, the entries of all sets, the drawings.
+		// The file, all little endian: a header, the sets, the shades of each, the entries of all sets, the drawings.
 		struct Header
 		{
 			char name[8];
@@ -46,7 +46,7 @@ namespace CVS2
 		static_assert(sizeof(Entry) == 24);
 
 		constexpr char Name[8] = {'C', 'V', 'S', '2', 'P', 'I', 'C', 'T'};
-		constexpr u32 Version = 1;
+		constexpr u32 Version = 2;
 		constexpr u32 LargestScale = 8;
 		// So that no texture is larger than every graphics card takes.
 		constexpr u32 LargestSide = 1024;
@@ -64,9 +64,16 @@ namespace CVS2
 			return sizeof(Header) + index * sizeof(Set);
 		}
 
+		constexpr size_t ShadesOfSet = PicturePack::Shades * sizeof(PicturePack::Shade);
+
+		size_t ShadesAt(const u32 sets, const u32 index)
+		{
+			return SetAt(sets) + index * ShadesOfSet;
+		}
+
 		size_t EntryAt(const u32 sets, const u32 index)
 		{
-			return SetAt(sets) + index * sizeof(Entry);
+			return ShadesAt(sets, sets) + index * sizeof(Entry);
 		}
 
 		size_t BytesOf(const Entry& entry, const u32 scale)
@@ -87,6 +94,7 @@ namespace CVS2
 		m_file = {};
 		m_sets = 0;
 		m_pictures = 0;
+		m_scale = 1;
 	}
 
 	std::optional<std::string> PicturePack::Open(const std::string& path)
@@ -108,7 +116,7 @@ namespace CVS2
 			return refuse(fmt::format("has version {}, not {}", header.version, Version));
 		if (header.scale == 0 || header.scale > LargestScale)
 			return refuse(fmt::format("is {} times as large", header.scale));
-		if (static_cast<u64>(header.sets) * sizeof(Set) + static_cast<u64>(header.pictures) * sizeof(Entry) > m_file.size() - sizeof(Header))
+		if (static_cast<u64>(header.sets) * (sizeof(Set) + ShadesOfSet) + static_cast<u64>(header.pictures) * sizeof(Entry) > m_file.size() - sizeof(Header))
 			return refuse("breaks off");
 		for (u32 index = 0; index < header.sets; index++)
 		{
@@ -159,7 +167,15 @@ namespace CVS2
 	{
 		if (entry >= m_pictures)
 			return std::nullopt;
-		const Entry found = Read<Entry>(m_file, EntryAt(m_sets, entry));
-		return Picture{found.left, found.top, found.width, found.height, found.palettes, m_scale, m_file.subspan(found.offset, BytesOf(found, m_scale))};
+		for (u32 index = 0; index < m_sets; index++)
+		{
+			const Set set = Read<Set>(m_file, SetAt(index));
+			if (entry < set.first || entry - set.first >= set.count)
+				continue;
+			const Entry found = Read<Entry>(m_file, EntryAt(m_sets, entry));
+			const std::span<const Shade, Shades> shades(reinterpret_cast<const Shade*>(m_file.data() + ShadesAt(m_sets, index)), Shades);
+			return Picture{found.left, found.top, found.width, found.height, found.palettes, m_scale, shades, m_file.subspan(found.offset, BytesOf(found, m_scale))};
+		}
+		return std::nullopt;
 	}
 } // namespace CVS2

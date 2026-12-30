@@ -33,11 +33,12 @@
 
 static void DumpGSPrivRegs(const GSPrivRegSet& r, const std::string& filename);
 
-static constexpr std::array<PresentShader, 8> s_tv_shader_indices = {
+static constexpr std::array<PresentShader, 9> s_tv_shader_indices = {
 	PresentShader::COPY, PresentShader::SCANLINE,
 	PresentShader::DIAGONAL_FILTER, PresentShader::TRIANGULAR_FILTER,
 	PresentShader::COMPLEX_FILTER, PresentShader::LOTTES_FILTER,
-	PresentShader::SUPERSAMPLE_4xRGSS, PresentShader::SUPERSAMPLE_AUTO};
+	PresentShader::SUPERSAMPLE_4xRGSS, PresentShader::SUPERSAMPLE_AUTO,
+	PresentShader::EVEN_PIXELS};
 
 static std::deque<std::thread> s_screenshot_threads;
 static std::mutex s_screenshot_threads_mutex;

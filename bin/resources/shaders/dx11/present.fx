@@ -478,3 +478,25 @@ PS_OUTPUT ps_automagical_supersampling(PS_INPUT input)
 	output.c = float4(col / div, 1);
 	return output;
 }
+
+// Every source pixel gets the share of the screen pixel it covers: hard and even at any size.
+PS_OUTPUT ps_even_pixels(PS_INPUT input)
+{
+	PS_OUTPUT output;
+
+	float2 from = input.t * u_source_resolution - 0.5 * u_source_size / u_target_size;
+	float2 to = from + u_source_size / u_target_size;
+	float3 sum = float3(0, 0, 0);
+	float2 area = to - from;
+	for (float y = floor(from.y); y < to.y; y++)
+	{
+		for (float x = floor(from.x); x < to.x; x++)
+		{
+			float2 covered = min(to, float2(x, y) + 1.0) - max(from, float2(x, y));
+			sum += Texture.Load(int3(clamp(int2(x, y), int2(0, 0), int2(u_source_resolution) - 1), 0)).rgb * covered.x * covered.y;
+		}
+	}
+
+	output.c = float4(sum / (area.x * area.y), 1);
+	return output;
+}

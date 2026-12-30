@@ -1,6 +1,7 @@
 // The port of Capcom vs. SNK 2. PCSX2 is linked as an emulation-core library.
 #include "pcsx2-cvs2/Settings.h"
 
+#include "pcsx2-avpe/HostControllers.h"
 #include "pcsx2-avpe/Runtime.h"
 
 #include "pcsx2/AVPE/GameDisc.h"
@@ -127,6 +128,7 @@ int main(int argc, char* argv[])
 		}
 		else
 		{
+			AVPE::HostControllers::Process().SetPlayers(2);
 			AVPE::Runtime runtime(application);
 			runtime.Start(command->boot);
 			if (command->control.empty() || runtime.TakeCommands(command->control))

@@ -1,6 +1,8 @@
 // The game's window.
 #include "pcsx2-cvs2/HostWindow.h"
 
+#include "pcsx2-cvs2/Settings.h"
+
 #include "pcsx2-avpe/HostBackend.h"
 #include "pcsx2-avpe/RenderSurface.h"
 #include "pcsx2-qt/QtUtils.h"
@@ -122,7 +124,9 @@ namespace CVS2
 			return true;
 		if (pressed && IsFullscreenKey(event))
 		{
-			isFullScreen() ? showNormal() : showFullScreen();
+			const bool fullscreen = !isFullScreen();
+			fullscreen ? showFullScreen() : showNormal();
+			m_input_queue.Add([fullscreen] { Settings::KeepFullscreen(fullscreen); });
 			return true;
 		}
 		m_input_queue.Add([key = QtUtils::KeyEventToCode(&event), pressed] {

@@ -40,6 +40,25 @@ namespace CVS2::PictureTextures
 			std::memcpy(&tag, bytes.data(), sizeof(tag));
 			return tag.name == PictureSwap::TagName ? std::optional(tag) : std::nullopt;
 		}
+
+		// Channel by channel, rounded down.
+		constexpr u32 Middle(const u32 first, const u32 second)
+		{
+			return (first & second) + (((first ^ second) & 0xfefefefe) >> 1);
+		}
+
+		// The drawing's shades in the live palette. Colour 0 is empty, as is what another palette draws.
+		std::array<u32, PicturePack::Shades> Mix(const PicturePack::Picture& picture, const u32 palette, const u32* const clut)
+		{
+			std::array<u32, PicturePack::Shades> colours{};
+			for (u32 number = 1; number < PicturePack::Shades; number++)
+			{
+				const PicturePack::Shade& shade = picture.shades[number];
+				if (shade.palette == palette && shade.first % Colours != 0 && shade.second % Colours != 0)
+					colours[number] = Middle(clut[shade.first % Colours], clut[shade.second % Colours]);
+			}
+			return colours;
+		}
 	} // namespace
 
 	bool MayBeTag(const GIFRegTEX0& TEX0, const GSTextureCache::SourceRegion& region)
@@ -54,16 +73,13 @@ namespace CVS2::PictureTextures
 		if (!picture)
 			return nullptr;
 
-		// Colour 0 is empty, as is what another palette draws.
-		std::array<u32, 256> colours{};
-		const u32 first = tag->palette % Colours * Colours;
-		std::copy_n(clut + 1, Colours - 1, colours.begin() + first + 1);
+		const std::array<u32, PicturePack::Shades> colours = Mix(*picture, tag->palette, clut);
 		*alpha = {0, 0};
 		for (u32 colour = 1; colour < Colours; colour++)
 			alpha->second = std::max(alpha->second, static_cast<u8>(clut[colour] >> 24));
 
-		std::vector<u32> pixels(picture->indices.size());
-		std::transform(picture->indices.begin(), picture->indices.end(), pixels.begin(), [&colours](const u8 index) { return colours[index]; });
+		std::vector<u32> pixels(picture->pixels.size());
+		std::transform(picture->pixels.begin(), picture->pixels.end(), pixels.begin(), [&colours](const u8 number) { return colours[number]; });
 		const int width = static_cast<int>(picture->width * picture->scale);
 		const int height = static_cast<int>(picture->height * picture->scale);
 		GSTexture* const texture = g_gs_device->CreateTexture(width, height, 1, GSTexture::Format::Color);

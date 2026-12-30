@@ -10,11 +10,22 @@
 
 namespace CVS2
 {
-	// A file made by the port's tools (`port/picture_pack.py`). A drawing holds the game's palette indices, so the colours stay the
-	// game's: each costume, flash and fade works on them.
+	// A file made by the port's tools (`port/picture_pack.py`). A drawing holds numbers of shades made of the game's palette, so the
+	// colours stay the game's: each costume, flash and fade works on them.
 	class PicturePack final
 	{
 	public:
+		// The even mix of two colours of a palette, or one of them when both are the same.
+		struct Shade
+		{
+			u8 palette;
+			u8 first;
+			u8 second;
+			u8 unused;
+		};
+		static_assert(sizeof(Shade) == 4);
+		static constexpr u32 Shades = 256;
+
 		struct Picture
 		{
 			// In the game's pixels, from the fighter's origin.
@@ -24,10 +35,11 @@ namespace CVS2
 			u16 height;
 			// A bit for each palette its pixels use.
 			u32 palettes;
-			// How many pixels stand for one of the game's, along a side.
 			u32 scale;
-			// Rows from the top, a byte a pixel: palette * 16 + colour.
-			std::span<const u8> indices;
+			// What the pixels' numbers mean; 0 is empty.
+			std::span<const Shade, Shades> shades;
+			// Rows from the top, a byte a pixel.
+			std::span<const u8> pixels;
 		};
 
 		PicturePack() = default;
@@ -41,6 +53,8 @@ namespace CVS2
 		// The place of the pictures and of the palettes in the game's sprite set tell the fighter: they differ for each.
 		std::optional<u32> Find(u32 pictures_at, u32 palettes_at, u32 number) const;
 		std::optional<Picture> At(u32 entry) const;
+		// How many pixels stand for one of the game's, along a side; 1 without a file.
+		u32 Scale() const { return m_scale; }
 
 	private:
 		void Close();
@@ -48,6 +62,6 @@ namespace CVS2
 		std::span<const u8> m_file;
 		u32 m_sets = 0;
 		u32 m_pictures = 0;
-		u32 m_scale = 0;
+		u32 m_scale = 1;
 	};
 } // namespace CVS2

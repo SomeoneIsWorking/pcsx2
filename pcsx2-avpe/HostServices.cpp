@@ -132,13 +132,14 @@ std::optional<WindowInfo> Host::GetTopLevelWindowInfo()
 void Host::OnInputDeviceConnected(const std::string_view identifier, const std::string_view device_name)
 {
 	lucent::info("avpe-input", "device connected: {} ({})", identifier, device_name);
-	AVPE::HostControllers::Bind(identifier);
+	AVPE::HostControllers::Process().Bind(identifier);
 }
 
 void Host::OnInputDeviceDisconnected(const InputBindingKey key, const std::string_view identifier)
 {
 	(void)key;
 	lucent::info("avpe-input", "device disconnected: {}", identifier);
+	AVPE::HostControllers::Process().Release(identifier);
 }
 
 void Host::SetMouseMode(const bool relative_mode, const bool hide_cursor)

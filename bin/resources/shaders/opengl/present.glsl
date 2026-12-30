@@ -473,4 +473,24 @@ void ps_automagical_supersampling()
 }
 #endif
 
+// Every source pixel gets the share of the screen pixel it covers: hard and even at any size.
+#ifdef ps_even_pixels
+void ps_even_pixels()
+{
+	vec2 from = PSin_t * u_source_resolution - 0.5 * u_source_size / u_target_size;
+	vec2 to = from + u_source_size / u_target_size;
+	vec3 sum = vec3(0, 0, 0);
+	vec2 area = to - from;
+	for (float y = floor(from.y); y < to.y; y++)
+	{
+		for (float x = floor(from.x); x < to.x; x++)
+		{
+			vec2 covered = min(to, vec2(x, y) + 1.0) - max(from, vec2(x, y));
+			sum += texelFetch(TextureSampler, clamp(ivec2(x, y), ivec2(0), textureSize(TextureSampler, 0) - 1), 0).rgb * covered.x * covered.y;
+		}
+	}
+	SV_Target0 = vec4(sum / (area.x * area.y), 1);
+}
+#endif
+
 #endif
